@@ -4,8 +4,8 @@ from unittest.mock import Mock, patch
 from django.test import SimpleTestCase, override_settings
 from requests import HTTPError
 
-from .services import igdb
-from .services.steam_igdb_mapping import IgdbMappingError, SteamIgdbMapper
+from games.services import igdb
+from games.services.steam_igdb_mapping import IgdbMappingError, SteamIgdbMapper
 
 
 class SteamIgdbMapperTests(SimpleTestCase):

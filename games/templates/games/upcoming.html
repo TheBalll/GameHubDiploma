@@ -1,0 +1,47 @@
+{% extends "games/base.html" %}
+{% load static %}
+
+{% block title %}Upcoming Games | GameHub{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
+{% endblock %}
+
+{% block content %}
+<section id="upcoming-games" class="upcoming upcoming-page" data-upcoming
+         data-url="{% url 'upcoming_data' %}" data-login-url="{% url 'login' %}"
+         aria-labelledby="upcoming-title">
+    <header class="upcoming-heading">
+        <h1 id="upcoming-title">Upcoming Games</h1>
+        <p>Browse upcoming releases and save the games you plan to play.</p>
+    </header>
+
+    <form class="upcoming-filters" data-upcoming-form role="search" aria-label="Filter upcoming games">
+        <label class="upcoming-search">
+            <span>Search</span>
+            <input name="q" type="search" placeholder="Search by title" maxlength="120" autocomplete="off">
+        </label>
+        <label>
+            <span>Genre</span>
+            <select name="genre"><option value="">All genres</option></select>
+        </label>
+        <label>
+            <span>Platform</span>
+            <select name="platform"><option value="">All platforms</option></select>
+        </label>
+        <label>
+            <span>Release Period</span>
+            <select name="period"><option value="next_12_months">Next 12 Months</option></select>
+        </label>
+        <label>
+            <span>Sort By</span>
+            <select name="sort"><option value="date_asc">Release Date: Earliest First</option></select>
+        </label>
+        <button type="button" class="upcoming-button" data-upcoming-clear>Clear Filters</button>
+    </form>
+
+    <p class="upcoming-result-count" data-upcoming-count role="status" hidden></p>
+    {% include "games/_upcoming_results.html" %}
+</section>
+<script src="{% static 'games/js/upcoming.js' %}" defer></script>
+{% endblock %}

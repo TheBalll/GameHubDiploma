@@ -1,0 +1,429 @@
+(() => {
+    const section = document.querySelector("[data-upcoming]");
+    if (!section) return;
+
+    const find = name => section.querySelector('[data-upcoming-' + name + ']');
+    const preview = section.dataset.mode === "preview";
+    const grid = find("grid");
+    const template = find("card");
+    const form = find("form");
+    const sentinel = find("sentinel");
+    const more = find("more");
+    const defaults = {q: "", genre: "", platform: "", period: "next_12_months", sort: "date_asc"};
+    const fields = Object.keys(defaults);
+    const libraryLabels = new Map([
+        ["plan_to_play", "Plan to Play"], ["playing", "Playing"],
+        ["completed", "Completed"], ["dropped", "Dropped"],
+    ]);
+    const releaseLabels = new Map([
+        ["port", "New Platform"], ["full_release_after_early_access", "Full Release after Early Access"],
+    ]);
+    const shown = new Set();
+    let filters = {...defaults};
+    let pending = null;
+    let next = null;
+    let retryNext = false;
+    let timer;
+
+    const observer = sentinel && typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting) && next && !retryNext) loadPage(next);
+        }, {rootMargin: "300px"})
+        : null;
+
+    function safeURL(value) {
+        if (typeof value !== "string" || !value.trim()) return null;
+        try {
+            const url = new URL(value, window.location.href);
+            return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function localURL(value) {
+        const url = safeURL(value);
+        return url?.origin === window.location.origin ? url : null;
+    }
+
+    function linkURL(action) {
+        if (action?.method !== "GET") return null;
+        if (action.kind === "igdb") {
+            const url = safeURL(action.url);
+            return url?.origin === "https://www.igdb.com" && url.pathname.startsWith("/games/") ? url : null;
+        }
+        return localURL(action.url);
+    }
+
+    function steamStoreURL(value) {
+        const url = safeURL(value);
+        return url?.origin === "https://store.steampowered.com" && /^\/app\/[1-9][0-9]*\/$/.test(url.pathname)
+            && !url.search && !url.hash ? url : null;
+    }
+
+    function renderLink(link, url) {
+        if (url) link.href = url.href;
+        else link.removeAttribute("href");
+        link.hidden = !url;
+    }
+
+    function showText(node, value) {
+        node.textContent = typeof value === "string" ? value : "";
+        node.hidden = !node.textContent;
+    }
+
+    function dataURL(selection, cursor, igdbId) {
+        const url = new URL(section.dataset.url, window.location.href);
+        if (preview) url.searchParams.set("mode", "preview");
+        else {
+            for (const name of fields) {
+                if (selection[name] !== defaults[name] && selection[name]) {
+                    url.searchParams.set(name, selection[name]);
+                }
+            }
+        }
+        if (cursor) {
+            url.searchParams.set("page", cursor.page);
+            url.searchParams.set("version", cursor.version);
+        }
+        if (igdbId != null) url.searchParams.set("igdb_id", igdbId);
+        return url;
+    }
+
+    async function postAction(action) {
+        const url = action?.method === "POST" && localURL(action.url);
+        const csrf = section.querySelector("[name=csrfmiddlewaretoken]")?.value;
+        if (!url || !csrf) throw new Error("Action unavailable");
+        const body = new URLSearchParams();
+        if (action.token) body.set("token", action.token);
+        const response = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            redirect: "manual",
+            headers: {"Accept": "application/json", "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest"},
+            body,
+        });
+        if (response.status === 401 || response.redirected || response.type === "opaqueredirect") {
+            return {signedOut: true};
+        }
+        const data = await response.json().catch(() => null);
+        return {data, ok: response.ok, expired: response.status === 403 && data?.code === "token_expired"};
+    }
+
+    function makeCard(game, selection) {
+        const card = template.content.firstElementChild.cloneNode(true);
+        const field = name => card.querySelector('[data-card-' + name + ']');
+        const image = field("image");
+        const placeholder = field("placeholder");
+        const cover = safeURL(game.cover_url);
+        if (cover && [window.location.origin, "https://images.igdb.com", "https://shared.fastly.steamstatic.com"].includes(cover.origin)) {
+            image.addEventListener("error", () => {
+                image.hidden = true;
+                placeholder.hidden = false;
+            });
+            image.hidden = false;
+            placeholder.hidden = true;
+            image.src = cover.href;
+        }
+
+        const release = game.release;
+        field("title").textContent = game.title;
+        field("title").title = game.title;
+        field("date").textContent = release.display_date;
+        const days = release.countdown_days;
+        showText(field("countdown"), release.precision === "YYYYMMDD" && Number.isInteger(days) && days > 0
+            ? days + (days === 1 ? " day left" : " days left") : "");
+        showText(field("kind"), releaseLabels.get(release.kind));
+        const genreNames = Array.isArray(game.genres) ? game.genres : [];
+        showText(field("genres"), genreNames.filter(name => typeof name === "string" && name.trim()).join(" · "));
+        const platforms = field("platforms");
+        for (const platform of Array.isArray(game.platforms) ? game.platforms : []) {
+            if (typeof platform?.name !== "string" || !platform.name.trim()) continue;
+            const item = document.createElement("li");
+            item.textContent = platform.name;
+            platforms.append(item);
+        }
+        platforms.hidden = !platforms.children.length;
+        renderLink(field("steam-link"), steamStoreURL(game.steam_store_url));
+
+        const detailsButton = field("details-button");
+        const libraryButton = field("library-button");
+        let working = "";
+        let signedOut = false;
+
+        function renderActions() {
+            const label = libraryLabels.get(game.library_status);
+            renderLink(field("details-link"), linkURL(game.details_action));
+            renderLink(field("library-link"), linkURL(game.library_action));
+            detailsButton.hidden = signedOut || game.details_action?.method !== "POST" || !localURL(game.details_action.url);
+            libraryButton.hidden = signedOut || !!label || game.library_action?.method !== "POST" || !localURL(game.library_action.url);
+            detailsButton.disabled = libraryButton.disabled = !!working;
+            detailsButton.textContent = working === "details" ? "Opening…" : "View Details";
+            libraryButton.textContent = working === "library" ? "Adding…" : "Add to My Library";
+            showText(field("library-status"), label);
+        }
+
+        function feedback(message, signIn = false) {
+            field("feedback").hidden = !message;
+            field("message").textContent = message;
+            const login = signIn ? localURL(section.dataset.loginUrl) : null;
+            if (login) login.searchParams.set("next", window.location.pathname + window.location.search);
+            renderLink(field("sign-in"), login);
+        }
+
+        function sessionExpired() {
+            signedOut = true;
+            feedback("Your session expired.", true);
+        }
+
+        async function renewLibraryAction() {
+            const response = await fetch(dataURL(selection, null, game.igdb_id), {
+                credentials: "same-origin", headers: {"Accept": "application/json"},
+            });
+            if (response.status === 401 || response.redirected) {
+                sessionExpired();
+                return false;
+            }
+            if (!response.ok) throw new Error("Unable to refresh the action");
+            const result = await response.json();
+            const fresh = result.items?.find(item => item.igdb_id === game.igdb_id);
+            if (!fresh) {
+                feedback("This game is no longer in the upcoming list.");
+                return false;
+            }
+            if (fresh.library_action?.kind === "sign_in") {
+                sessionExpired();
+                return false;
+            }
+            game = {...game, library_action: fresh.library_action, library_status: fresh.library_status,
+                details_action: fresh.details_action};
+            if (libraryLabels.has(game.library_status)) {
+                feedback("Already in My Library.");
+                return false;
+            }
+            return true;
+        }
+
+        async function runAction(kind) {
+            if (working || signedOut) return;
+            if (kind === "library" && libraryLabels.has(game.library_status)) return;
+            working = kind;
+            feedback("");
+            renderActions();
+            try {
+                let result = await postAction(kind === "details" ? game.details_action : game.library_action);
+                if (kind === "library" && result.expired && game.library_action?.kind === "external") {
+                    if (!await renewLibraryAction()) return;
+                    result = await postAction(game.library_action);
+                }
+                if (result.signedOut) {
+                    sessionExpired();
+                    return;
+                }
+                if (!result.ok || !result.data?.success) throw new Error("Action did not succeed");
+                if (kind === "details") {
+                    const destination = localURL(result.data.url);
+                    if (!destination) throw new Error("Invalid details link");
+                    window.location.assign(destination.href);
+                    return;
+                }
+
+                if (!libraryLabels.has(result.data.library_status)) throw new Error("Missing library status");
+                game.library_status = result.data.library_status;
+                const destination = localURL(result.data.details_url);
+                if (destination) game.details_action = {kind: "local", method: "GET", url: destination.href};
+                feedback(result.data.created ? "Added to My Library." : "Already in My Library.");
+            } catch {
+                feedback(kind === "details" ? "Could not open the game. Please try again."
+                    : "Could not add the game. Please try again.");
+            } finally {
+                working = "";
+                renderActions();
+            }
+        }
+
+        detailsButton.addEventListener("click", () => runAction("details"));
+        libraryButton.addEventListener("click", () => runAction("library"));
+        renderActions();
+        return card;
+    }
+
+    function state(message = "", retry = false) {
+        find("state").hidden = !message;
+        find("message").textContent = message;
+        find("retry").hidden = !retry;
+    }
+
+    function option(value, label) {
+        const element = document.createElement("option");
+        element.value = String(value);
+        element.textContent = label;
+        return element;
+    }
+
+    function choose(name, value) {
+        const select = form.elements[name];
+        if (value && !Array.from(select.options).some(item => item.value === value)) {
+            select.append(option(value, name === "platform" ? "Selected platform" : value));
+        }
+        select.value = value;
+    }
+
+    function showFilters(available, selection) {
+        if (!form || !available) return;
+        const choices = {
+            genre: [["", "All genres"], ...(available.genres || []).map(name => [name, name])],
+            platform: [["", "All platforms"], ...(available.platforms || []).map(item => [item.id, item.name])],
+            period: (available.periods || []).map(item => [item.value, item.label]),
+            sort: (available.sorts || []).map(item => [item.value, item.label]),
+        };
+        for (const [name, values] of Object.entries(choices)) {
+            if (!values.length) continue;
+            form.elements[name].replaceChildren(...values.map(([value, label]) => option(value, label)));
+            choose(name, selection[name]);
+        }
+    }
+
+    function syncMore() {
+        observer?.disconnect();
+        const canLoad = next && !pending && !retryNext;
+        if (more) {
+            more.hidden = !next || retryNext || !!observer;
+            find("load-more").disabled = !!pending;
+        }
+        if (canLoad) observer?.observe(sentinel);
+    }
+
+    async function loadPage(cursor = null) {
+        if (pending) return;
+        const controller = new AbortController();
+        const selection = filters;
+        pending = controller;
+        retryNext = false;
+        syncMore();
+        grid.setAttribute("aria-busy", "true");
+        state(cursor ? "Loading more releases…" : "Loading upcoming games…");
+        try {
+            const response = await fetch(dataURL(selection, cursor), {
+                signal: controller.signal, credentials: "same-origin", headers: {"Accept": "application/json"},
+            });
+            const result = await response.json().catch(() => null);
+            if (pending !== controller) return;
+            if (cursor && response.status === 409 && result?.restart === true) {
+                return resetResults();
+            }
+            if (!response.ok || !Array.isArray(result?.items) || !Number.isInteger(result.total)) {
+                throw new Error("Invalid catalog response");
+            }
+            if (cursor && result.catalog_version !== cursor.version) return resetResults();
+
+            let following = null;
+            if (!preview && result.pagination?.has_more) {
+                const page = result.pagination.next_page;
+                if (!Number.isInteger(page) || page <= (cursor?.page || 1) || !result.catalog_version) {
+                    throw new Error("Invalid next page");
+                }
+                following = {page, version: result.catalog_version};
+            }
+
+            const cards = [];
+            for (const game of result.items) {
+                if (!game || !Number.isInteger(game.igdb_id) || game.igdb_id < 1 || shown.has(game.igdb_id)
+                    || typeof game.title !== "string" || !game.title.trim()
+                    || game.release?.precision === "TBD"
+                    || typeof game.release?.display_date !== "string" || !game.release.display_date.trim()) continue;
+                cards.push(makeCard(game, selection));
+                shown.add(game.igdb_id);
+            }
+            grid.append(...cards);
+            next = following;
+            if (!cursor) showFilters(result.available_filters, selection);
+            if (form) showText(find("count"), result.total + (result.total === 1 ? " result" : " results"));
+            const notes = [];
+            if (result.cache?.freshness === "stale") notes.push("Showing the last available release data.");
+            if (result.limited) notes.push("Showing available results. Some IGDB releases may be missing.");
+            showText(find("notice"), notes.join(" "));
+            state(shown.size ? "" : (preview ? "No upcoming games are available right now." : "No upcoming games match your filters."));
+        } catch {
+            if (pending !== controller) return;
+            retryNext = !!cursor;
+            state(cursor ? "Could not load more releases." : "Could not load upcoming games.", true);
+        } finally {
+            if (pending === controller) {
+                pending = null;
+                grid.setAttribute("aria-busy", "false");
+                syncMore();
+            }
+        }
+    }
+
+    function resetResults(debounce = false) {
+        clearTimeout(timer);
+        timer = undefined;
+        pending?.abort();
+        pending = next = null;
+        retryNext = false;
+        shown.clear();
+        grid.replaceChildren();
+        if (form) showText(find("count"), "");
+        showText(find("notice"), "");
+        syncMore();
+        if (debounce) {
+            grid.setAttribute("aria-busy", "true");
+            state("Loading upcoming games…");
+            timer = setTimeout(() => {
+                timer = undefined;
+                loadPage();
+            }, 250);
+        } else {
+            return loadPage();
+        }
+    }
+
+    function restoreFilters() {
+        const params = new URLSearchParams(window.location.search);
+        filters = {...defaults};
+        for (const name of fields) filters[name] = params.get(name) || defaults[name];
+        form.elements.q.value = filters.q;
+        for (const name of fields.slice(1)) choose(name, filters[name]);
+        return resetResults();
+    }
+
+    function applyFilters(debounce = false) {
+        const selection = Object.fromEntries(fields.map(name => [name, form.elements[name].value.trim() || defaults[name]]));
+        if (fields.every(name => selection[name] === filters[name])) return;
+        filters = selection;
+        const url = new URL(window.location.href);
+        for (const name of fields) {
+            if (filters[name] !== defaults[name]) url.searchParams.set(name, filters[name]);
+            else url.searchParams.delete(name);
+        }
+        window.history.replaceState(window.history.state, "", url);
+        return resetResults(debounce);
+    }
+
+    find("retry").addEventListener("click", () => loadPage(retryNext ? next : null));
+    if (form) {
+        find("load-more").addEventListener("click", () => { if (next) return loadPage(next); });
+        form.elements.q.addEventListener("input", () => applyFilters(true));
+        form.addEventListener("change", event => { if (event.target.name !== "q") return applyFilters(); });
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            if (timer != null) {
+                clearTimeout(timer);
+                timer = undefined;
+                if (!pending) return loadPage();
+            }
+            return applyFilters();
+        });
+        find("clear").addEventListener("click", () => {
+            form.elements.q.value = "";
+            for (const name of fields.slice(1)) choose(name, defaults[name]);
+            return applyFilters();
+        });
+        window.addEventListener("popstate", restoreFilters);
+        restoreFilters();
+    } else {
+        loadPage();
+    }
+})();

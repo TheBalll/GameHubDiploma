@@ -15,9 +15,9 @@ from django.urls import reverse
 from django.utils import timezone
 from requests import HTTPError, Response, Timeout
 
-from .models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamIgdbIdentity, SteamOwnedGame
-from .recommendation_views import ADD_TOKEN_SALT
-from .services.metadata_enrichment import (
+from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamIgdbIdentity, SteamOwnedGame
+from games.recommendation_views import ADD_TOKEN_SALT
+from games.services.metadata_enrichment import (
     AMBIGUOUS_MAPPING_TTL,
     CONFIRMED_MAPPING_TTL,
     CONFLICT_MAPPING_TTL,
@@ -26,7 +26,7 @@ from .services.metadata_enrichment import (
     enrich_catalog_metadata,
     enrich_steam_metadata,
 )
-from .services.recommendation_ranking import rank_local_recommendations
+from games.services.recommendation_ranking import rank_local_recommendations
 
 
 class MetadataModelTests(TestCase):

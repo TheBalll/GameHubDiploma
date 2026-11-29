@@ -14,7 +14,7 @@ class DevelopmentSettingsTests(SimpleTestCase):
         with patch.dict(os.environ, {"DJANGO_SECRET_KEY": "test-only-key", **env}, clear=True), patch(
             "dotenv.load_dotenv",
         ):
-            return runpy.run_path(str(Path(__file__).with_name("settings.py")))
+            return runpy.run_path(str(Path(__file__).resolve().parents[1] / "settings.py"))
 
     def test_debug_accepts_true_values_and_defaults_to_false(self):
         self.assertIs(self.load_settings()["DEBUG"], False)

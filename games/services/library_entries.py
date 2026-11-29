@@ -1,7 +1,7 @@
 from time import sleep
 
 from django.db import OperationalError, connection, transaction
-from django.db.models import F, Q
+from django.db.models import F, OuterRef, Q, Subquery
 
 from games.models import Game, LibraryEntry, SteamIgdbIdentity, SteamOwnedGame
 
@@ -42,16 +42,35 @@ def add_catalog_game(user, game_id, *, steam_entry=None):
     return _add_entry(user, Game.objects.filter(pk=game_id), steam_entry=steam_entry)
 
 
-def add_igdb_recommendation(user, igdb_id, *, steam_app_ids=()):
+def _igdb_catalog_games(igdb_ids, *, steam_app_ids=()):
     confirmed_apps = SteamIgdbIdentity.objects.filter(
-        status=SteamIgdbIdentity.Status.MATCHED, metadata_id=igdb_id,
-    ).values("steam_app_id")
-    matches = Q(steam_id__in=confirmed_apps)
+        status=SteamIgdbIdentity.Status.MATCHED, metadata_id__in=igdb_ids,
+    )
+    matches = Q(steam_id__in=confirmed_apps.values("steam_app_id"))
     if steam_app_ids:
         checked_apps = SteamIgdbIdentity.objects.exclude(status=SteamIgdbIdentity.Status.MISSING).values("steam_app_id")
         matches |= Q(steam_id__in=steam_app_ids) & ~Q(steam_id__in=checked_apps)
-    games = Game.objects.filter(
-        Q(igdb_id=igdb_id) | (Q(igdb_id__isnull=True) & matches)
+    confirmed_id = confirmed_apps.filter(steam_app_id=OuterRef("steam_id")).values("metadata_id")
+    return Game.objects.annotate(confirmed_igdb_id=Subquery(confirmed_id)).filter(
+        Q(igdb_id__in=igdb_ids) | (Q(igdb_id__isnull=True) & matches)
     ).order_by(F("igdb_id").desc(nulls_last=True), "pk")
+
+
+def catalog_game_ids_for_igdb(igdb_ids):
+    """Resolve direct IDs first, then the same confirmed aliases used when adding."""
+    result = {}
+    for game_id, igdb_id, confirmed_igdb_id in _igdb_catalog_games(igdb_ids).values_list(
+        "pk", "igdb_id", "confirmed_igdb_id",
+    ):
+        result.setdefault(igdb_id if igdb_id is not None else confirmed_igdb_id, game_id)
+    return result
+
+
+def add_igdb_game_to_library(user, igdb_id, *, steam_app_ids=()):
+    games = _igdb_catalog_games([igdb_id], steam_app_ids=steam_app_ids)
     defaults = None if games.exists() else fetch_igdb_game_defaults(igdb_id)
     return _add_entry(user, games, igdb_id=igdb_id, defaults=defaults)
+
+
+def add_igdb_recommendation(user, igdb_id, *, steam_app_ids=()):
+    return add_igdb_game_to_library(user, igdb_id, steam_app_ids=steam_app_ids)

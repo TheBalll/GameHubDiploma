@@ -4,7 +4,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {Script} = require("node:vm");
 
-const script = new Script(readFileSync(join(__dirname, "search-results.js"), "utf8"));
+const script = new Script(readFileSync(join(__dirname, "../../games/static/games/js/search-results.js"), "utf8"));
 
 class Element {
     constructor(tag) {

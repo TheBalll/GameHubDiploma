@@ -233,7 +233,7 @@
 
 .gh-shortcuts {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
     margin-top: 20px;
 }
@@ -254,7 +254,7 @@
         transform 0.22s ease;
 }
 
-.gh-shortcut:not(.gh-shortcut-disabled):hover {
+.gh-shortcut:hover {
     border-color: rgba(172, 155, 255, 0.55);
     transform: translateY(-3px);
 }
@@ -288,12 +288,6 @@
     border: 1px solid rgba(251, 113, 133, 0.2);
 }
 
-.gh-shortcut-orange .gh-shortcut-symbol {
-    background: rgba(255, 184, 108, 0.12);
-    color: #ffbf7e;
-    border: 1px solid rgba(255, 184, 108, 0.2);
-}
-
 .gh-shortcut-copy {
     display: flex;
     flex: 1;
@@ -319,23 +313,6 @@
     align-self: start;
     color: #bbc8e2;
     font-size: 17px;
-}
-
-.gh-shortcut-disabled {
-    opacity: 0.78;
-    cursor: default;
-}
-
-.gh-shortcut-pill {
-    flex-shrink: 0;
-    color: #ffc38f;
-    background: rgba(255, 174, 100, 0.1);
-    border: 1px solid rgba(255, 174, 100, 0.23);
-    border-radius: 5px;
-    padding: 5px;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1px;
 }
 
 /* SECTIONS */

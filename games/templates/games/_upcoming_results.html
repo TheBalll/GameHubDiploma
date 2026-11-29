@@ -1,0 +1,48 @@
+{% if user.is_authenticated %}{% csrf_token %}{% endif %}
+<p class="upcoming-notice" data-upcoming-notice role="status" hidden></p>
+<div class="upcoming-grid" id="upcoming-grid" data-upcoming-grid aria-busy="true"></div>
+
+<div class="upcoming-state" data-upcoming-state>
+    <p data-upcoming-message role="status">Loading upcoming games…</p>
+    <button type="button" class="upcoming-button" data-upcoming-retry hidden>Retry</button>
+</div>
+{% if not preview %}
+    <div data-upcoming-sentinel aria-hidden="true"></div>
+    <div class="upcoming-more" data-upcoming-more hidden>
+        <button type="button" class="upcoming-button" data-upcoming-load-more aria-controls="upcoming-grid">Load More</button>
+    </div>
+{% endif %}
+<noscript><p class="upcoming-notice">Enable JavaScript to browse upcoming games.</p></noscript>
+
+<template data-upcoming-card>
+    <article class="upcoming-card">
+        <div class="upcoming-cover">
+            <span class="gh-image-fallback upcoming-cover-placeholder" data-card-placeholder>GameHub</span>
+            <img data-card-image loading="lazy" decoding="async" alt="" hidden>
+            <span class="upcoming-release-kind" data-card-kind hidden></span>
+        </div>
+        <div class="upcoming-card-body">
+            <div class="upcoming-release">
+                <span data-card-date></span>
+                <span class="upcoming-countdown" data-card-countdown hidden></span>
+            </div>
+            <h3 data-card-title></h3>
+            <p class="upcoming-genres" data-card-genres hidden></p>
+            <ul class="upcoming-platforms" data-card-platforms aria-label="Platforms" hidden></ul>
+            <a class="upcoming-store-link" data-card-steam-link target="_blank" rel="noopener noreferrer" hidden>Steam Store</a>
+        </div>
+        <div class="upcoming-card-footer">
+            <div class="upcoming-actions">
+                <a class="upcoming-button" data-card-details-link hidden>View Details</a>
+                <button type="button" class="upcoming-button" data-card-details-button hidden>View Details</button>
+                <a class="upcoming-button upcoming-button-primary" data-card-library-link hidden>Sign In to Add</a>
+                <button type="button" class="upcoming-button upcoming-button-primary" data-card-library-button hidden>Add to My Library</button>
+                <span class="upcoming-library-status" data-card-library-status hidden></span>
+            </div>
+            <div class="upcoming-feedback" role="status" data-card-feedback hidden>
+                <span data-card-message></span>
+                <a data-card-sign-in hidden>Sign In</a>
+            </div>
+        </div>
+    </article>
+</template>

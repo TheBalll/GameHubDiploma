@@ -37,6 +37,10 @@
                 Games
             </a>
 
+            <a href="{% url 'upcoming' %}"{% if request.resolver_match.url_name == 'upcoming' %} class="active" aria-current="page"{% endif %}>
+                Upcoming
+            </a>
+
             <!-- FRIENDS DROPDOWN -->
             {% if user.is_authenticated %}
 

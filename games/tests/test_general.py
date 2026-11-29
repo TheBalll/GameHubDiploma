@@ -6,7 +6,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
-from .models import Game, LibraryEntry, SteamAccount, SteamOwnedGame
+from games.models import Game, LibraryEntry, SteamAccount, SteamOwnedGame
 
 
 class MyLibraryTests(TestCase):

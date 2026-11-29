@@ -27,9 +27,10 @@ _next_query_at = 0.0
 _query_interval = 0.26
 
 
-def igdb_cover_url(image_id):
+def igdb_cover_url(image_id, *, retina=False):
     if isinstance(image_id, str) and re.fullmatch(r"[A-Za-z0-9_-]+", image_id):
-        return f"https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
+        size = "t_cover_big_2x" if retina else "t_cover_big"
+        return f"https://images.igdb.com/igdb/image/upload/{size}/{image_id}.jpg"
     return None
 
 

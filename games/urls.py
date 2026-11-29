@@ -2,10 +2,18 @@ from django.urls import path
 from . import views
 from . import steam_views
 from . import recommendation_views
+from . import upcoming_views
 
 
 urlpatterns = [
     path('', views.home, name='home'),
+    path('upcoming/', upcoming_views.upcoming, name='upcoming'),
+    path('upcoming/data/', upcoming_views.upcoming_data, name='upcoming_data'),
+    path(
+        'upcoming/igdb/<int:igdb_id>/add/',
+        upcoming_views.add_upcoming_igdb_game,
+        name='add_upcoming_igdb_game',
+    ),
     path('recommendations/data/', recommendation_views.recommendation_data, name='recommendation_data'),
     path(
         'recommendations/igdb/<int:igdb_id>/add/',

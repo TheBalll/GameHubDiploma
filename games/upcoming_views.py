@@ -1,0 +1,224 @@
+from datetime import date
+
+from django import forms
+from django.core import signing
+from django.db import OperationalError
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.http import require_GET, require_POST
+from requests import RequestException
+
+from .models import LibraryEntry, SteamIgdbIdentity
+from .services.library_entries import add_igdb_game_to_library, catalog_game_ids_for_igdb
+from .services.upcoming_catalog import (
+    MAX_PAGE,
+    PAGE_SIZE,
+    PERIODS,
+    PREVIEW_SIZE,
+    SORTS,
+    CatalogChanged,
+    CatalogUnavailable,
+    get_cached_catalog,
+    select_catalog,
+)
+
+
+MAX_IGDB_ID = 2**63 - 1
+ADD_TOKEN_SALT = "gamehub.upcoming.add-to-library"
+ADD_TOKEN_MAX_AGE = 15 * 60
+
+
+class UpcomingQuery(forms.Form):
+    q = forms.CharField(required=False, max_length=120)
+    genre = forms.CharField(required=False, max_length=100)
+    platform = forms.IntegerField(required=False, min_value=1, max_value=MAX_IGDB_ID)
+    igdb_id = forms.IntegerField(required=False, min_value=1, max_value=MAX_IGDB_ID)
+    period = forms.ChoiceField(required=False, choices=PERIODS)
+    sort = forms.ChoiceField(required=False, choices=SORTS)
+    mode = forms.ChoiceField(required=False, choices=(("catalog", "Catalog"), ("preview", "Preview")))
+    page = forms.IntegerField(required=False, min_value=1, max_value=MAX_PAGE)
+    version = forms.RegexField(required=False, regex=r"\A[0-9a-f]{32}\.[0-9]{4}-[0-9]{2}-[0-9]{2}\Z", max_length=43)
+
+    def clean_version(self):
+        version = self.cleaned_data["version"]
+        if version:
+            try:
+                date.fromisoformat(version.split(".", 1)[1])
+            except ValueError as error:
+                raise forms.ValidationError("Invalid catalog version.") from error
+        return version
+
+    def clean(self):
+        data = super().clean()
+        if any(key not in self.fields or len(values) != 1 for key, values in self.data.lists()):
+            raise forms.ValidationError("Unknown or repeated query parameters.")
+        page = data.get("page") or 1
+        if page > 1 and not data.get("version"):
+            self.add_error("version", "A catalog version is required for the next page.")
+        if page > 1 and data.get("mode") == "preview":
+            self.add_error("page", "The preview has only one page.")
+        if page > 1 and data.get("igdb_id") is not None:
+            self.add_error("page", "An individual game has only one page.")
+        return data
+
+
+@require_GET
+@ensure_csrf_cookie
+def upcoming(request):
+    return render(request, "games/upcoming.html")
+
+
+def _steam_store_urls(igdb_ids):
+    rows = SteamIgdbIdentity.objects.filter(
+        metadata_id__in=igdb_ids, status=SteamIgdbIdentity.Status.MATCHED, steam_app_id__lte=2**32 - 1,
+    ).values_list("metadata_id", "steam_app_id")
+    app_ids = {}
+    for igdb_id, app_id in rows:
+        # Several AppIDs can describe different editions of the same IGDB entry.
+        app_ids[igdb_id] = None if igdb_id in app_ids else app_id
+    return {
+        igdb_id: f"https://store.steampowered.com/app/{app_id}/"
+        for igdb_id, app_id in app_ids.items() if app_id is not None
+    }
+
+
+def _card_data(game, user, game_id, library_status, steam_store_url):
+    if game_id is not None:
+        details = {"kind": "local", "method": "GET", "url": reverse("game_detail", args=[game_id])}
+    elif user.is_authenticated:
+        details = {"kind": "import", "method": "POST", "url": reverse("import_igdb_game", args=[game.igdb_id])}
+    elif game.igdb_url:
+        details = {"kind": "igdb", "method": "GET", "url": game.igdb_url}
+    else:
+        details = None
+
+    if not user.is_authenticated:
+        library = {"kind": "sign_in", "method": "GET", "url": reverse("login", query={"next": reverse("upcoming")})}
+    elif game_id is not None:
+        library = {"kind": "local", "method": "POST", "url": reverse("add_to_library", args=[game_id])}
+    else:
+        library = {
+            "kind": "external",
+            "method": "POST",
+            "url": reverse("add_upcoming_igdb_game", args=[game.igdb_id]),
+            "token": signing.dumps([user.pk, game.igdb_id], salt=ADD_TOKEN_SALT),
+        }
+
+    release = game.primary_release
+    return {
+        "game_id": game_id,
+        "igdb_id": game.igdb_id,
+        "title": game.title,
+        "cover_url": game.cover_url,
+        "steam_store_url": steam_store_url,
+        "genres": game.genres,
+        "platforms": [{"id": platform.id, "name": platform.name} for platform in game.platforms],
+        "release": {
+            "platform_id": release.platform.id,
+            "region": release.region,
+            "display_date": release.window.display_date,
+            "precision": release.window.precision,
+            "start": release.window.start,
+            "end": release.window.end,
+            "countdown_days": release.countdown_days,
+            "kind": release.kind,
+        },
+        "details_action": details,
+        "library_action": library,
+        "library_status": library_status,
+    }
+
+
+@never_cache
+@require_GET
+def upcoming_data(request):
+    form = UpcomingQuery(request.GET)
+    if not form.is_valid():
+        return JsonResponse({"status": "invalid_query", "errors": form.errors.get_json_data()}, status=400)
+    data = form.cleaned_data
+    try:
+        read = get_cached_catalog(version=data["version"] or None)
+    except CatalogChanged:
+        return JsonResponse({"status": "catalog_changed", "restart": True}, status=409)
+    except CatalogUnavailable as error:
+        return JsonResponse(
+            {"status": "unavailable", "error": "Upcoming games are temporarily unavailable."},
+            status=503, headers={"Retry-After": str(error.retry_after)},
+        )
+
+    filters = {
+        "q": data["q"], "genre": data["genre"], "platform": data["platform"],
+        "period": data["period"] or "next_12_months", "sort": data["sort"] or "date_asc",
+    }
+    catalog = select_catalog(read, **filters, igdb_id=data["igdb_id"])
+    page = data["page"] or 1
+    preview = data["mode"] == "preview"
+    page_size = PREVIEW_SIZE if preview else PAGE_SIZE
+    start, stop = (page - 1) * page_size, page * page_size
+    games = catalog.items[start:stop]
+    has_more = not preview and stop < len(catalog.items)
+
+    igdb_ids = [game.igdb_id for game in games]
+    local = catalog_game_ids_for_igdb(igdb_ids)
+    steam_urls = _steam_store_urls(igdb_ids)
+    statuses = {}
+    if request.user.is_authenticated and local:
+        statuses = dict(LibraryEntry.objects.filter(
+            user=request.user, game_id__in=local.values(),
+        ).values_list("game_id", "status"))
+    cards = [
+        _card_data(
+            game, request.user, local.get(game.igdb_id),
+            statuses.get(local.get(game.igdb_id)), steam_urls.get(game.igdb_id),
+        )
+        for game in games
+    ]
+    return JsonResponse({
+        "status": "ok" if cards else "empty",
+        "items": cards,
+        "filters": filters,
+        "available_filters": catalog.filters,
+        "total": len(catalog.items),
+        "pagination": {
+            "page": page, "page_size": page_size, "has_more": has_more,
+            "next_page": page + 1 if has_more else None,
+        },
+        "catalog_version": read.version,
+        "catalog_as_of": read.today,
+        "cache": {"freshness": read.freshness, "fetched_at": read.snapshot.fetched_at},
+        "limited": bool(catalog.limited_sources),
+        "limited_sources": catalog.limited_sources,
+    })
+
+
+@never_cache
+@require_POST
+def add_upcoming_igdb_game(request, igdb_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Sign in to add games to your library."}, status=401)
+    if not 0 < igdb_id <= MAX_IGDB_ID:
+        return JsonResponse({"error": "Invalid game identifier."}, status=400)
+
+    token = request.POST.get("token", "")
+    try:
+        target = signing.loads(token, salt=ADD_TOKEN_SALT, max_age=ADD_TOKEN_MAX_AGE) if len(token) <= 512 else None
+    except signing.SignatureExpired:
+        return JsonResponse({"code": "token_expired", "error": "This action expired."}, status=403)
+    except signing.BadSignature:
+        target = None
+    if target != [request.user.pk, igdb_id]:
+        return JsonResponse({"error": "This action is unavailable for your account."}, status=403)
+
+    try:
+        entry, created = add_igdb_game_to_library(request.user, igdb_id)
+    except (RequestException, OperationalError, ValueError, TypeError, KeyError):
+        return JsonResponse({"error": "Unable to add the game right now. Please try again."}, status=503)
+    if entry is None:
+        return JsonResponse({"error": "This game could not be found on IGDB."}, status=404)
+    return JsonResponse({
+        "success": True, "created": created, "game_id": entry.game_id, "library_status": entry.status,
+        "details_url": reverse("game_detail", args=[entry.game_id]),
+    })

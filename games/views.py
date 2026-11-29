@@ -664,6 +664,7 @@ def add_to_library(request, game_id):
         return JsonResponse({
             "success": True,
             "created": created,
+            "library_status": entry.status,
             "message": (
                 "Game added to library."
                 if created

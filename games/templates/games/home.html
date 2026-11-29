@@ -6,6 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}">
+<link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -222,23 +223,19 @@
 
         {% endif %}
 
-        <!-- UPCOMING GAMES PLACEHOLDER -->
-        <div class="gh-shortcut gh-shortcut-orange gh-shortcut-disabled">
-
-            <span class="gh-shortcut-symbol">04</span>
-
-            <span class="gh-shortcut-copy">
-                <strong>Upcoming Games</strong>
-                <small>Coming in a future update</small>
-            </span>
-
-            <span class="gh-shortcut-pill">SOON</span>
-
-        </div>
-
     </nav>
 
     {% include "games/_recommendations.html" %}
+
+    <section class="gh-section upcoming upcoming-preview" data-upcoming data-mode="preview"
+             data-url="{% url 'upcoming_data' %}" data-login-url="{% url 'login' %}"
+             aria-labelledby="home-upcoming-title">
+        <div class="gh-section-header upcoming-preview-heading">
+            <h2 id="home-upcoming-title">Upcoming Games</h2>
+            <a class="upcoming-button" href="{% url 'upcoming' %}">View All Upcoming</a>
+        </div>
+        {% include "games/_upcoming_results.html" with preview=True %}
+    </section>
 
     <!-- EXPLORE THE CATALOG -->
     <section class="gh-section">
@@ -502,5 +499,6 @@
 {% if user.is_authenticated %}
     <script src="{% static 'games/js/recommendations.js' %}" defer></script>
 {% endif %}
+<script src="{% static 'games/js/upcoming.js' %}" defer></script>
 
 {% endblock %}

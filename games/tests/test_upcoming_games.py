@@ -11,6 +11,7 @@ from games.services.upcoming_games import (
     GAME_BATCH_SIZE,
     LATER_GAME_LIMIT,
     NEAR_GAME_LIMIT,
+    POPULAR_CANDIDATE_LIMIT,
     RELEASE_QUERY_LIMIT,
     IgdbLookups,
     fetch_upcoming_games,
@@ -387,14 +388,77 @@ class UpcomingCatalogTests(SimpleTestCase):
         }
         self.mock_catalog(near + later, lanes)
         result = fetch_upcoming_games(LOOKUPS, today=TODAY)
-        self.assertEqual(len(result.next_12_months), 168)
-        self.assertEqual(len(result.later), 72)
+        self.assertEqual(len(result.next_12_months), NEAR_GAME_LIMIT)
+        self.assertEqual(len(result.later), LATER_GAME_LIMIT)
         self.assertTrue(result.complete)
         self.assertEqual(result.limited_sources, ("next_12_months", "later"))
         self.assertEqual([call.args[0] for call in self.query.call_args_list], ["multiquery", "games", "games"])
         self.assertIn(f"limit {GAME_BATCH_SIZE};", self.query.call_args_list[1].args[1])
         self.assertIn(f"limit {len(near) + len(later) - GAME_BATCH_SIZE};", self.query.call_args_list[2].args[1])
 
+    def test_reserves_igdb_slots_for_farther_quarters_in_the_same_multiquery(self):
+        crowded = [game(pk, release()) for pk in range(1, RELEASE_QUERY_LIMIT + 1)]
+        farther = game(501, release(date(2027, 10, 4)), artworks=[{"image_id": "artwork_5"}],
+                       external_games=[{"uid": "5019", "external_game_source": {"name": "Steam"}}])
+        self.mock_catalog([*crowded, farther], {
+            "near_exact": [{"game": row["id"]} for row in crowded],
+            "near_exact_4": [{"game": farther["id"]}],
+        })
+        result = fetch_upcoming_games(LOOKUPS, today=TODAY)
+        self.assertEqual(len(result.next_12_months), NEAR_GAME_LIMIT)
+        card = result.next_12_months[-1]
+        self.assertEqual(card.igdb_id, 501)
+        self.assertEqual(card.steam_app_ids, (5019,))
+        self.assertEqual(card.background_url, "https://images.igdb.com/igdb/image/upload/t_screenshot_big/artwork_5.jpg")
+        discovery = self.query.call_args_list[0].args[1]
+        self.assertEqual(discovery.count("query release_dates"), 10)
+        self.assertEqual([call.args[0] for call in self.query.call_args_list], ["multiquery", "games", "games"])
+
+    def test_popularity_candidates_use_the_same_date_rules_and_keep_two_metadata_batches(self):
+        date_rows = [game(pk, release()) for pk in range(1, GAME_BATCH_SIZE + 1)]
+        scored = [
+            game(801, release(FUTURE)),
+            game(802, release(None, precision="TBD")),
+            game(803, release(PAST)),
+            game(804, release(FUTURE), status="Cancelled"),
+            game(805, release(FUTURE, region="japan")),
+            game(806, release(date(2028, 8, 1), precision="YYYYQ3")),
+            game(807),
+        ]
+        self.mock_catalog(date_rows + scored, {
+            "near_exact": [{"game": row["id"]} for row in date_rows],
+            "later_coarse_2": [{"game": 806}],
+        })
+        ordered_ids = (801, 802, 803, 804, 805, 806, 807, 808, 10, *range(900, 1100))
+        catalog = fetch_upcoming_games(LOOKUPS, today=TODAY, popular_ids=ordered_ids)
+        self.assertTrue(catalog.complete)
+        self.assertEqual(len(catalog.next_12_months), NEAR_GAME_LIMIT)
+        self.assertIn(801, {item.igdb_id for item in catalog.next_12_months})
+        self.assertFalse({802, 803, 804, 805, 807} & {item.igdb_id for item in catalog.next_12_months})
+        self.assertEqual([item.igdb_id for item in catalog.later], [806])
+        self.assertEqual(self.query.call_count, 3)
+        requested = ",".join(call.args[1].split("where id = (")[1].split(")")[0]
+                             for call in self.query.call_args_list[1:]).split(",")
+        self.assertEqual(len(requested), len(set(requested)))
+        self.assertEqual(set(map(int, requested)) & set(range(900, 1100)), set(ordered_ids[:POPULAR_CANDIDATE_LIMIT]) & set(range(900, 1100)))
+
+    def test_steam_references_require_valid_urls_and_report_app_ids_shared_by_editions(self):
+        first = game(1, release(), websites=[{"url": "https://store.steampowered.com/app/123/Game/?utm_source=igdb"}])
+        second = game(
+            2, release(), game_type="Remake",
+            external_games=[{"uid": "123", "external_game_source": {"name": "Steam"}}],
+        )
+        other = game(
+            3, release(),
+            websites=[{"url": "https://store.steampowered.com.invalid/app/123/"},
+                      {"url": "https://store.steampowered.com@outside.invalid/app/234/"},
+                      {"url": "https://store.steampowered.com/sub/456/"},
+                      {"url": "https://store.steampowered.com/app/4294967296/"}],
+            external_games=[{"uid": "123", "external_game_source": {"name": "Other"}}],
+        )
+        catalog = self.catalog(first, second, other)
+        self.assertEqual([item.steam_app_ids for item in catalog.next_12_months], [(123,), (123,), ()])
+        self.assertEqual(catalog.shared_steam_ids, {123})
     def test_reports_release_and_metadata_limits_and_reserves_both_horizons(self):
         lanes = {
             "near_exact": [{"game": 1}] * RELEASE_QUERY_LIMIT,

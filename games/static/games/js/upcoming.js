@@ -11,6 +11,10 @@
     const more = find("more");
     const defaults = {q: "", genre: "", platform: "", period: "next_12_months", sort: "date_asc"};
     const fields = Object.keys(defaults);
+    const monthPattern = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
+    const customPeriod = "custom";
+    const customFields = find("custom-period");
+    const coverage = find("coverage");
     const libraryLabels = new Map([
         ["plan_to_play", "Plan to Play"], ["playing", "Playing"],
         ["completed", "Completed"], ["dropped", "Dropped"],
@@ -20,6 +24,8 @@
     ]);
     const shown = new Set();
     let filters = {...defaults};
+    let monthsByYear = groupMonths(form ? JSON.parse(section.querySelector("#upcoming-month-options").textContent) : []);
+    let catalogVersion = null;
     let pending = null;
     let next = null;
     let retryNext = false;
@@ -27,7 +33,7 @@
 
     const observer = sentinel && typeof IntersectionObserver === "function"
         ? new IntersectionObserver(entries => {
-            if (entries.some(entry => entry.isIntersecting) && next && !retryNext) loadPage(next);
+            if (entries.some(entry => entry.isIntersecting) && next && !retryNext && !awaitingMonth()) loadPage(next);
         }, {rootMargin: "300px"})
         : null;
 
@@ -50,7 +56,8 @@
         if (action?.method !== "GET") return null;
         if (action.kind === "igdb") {
             const url = safeURL(action.url);
-            return url?.origin === "https://www.igdb.com" && url.pathname.startsWith("/games/") ? url : null;
+            return url?.origin === "https://www.igdb.com" && /^\/games\/[a-z0-9]+(?:-+[a-z0-9]+)*$/.test(url.pathname)
+                && !url.search && !url.hash ? url : null;
         }
         return localURL(action.url);
     }
@@ -72,20 +79,29 @@
         node.hidden = !node.textContent;
     }
 
-    function dataURL(selection, cursor, igdbId) {
-        const url = new URL(section.dataset.url, window.location.href);
-        if (preview) url.searchParams.set("mode", "preview");
-        else {
-            for (const name of fields) {
-                if (selection[name] !== defaults[name] && selection[name]) {
-                    url.searchParams.set(name, selection[name]);
-                }
+    function setFilterParams(params, selection) {
+        params.delete("month");
+        for (const name of fields) {
+            params.delete(name);
+            const value = selection[name];
+            if (value && value !== defaults[name]) {
+                params.set(name === "period" && monthPattern.test(value) ? "month" : name, value);
             }
         }
-        if (cursor) {
-            url.searchParams.set("page", cursor.page);
-            url.searchParams.set("version", cursor.version);
-        }
+    }
+
+    function updateFilterURL() {
+        const url = new URL(window.location.href);
+        setFilterParams(url.searchParams, filters);
+        window.history.replaceState(window.history.state, "", url);
+    }
+
+    function dataURL(selection, cursor, {version, igdbId} = {}) {
+        const url = new URL(section.dataset.url, window.location.href);
+        if (preview) url.searchParams.set("mode", "preview");
+        else setFilterParams(url.searchParams, selection);
+        if (cursor) url.searchParams.set("page", cursor.page);
+        if (version) url.searchParams.set("version", version);
         if (igdbId != null) url.searchParams.set("igdb_id", igdbId);
         return url;
     }
@@ -116,14 +132,29 @@
         const image = field("image");
         const placeholder = field("placeholder");
         const cover = safeURL(game.cover_url);
-        if (cover && [window.location.origin, "https://images.igdb.com", "https://shared.fastly.steamstatic.com"].includes(cover.origin)) {
+        const fallback = cover && [
+            window.location.origin, "https://images.igdb.com", "https://shared.fastly.steamstatic.com",
+        ].includes(cover.origin) ? cover : null;
+        const background = safeURL(game.background_url);
+        const landscape = background?.origin === "https://images.igdb.com" ? background : null;
+
+        if (landscape || fallback) {
+            image.dataset.layout = landscape ? "landscape" : "cover";
+            image.addEventListener("load", () => {
+                if (image.naturalWidth / image.naturalHeight < 1.25) image.dataset.layout = "cover";
+            });
             image.addEventListener("error", () => {
+                if (image.dataset.layout === "landscape" && fallback) {
+                    image.dataset.layout = "cover";
+                    image.src = fallback.href;
+                    return;
+                }
                 image.hidden = true;
                 placeholder.hidden = false;
             });
             image.hidden = false;
             placeholder.hidden = true;
-            image.src = cover.href;
+            image.src = (landscape || fallback).href;
         }
 
         const release = game.release;
@@ -144,6 +175,7 @@
             platforms.append(item);
         }
         platforms.hidden = !platforms.children.length;
+        showText(field("date-scope"), platforms.children.length > 1 ? release.platform_name : "");
         renderLink(field("steam-link"), steamStoreURL(game.steam_store_url));
 
         const detailsButton = field("details-button");
@@ -177,7 +209,7 @@
         }
 
         async function renewLibraryAction() {
-            const response = await fetch(dataURL(selection, null, game.igdb_id), {
+            const response = await fetch(dataURL(selection, null, {igdbId: game.igdb_id}), {
                 credentials: "same-origin", headers: {"Accept": "application/json"},
             });
             if (response.status === 401 || response.redirected) {
@@ -269,26 +301,91 @@
         select.value = value;
     }
 
-    function showFilters(available, selection) {
+    function groupMonths(items) {
+        const groups = new Map();
+        for (const {value, label} of items) {
+            const match = monthPattern.exec(value);
+            if (!match || typeof label !== "string") continue;
+            const [, year, month] = match;
+            if (!groups.has(year)) groups.set(year, new Map());
+            groups.get(year).set(month, label.replace(/ [0-9]{4}$/, ""));
+        }
+        return groups;
+    }
+
+    function isSupportedMonth(value) {
+        const match = monthPattern.exec(value);
+        return Boolean(match && monthsByYear.get(match[1])?.has(match[2]));
+    }
+
+    function selectedPeriod() {
+        const {period, month, year} = form.elements;
+        if (period.value !== customPeriod) return presetPeriod(period.value);
+        const value = year.value + "-" + month.value;
+        return isSupportedMonth(value) ? value : "";
+    }
+
+    function presetPeriod(value) {
+        return value !== customPeriod && Array.from(form.elements.period.options).some(item => item.value === value)
+            ? value : defaults.period;
+    }
+
+    function awaitingMonth() {
+        return !!form && !selectedPeriod();
+    }
+
+    function showMonthHint() {
+        showText(find("period-hint"), awaitingMonth() ? "Choose a month to apply your filters." : "");
+    }
+
+    function showCustomPeriod(selectedYear = form.elements.year.value, selectedMonth = form.elements.month.value) {
+        const {period, month, year} = form.elements;
+        const active = period.value === customPeriod;
+        customFields.hidden = customFields.disabled = !active;
+        if (active) {
+            const years = [...monthsByYear.keys()];
+            year.replaceChildren(...years.map(value => option(value, value)));
+            year.value = monthsByYear.has(selectedYear) ? selectedYear : (years[0] || "");
+            const months = monthsByYear.get(year.value) || new Map();
+            month.replaceChildren(option("", "Select month"), ...Array.from(months, ([value, label]) => option(value, label)));
+            month.value = selectedYear === year.value && months.has(selectedMonth) ? selectedMonth : "";
+        } else {
+            month.value = year.value = "";
+        }
+        showMonthHint();
+    }
+
+    function restorePeriod(value) {
+        const match = monthPattern.exec(value);
+        form.elements.period.value = match ? customPeriod : presetPeriod(value);
+        showCustomPeriod(match?.[1] || "", match?.[2] || "");
+    }
+
+    function showFilters(available) {
         if (!form || !available) return;
         const choices = {
             genre: [["", "All genres"], ...(available.genres || []).map(name => [name, name])],
             platform: [["", "All platforms"], ...(available.platforms || []).map(item => [item.id, item.name])],
-            period: (available.periods || []).map(item => [item.value, item.label]),
             sort: (available.sorts || []).map(item => [item.value, item.label]),
         };
         for (const [name, values] of Object.entries(choices)) {
             if (!values.length) continue;
-            form.elements[name].replaceChildren(...values.map(([value, label]) => option(value, label)));
-            choose(name, selection[name]);
+            const value = form.elements[name].value;
+            form.elements[name].replaceChildren(...values.map(([id, label]) => option(id, label)));
+            choose(name, value);
+        }
+        if (Array.isArray(available.months)) {
+            monthsByYear = groupMonths(available.months);
+            showCustomPeriod();
         }
     }
 
     function syncMore() {
         observer?.disconnect();
-        const canLoad = next && !pending && !retryNext;
+        const complete = !awaitingMonth();
+        const canLoad = next && !pending && !retryNext && complete;
         if (more) {
-            more.hidden = !next || retryNext || !!observer;
+            more.hidden = !next || retryNext || !!observer || !complete;
             find("load-more").disabled = !!pending;
         }
         if (canLoad) observer?.observe(sentinel);
@@ -304,18 +401,23 @@
         grid.setAttribute("aria-busy", "true");
         state(cursor ? "Loading more releases…" : "Loading upcoming games…");
         try {
-            const response = await fetch(dataURL(selection, cursor), {
+            const version = cursor?.version || catalogVersion;
+            const response = await fetch(dataURL(selection, cursor, {version}), {
                 signal: controller.signal, credentials: "same-origin", headers: {"Accept": "application/json"},
             });
             const result = await response.json().catch(() => null);
             if (pending !== controller) return;
-            if (cursor && response.status === 409 && result?.restart === true) {
+            if (version && response.status === 409 && result?.restart === true) {
+                catalogVersion = null;
                 return resetResults();
             }
             if (!response.ok || !Array.isArray(result?.items) || !Number.isInteger(result.total)) {
                 throw new Error("Invalid catalog response");
             }
-            if (cursor && result.catalog_version !== cursor.version) return resetResults();
+            if (version && result.catalog_version !== version) {
+                catalogVersion = null;
+                return resetResults();
+            }
 
             let following = null;
             if (!preview && result.pagination?.has_more) {
@@ -324,6 +426,17 @@
                     throw new Error("Invalid next page");
                 }
                 following = {page, version: result.catalog_version};
+            }
+
+            catalogVersion = result.catalog_version || null;
+            if (!cursor) {
+                showFilters(result.available_filters);
+                if (form && monthPattern.test(selection.period) && !isSupportedMonth(selection.period)) {
+                    filters = {...selection, period: defaults.period};
+                    restorePeriod(filters.period);
+                    updateFilterURL();
+                    return resetResults();
+                }
             }
 
             const cards = [];
@@ -337,11 +450,17 @@
             }
             grid.append(...cards);
             next = following;
-            if (!cursor) showFilters(result.available_filters, selection);
             if (form) showText(find("count"), result.total + (result.total === 1 ? " result" : " results"));
             const notes = [];
-            if (result.cache?.freshness === "stale") notes.push("Showing the last available release data.");
-            if (result.limited) notes.push("Showing available results. Some IGDB releases may be missing.");
+            if (result.cache?.freshness === "stale") {
+                notes.push("Showing the last available release data.");
+            }
+            if (coverage) showText(coverage, result.limited ? "Release listings may be incomplete." : "");
+            else if (result.limited) notes.push("Some upcoming releases may be missing.");
+            if (form && selection.sort === "most_anticipated" && result.total) {
+                notes.push(result.has_interest ? "Using Steam wishlist interest via IGDB where available."
+                    : "Interest data is unavailable for these games. Showing release date order.");
+            }
             showText(find("notice"), notes.join(" "));
             state(shown.size ? "" : (preview ? "No upcoming games are available right now." : "No upcoming games match your filters."));
         } catch {
@@ -367,6 +486,7 @@
         grid.replaceChildren();
         if (form) showText(find("count"), "");
         showText(find("notice"), "");
+        if (coverage) showText(coverage, "");
         syncMore();
         if (debounce) {
             grid.setAttribute("aria-busy", "true");
@@ -384,31 +504,39 @@
         const params = new URLSearchParams(window.location.search);
         filters = {...defaults};
         for (const name of fields) filters[name] = params.get(name) || defaults[name];
+        const month = params.get("month");
+        filters.period = isSupportedMonth(month) ? month : presetPeriod(params.get("period"));
         form.elements.q.value = filters.q;
-        for (const name of fields.slice(1)) choose(name, filters[name]);
+        for (const name of ["genre", "platform", "sort"]) choose(name, filters[name]);
+        restorePeriod(filters.period);
+        if ((params.has("month") && !isSupportedMonth(month)) ||
+            (params.has("period") && filters.period !== params.get("period"))) updateFilterURL();
         return resetResults();
     }
 
     function applyFilters(debounce = false) {
         const selection = Object.fromEntries(fields.map(name => [name, form.elements[name].value.trim() || defaults[name]]));
-        if (fields.every(name => selection[name] === filters[name])) return;
+        selection.period = selectedPeriod();
+        if (!selection.period || fields.every(name => selection[name] === filters[name])) return syncMore();
         filters = selection;
-        const url = new URL(window.location.href);
-        for (const name of fields) {
-            if (filters[name] !== defaults[name]) url.searchParams.set(name, filters[name]);
-            else url.searchParams.delete(name);
-        }
-        window.history.replaceState(window.history.state, "", url);
+        updateFilterURL();
         return resetResults(debounce);
     }
 
     find("retry").addEventListener("click", () => loadPage(retryNext ? next : null));
     if (form) {
-        find("load-more").addEventListener("click", () => { if (next) return loadPage(next); });
+        find("load-more").addEventListener("click", () => { if (next && !awaitingMonth()) return loadPage(next); });
         form.elements.q.addEventListener("input", () => applyFilters(true));
-        form.addEventListener("change", event => { if (event.target.name !== "q") return applyFilters(); });
+        form.addEventListener("change", event => {
+            const {name} = event.target;
+            if (name === "q") return;
+            if (name === "period" || name === "year") showCustomPeriod();
+            if (name === "month") showMonthHint();
+            return applyFilters();
+        });
         form.addEventListener("submit", event => {
             event.preventDefault();
+            if (awaitingMonth()) return;
             if (timer != null) {
                 clearTimeout(timer);
                 timer = undefined;
@@ -418,7 +546,8 @@
         });
         find("clear").addEventListener("click", () => {
             form.elements.q.value = "";
-            for (const name of fields.slice(1)) choose(name, defaults[name]);
+            for (const name of ["genre", "platform", "sort"]) choose(name, defaults[name]);
+            restorePeriod(defaults.period);
             return applyFilters();
         });
         window.addEventListener("popstate", restoreFilters);

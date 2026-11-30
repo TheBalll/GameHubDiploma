@@ -16,9 +16,11 @@ from games.services.upcoming_catalog import (
     get_cached_catalog,
     select_catalog,
 )
-from games.services.upcoming_games import GAME_BATCH_SIZE, UpcomingCatalog, fetch_upcoming_games
+from games.services.upcoming_games import GAME_BATCH_SIZE, LOOKUP_QUERIES, UpcomingCatalog, fetch_upcoming_games, load_igdb_lookups
+from games.services.upcoming_popscore import fetch_steam_popularity, load_steam_popularity_type
 
 from .test_upcoming_games import LOOKUPS, TODAY, game, release
+from .test_upcoming_popscore import popularity_type, primitive
 
 
 def http_error(status, retry_after=None):
@@ -43,6 +45,12 @@ class UpcomingCacheTests(SimpleTestCase):
             "games.services.upcoming_catalog.fetch_upcoming_games",
             return_value=UpcomingCatalog(TODAY, (), (), ()),
         )
+        self.popularity_type = self.start_patch(
+            "games.services.upcoming_catalog.load_steam_popularity_type", return_value=84,
+        )
+        self.popularity = self.start_patch(
+            "games.services.upcoming_catalog.fetch_steam_popularity", return_value={},
+        )
         self.start_patch("requests.sessions.Session.request", side_effect=AssertionError("Unexpected HTTP request"))
 
     def start_patch(self, target, **kwargs):
@@ -56,8 +64,114 @@ class UpcomingCacheTests(SimpleTestCase):
         self.assertEqual(first, second)
         self.assertEqual(first.freshness, "fresh")
         self.assertEqual(first.snapshot.catalog.next_12_months, ())
-        self.fetch.assert_called_once_with(LOOKUPS, today=TODAY)
+        self.fetch.assert_called_once_with(LOOKUPS, today=TODAY, popular_ids={})
         self.references.assert_called_once()
+        self.popularity.assert_called_once_with(84)
+
+    def test_popscore_timeout_and_rate_limit_leave_igdb_available_and_retry_independently(self):
+        self.popularity.side_effect = Timeout
+        first = get_cached_catalog()
+        self.assertEqual(first.snapshot.scores, {})
+        self.now += timedelta(minutes=14)
+        self.assertEqual(get_cached_catalog().snapshot, first.snapshot)
+        self.popularity.assert_called_once()
+        self.now += timedelta(minutes=1)
+        self.popularity.side_effect = http_error(429, "90")
+        self.assertEqual(get_cached_catalog().snapshot, first.snapshot)
+        self.now += timedelta(seconds=89)
+        get_cached_catalog()
+        self.assertEqual(self.popularity.call_count, 2)
+        self.now += timedelta(seconds=1)
+        self.popularity.side_effect = None
+        self.popularity.return_value = {11: 0.75}
+        restored = get_cached_catalog()
+        self.assertEqual(restored.snapshot.scores, {11: 0.75})
+        self.assertNotEqual(restored.version, first.version)
+        self.assertEqual(self.popularity.call_count, 3)
+        self.fetch.assert_called_once()
+
+    def test_popscore_recovers_independently_and_keeps_last_valid_values_until_expiry(self):
+        self.popularity.return_value = {11: 1.5}
+        first = get_cached_catalog()
+        self.now += timedelta(hours=23, minutes=30)
+        dates = get_cached_catalog()
+        self.assertNotEqual(first.version, dates.version)
+        self.popularity.assert_called_once()
+        self.now += timedelta(minutes=30)
+        self.assertEqual(get_cached_catalog(version=dates.version).snapshot, dates.snapshot)
+        self.popularity.assert_called_once()
+        self.popularity.side_effect = ValueError("invalid data")
+        self.assertEqual(get_cached_catalog().snapshot, dates.snapshot)
+        self.assertEqual(self.fetch.call_count, 2)
+        self.now += timedelta(minutes=15)
+        self.popularity.side_effect = None
+        self.popularity.return_value = {21: 2}
+        recovered = get_cached_catalog()
+        self.assertNotEqual(recovered.version, dates.version)
+        self.assertEqual(recovered.snapshot.fetched_at, dates.snapshot.fetched_at)
+        self.assertEqual(recovered.snapshot.scores, {21: 2})
+        self.assertEqual(self.fetch.call_count, 2)
+        self.now += timedelta(days=3)
+        self.popularity.side_effect = Timeout
+        self.assertEqual(get_cached_catalog().snapshot.scores, {})
+
+    def test_api_call_counts_for_cold_dates_only_popularity_only_and_combined_refreshes(self):
+        requests = []
+        score = 0.25
+        self.references.side_effect = load_igdb_lookups
+        self.fetch.side_effect = fetch_upcoming_games
+        self.popularity_type.side_effect = load_steam_popularity_type
+        self.popularity.side_effect = fetch_steam_popularity
+
+        def provider(endpoint, query):
+            requests.append(endpoint)
+            if endpoint == "popularity_types":
+                return [popularity_type(84)]
+            if endpoint == "popularity_primitives":
+                return [primitive(1, score)]
+            if endpoint == "games":
+                ids = re.search(r"where id = \(([^)]+)\)", query)[1]
+                return [game(int(pk), release(self.now.date() + timedelta(days=10))) for pk in ids.split(",")]
+            if 'query date_formats "date_formats"' in query:
+                return [
+                    {"name": name, "result": [{"id": pk, field: label} for pk, label in getattr(LOOKUPS, name).items()]}
+                    for name, field, _ in LOOKUP_QUERIES
+                ]
+            return [
+                {"name": name, "result": [{"game": pk} for pk in range(1, GAME_BATCH_SIZE + 2)]
+                 if name == "near_exact" else []}
+                for name in re.findall(r'query release_dates "(\w+)"', query)
+            ]
+
+        with (
+            patch("games.services.upcoming_games.query_igdb", side_effect=provider),
+            patch("games.services.upcoming_popscore.query_igdb", side_effect=provider),
+        ):
+            initial = get_cached_catalog()
+            self.assertEqual(requests, ["popularity_types", "popularity_primitives", "multiquery", "multiquery", "games", "games"])
+            requests.clear()
+            self.assertEqual(get_cached_catalog(), initial)
+            self.assertEqual(select_catalog(initial, preview=True).items, select_catalog(initial).items)
+            self.assertEqual(requests, [])
+
+            self.now += timedelta(hours=23, minutes=30)
+            dates = get_cached_catalog()
+            self.assertEqual(requests, ["multiquery", "games", "games"])
+            requests.clear()
+
+            self.now += timedelta(minutes=30)
+            score = 0.5
+            self.assertEqual(get_cached_catalog(version=dates.version).snapshot, dates.snapshot)
+            self.assertEqual(requests, [])
+            popularity = get_cached_catalog()
+            self.assertEqual(requests, ["popularity_primitives"])
+            self.assertEqual(popularity.snapshot.catalog, dates.snapshot.catalog)
+            self.assertNotEqual(popularity.version, dates.version)
+            requests.clear()
+
+            self.now += timedelta(days=1)
+            get_cached_catalog()
+            self.assertEqual(requests, ["popularity_primitives", "multiquery", "games", "games"])
 
     def test_catalog_refresh_and_expiration_use_the_fetched_time(self):
         first = get_cached_catalog()

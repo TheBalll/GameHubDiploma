@@ -25,11 +25,11 @@
             <div class="upcoming-release">
                 <span data-card-date></span>
                 <span class="upcoming-countdown" data-card-countdown hidden></span>
+                <span class="upcoming-date-scope" data-card-date-scope hidden></span>
             </div>
             <h3 data-card-title></h3>
             <p class="upcoming-genres" data-card-genres hidden></p>
             <ul class="upcoming-platforms" data-card-platforms aria-label="Platforms" hidden></ul>
-            <a class="upcoming-store-link" data-card-steam-link target="_blank" rel="noopener noreferrer" hidden>Steam Store</a>
         </div>
         <div class="upcoming-card-footer">
             <div class="upcoming-actions">
@@ -39,6 +39,18 @@
                 <button type="button" class="upcoming-button upcoming-button-primary" data-card-library-button hidden>Add to My Library</button>
                 <span class="upcoming-library-status" data-card-library-status hidden></span>
             </div>
+            <a class="upcoming-button upcoming-steam-button" data-card-steam-link target="_blank"
+               rel="noopener noreferrer" aria-label="View on Steam (opens in a new tab)" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <circle cx="15.5" cy="8" r="4"/><circle cx="15.5" cy="8" r="1.6"/>
+                    <circle cx="8" cy="16.5" r="2.8"/><path d="m9 13.9 3.5-3.2m-2.1 7.1 4.5-5.8M2 14l5.8 2.6"/>
+                </svg>
+                View on Steam
+                <svg class="upcoming-external-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M13 5h6v6m0-6-8 8m5 1v5H5V8h5"/>
+                </svg>
+            </a>
             <div class="upcoming-feedback" role="status" data-card-feedback hidden>
                 <span data-card-message></span>
                 <a data-card-sign-in hidden>Sign In</a>

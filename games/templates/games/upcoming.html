@@ -13,7 +13,7 @@
          aria-labelledby="upcoming-title">
     <header class="upcoming-heading">
         <h1 id="upcoming-title">Upcoming Games</h1>
-        <p>Browse upcoming releases and save the games you plan to play.</p>
+        <p>Explore a selection of upcoming releases over the next two years.</p>
     </header>
 
     <form class="upcoming-filters" data-upcoming-form role="search" aria-label="Filter upcoming games">
@@ -31,14 +31,32 @@
         </label>
         <label>
             <span>Release Period</span>
-            <select name="period"><option value="next_12_months">Next 12 Months</option></select>
+            <select name="period" aria-controls="upcoming-custom-period">
+                {% for value, label in periods %}
+                    <option value="{{ value }}"{% if value == "next_12_months" %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+                <option value="custom">Custom Period</option>
+            </select>
         </label>
         <label>
             <span>Sort By</span>
             <select name="sort"><option value="date_asc">Release Date: Earliest First</option></select>
         </label>
         <button type="button" class="upcoming-button" data-upcoming-clear>Clear Filters</button>
+        <fieldset id="upcoming-custom-period" class="upcoming-custom-period" aria-label="Custom Period"
+                  data-upcoming-custom-period hidden disabled>
+            <label>
+                <span>Month</span>
+                <select name="month" aria-describedby="upcoming-period-hint"></select>
+            </label>
+            <label>
+                <span>Year</span>
+                <select name="year"></select>
+            </label>
+            <p id="upcoming-period-hint" data-upcoming-period-hint role="status" hidden></p>
+        </fieldset>
     </form>
+    {{ release_months|json_script:"upcoming-month-options" }}
 
     <p class="upcoming-result-count" data-upcoming-count role="status" hidden></p>
     {% include "games/_upcoming_results.html" %}

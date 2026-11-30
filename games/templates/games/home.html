@@ -231,7 +231,10 @@
              data-url="{% url 'upcoming_data' %}" data-login-url="{% url 'login' %}"
              aria-labelledby="home-upcoming-title">
         <div class="gh-section-header upcoming-preview-heading">
-            <h2 id="home-upcoming-title">Upcoming Games</h2>
+            <div class="upcoming-preview-title">
+                <h2 id="home-upcoming-title">Upcoming Games</h2>
+                <p class="upcoming-coverage" data-upcoming-coverage role="status" hidden></p>
+            </div>
             <a class="upcoming-button" href="{% url 'upcoming' %}">View All Upcoming</a>
         </div>
         {% include "games/_upcoming_results.html" with preview=True %}

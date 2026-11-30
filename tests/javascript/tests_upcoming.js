@@ -16,6 +16,7 @@ class Element {
         this.children = [];
         this.events = {};
         this.attributes = {};
+        this.dataset = {};
         this.nodes = {};
         this.textContent = "";
         this.value = "";
@@ -35,6 +36,13 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const response = (data, status = 200, fields = {}) => ({
     ok: status >= 200 && status < 300, status, json: async () => data, ...fields,
 });
+const monthOptions = (year, month) => Array.from({length: 25}, (_, offset) => {
+    const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+    return {
+        value: date.toISOString().slice(0, 7),
+        label: date.toLocaleDateString("en", {month: "long", year: "numeric", timeZone: "UTC"}),
+    };
+});
 const availableFilters = {
     genres: ["Adventure", "Puzzle"],
     platforms: [{id: 6, name: "Windows"}, {id: 48, name: "PlayStation"}],
@@ -47,7 +55,9 @@ const availableFilters = {
         {value: "date_asc", label: "Release Date: Earliest First"},
         {value: "date_desc", label: "Release Date: Latest First"},
         {value: "title_asc", label: "Title: A–Z"}, {value: "title_desc", label: "Title: Z–A"},
+        {value: "most_anticipated", label: "Most Anticipated"},
     ],
+    months: monthOptions(2026, 12),
 };
 const fixture = (id, fields = {}) => ({
     igdb_id: id, game_id: null, title: "Game " + id, cover_url: null, genres: ["Adventure"],
@@ -73,7 +83,7 @@ const catalog = (items, fields = {}) => response({
 const more = next => ({pagination: {has_more: true, next_page: next}});
 const range = (start, end) => Array.from({length: end - start + 1}, (_, index) => fixture(index + start));
 
-function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/"} = {}) {
+function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/", months = availableFilters.months} = {}) {
     const root = new Element();
     root.dataset = {url: "/upcoming/data/", loginUrl: "/login/", mode: preview ? "preview" : ""};
     const find = name => root.nodes["[data-upcoming-" + name + "]"];
@@ -82,25 +92,35 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
         root.nodes["[data-upcoming-" + name + "]"] = new Element();
     }
     root.nodes["[name=csrfmiddlewaretoken]"] = {value: "test-csrf"};
+    if (preview) {
+        assert.match(homeMarkup, /data-upcoming-coverage/);
+        root.nodes["[data-upcoming-coverage]"] = new Element(true);
+    }
     if (!preview) {
-        for (const name of ["form", "more", "count", "clear", "load-more", "sentinel"]) {
+        for (const name of ["form", "more", "count", "clear", "load-more", "sentinel", "custom-period", "period-hint"]) {
             assert.ok((resultsMarkup + pageMarkup).includes("data-upcoming-" + name));
             root.nodes["[data-upcoming-" + name + "]"] = new Element();
         }
+        assert.match(pageMarkup, /json_script:"upcoming-month-options"/);
+        root.nodes["#upcoming-month-options"] = {textContent: JSON.stringify(months)};
         const controls = {};
-        for (const [name, current] of Object.entries({q: "", genre: "", platform: "", period: "next_12_months", sort: "date_asc"})) {
+        for (const [name, current] of Object.entries({
+            q: "", genre: "", platform: "", period: "next_12_months", sort: "date_asc", month: "", year: "",
+        })) {
             controls[name] = new Element();
             controls[name].name = name;
             controls[name].value = current;
             controls[name].children = [{value: current}];
         }
+        controls.period.children = [...availableFilters.periods, {value: "custom", label: "Custom Period"}];
         find("form").elements = controls;
     }
 
     const field = (card, name) => card.querySelector("[data-card-" + name + "]");
     const newCard = () => {
         const card = new Element();
-        for (const name of ["title", "date", "countdown", "kind", "image", "placeholder", "genres", "platforms", "steam-link",
+        for (const name of ["title", "date", "date-scope", "countdown", "kind", "image", "placeholder",
+            "genres", "platforms", "steam-link",
             "details-link", "details-button", "library-link", "library-button", "library-status",
             "feedback", "message", "sign-in"]) {
             assert.match(resultsMarkup, new RegExp("data-card-" + name + "(?![-\\w])"));
@@ -147,8 +167,9 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
         cards: () => find("grid").children,
         change(name, value) {
             const form = find("form");
-            form.elements[name].value = value;
-            return name === "q" ? form.elements.q.fire("input") : form.fire("change", {target: form.elements[name]});
+            const control = form.elements[name];
+            control.value = name === "q" || control.options.some(option => option.value === value) ? value : "";
+            return name === "q" ? control.fire("input") : form.fire("change", {target: control});
         },
         runTimers() {
             for (const {fn, delay} of [...timers.values()]) {
@@ -184,20 +205,39 @@ test("renders loading, release cards, result counts, and dynamic filter choices"
     assert.equal(ui.field(coarse, "countdown").hidden, true);
     assert.equal(ui.field(card, "platforms").children[0].textContent, "Windows");
     assert.equal(ui.find("count").textContent, "2 results");
-    assert.equal(ui.find("form").elements.period.options.length, 5);
-    assert.equal(ui.find("form").elements.sort.options.length, 4);
+    assert.equal(ui.find("form").elements.period.options.length, 6);
+    assert.equal(ui.find("form").elements.period.options.at(-1).value, "custom");
+    assert.equal(ui.find("custom-period").hidden, true);
+    assert.equal(ui.find("form").elements.sort.options.length, 5);
     assert.equal(ui.find("grid").attributes["aria-busy"], "false");
 });
 
 test("loads the Home preview from the shared endpoint and leaves View All in the template", async () => {
-    const ui = setup([catalog(range(1, 4), more(2))], {preview: true, path: "/"});
+    const ui = setup([catalog(range(1, 4), {limited: true, ...more(2)})], {preview: true, path: "/"});
     await tick();
     assert.equal(ui.calls[0].url.searchParams.get("mode"), "preview");
     assert.equal(ui.cards().length, 4);
     assert.equal(ui.observer, undefined);
+    assert.match(ui.find("coverage").textContent, /listings may be incomplete/);
+    assert.equal(ui.find("notice").hidden, true);
     assert.match(homeMarkup, /href="{% url 'upcoming' %}">View All Upcoming/);
     assert.match(homeMarkup, /_upcoming_results\.html" with preview=True/);
     assert.match(pageMarkup, /_upcoming_results\.html/);
+});
+
+test("keeps Home loading errors, retry and stale warnings visible", async () => {
+    const ui = setup([
+        response({}, 503),
+        catalog(range(1, 4), {limited: true, cache: {freshness: "stale"}}),
+    ], {preview: true, path: "/"});
+    await tick();
+    assert.match(ui.find("message").textContent, /Could not load upcoming games/);
+    assert.equal(ui.find("retry").hidden, false);
+    assert.equal(ui.find("coverage").hidden, true);
+    await ui.find("retry").fire("click");
+    assert.equal(ui.find("coverage").hidden, false);
+    assert.match(ui.find("notice").textContent, /last available release data/);
+    assert.doesNotMatch(ui.find("notice").textContent, /incomplete|may be missing/);
 });
 
 test("restores URL filters, changes sorting from the first page, and clears to defaults", async () => {
@@ -211,10 +251,10 @@ test("restores URL filters, changes sorting from the first page, and clears to d
     await ui.change("sort", "date_desc");
     assert.equal(ui.calls[1].url.searchParams.get("sort"), "date_desc");
     assert.equal(ui.calls[1].url.searchParams.get("page"), null);
-    assert.equal(ui.calls[1].url.searchParams.get("version"), null);
+    assert.equal(ui.calls[1].url.searchParams.get("version"), "version-1");
     assert.equal(ui.window.location.searchParams.get("sort"), "date_desc");
     await ui.find("clear").fire("click");
-    assert.equal(ui.calls[2].url.search, "");
+    assert.equal(ui.calls[2].url.search, "?version=version-1");
     assert.equal(ui.window.location.search, "");
     assert.equal(ui.find("form").elements.period.value, "next_12_months");
     assert.equal(ui.field(ui.cards()[0], "title").textContent, "Game 3");
@@ -310,7 +350,7 @@ test("renders a recoverable error, an empty result, and cache notices", async ()
     assert.match(ui.find("message").textContent, /No upcoming games match/);
     assert.equal(ui.find("count").textContent, "0 results");
     assert.match(ui.find("notice").textContent, /last available release data/);
-    assert.match(ui.find("notice").textContent, /Some IGDB releases may be missing/);
+    assert.match(ui.find("notice").textContent, /Some upcoming releases may be missing/);
 });
 
 test("keeps external text inert, rejects unsafe links, and uses the fallback for missing or broken covers", async () => {
@@ -349,7 +389,7 @@ test("offers public details and sign-in links without performing an import", asy
     assert.equal(ui.calls.length, 1);
 });
 
-test("renders a confirmed Steam Store link separately from details and rejects untrusted store URLs", async () => {
+test("renders a confirmed Steam button under the other actions and rejects untrusted store URLs", async () => {
     const title = "A long upcoming game title that should stay readable in the card";
     const ui = setup([catalog([
         fixture(1, {title, steam_store_url: "https://store.steampowered.com/app/201/",
@@ -362,10 +402,157 @@ test("renders a confirmed Steam Store link separately from details and rejects u
     const [first, ...others] = ui.cards();
     assert.equal(ui.field(first, "title").title, title);
     assert.equal(ui.field(first, "steam-link").href, "https://store.steampowered.com/app/201/");
+    assert.equal(ui.field(first, "steam-link").hidden, false);
+    assert.match(resultsMarkup, /class="upcoming-button upcoming-steam-button" data-card-steam-link target="_blank"\s+rel="noopener noreferrer"/);
+    assert.match(resultsMarkup, /View on Steam\s+<svg class="upcoming-external-icon"/);
+    assert.ok(resultsMarkup.indexOf("data-card-steam-link") > resultsMarkup.indexOf("data-card-library-button"));
     assert.equal(ui.field(first, "details-link").href, "https://www.igdb.com/games/game-1");
     assert.equal(ui.field(first, "image").hidden, false);
     assert.ok(others.every(card => ui.field(card, "steam-link").hidden && !ui.field(card, "steam-link").href));
     assert.equal(ui.calls.length, 1);
+});
+
+test("restores a specific month, then pins combined sorting, pagination and clear", async () => {
+    const ui = setup([
+        catalog([fixture(1)]), catalog([fixture(2)], {has_interest: true, ...more(2)}),
+        catalog([fixture(3)], {has_interest: true}), catalog([fixture(1)]),
+    ], {path: "/upcoming/?month=2027-02&genre=Puzzle&platform=48"});
+    await tick();
+    const form = ui.find("form");
+    assert.equal(form.elements.period.value, "custom");
+    assert.equal(form.elements.month.value, "02");
+    assert.equal(form.elements.year.value, "2027");
+    assert.equal(ui.find("custom-period").hidden, false);
+    assert.equal(ui.calls[0].url.searchParams.get("period"), null);
+    assert.equal(ui.calls[0].url.searchParams.get("month"), "2027-02");
+    await ui.change("sort", "most_anticipated");
+    ui.observer.fire();
+    await tick();
+    for (const index of [1, 2]) {
+        const params = ui.calls[index].url.searchParams;
+        assert.equal(params.get("month"), "2027-02");
+        assert.equal(params.get("platform"), "48");
+        assert.equal(params.get("genre"), "Puzzle");
+        assert.equal(params.get("sort"), "most_anticipated");
+        assert.equal(params.get("version"), "version-1");
+    }
+    assert.equal(ui.calls[2].url.searchParams.get("page"), "2");
+    assert.deepEqual(ui.cards().map(card => ui.field(card, "details-link").href), [
+        "https://www.igdb.com/games/game-2", "https://www.igdb.com/games/game-3",
+    ]);
+    assert.match(ui.find("notice").textContent, /Steam wishlist interest via IGDB/);
+    await ui.find("clear").fire("click");
+    assert.equal(ui.window.location.search, "");
+    assert.equal(ui.calls[3].url.search, "?version=version-1");
+    assert.equal(ui.find("custom-period").hidden, true);
+    assert.equal(ui.find("custom-period").disabled, true);
+    assert.equal(form.elements.month.value, "");
+    assert.equal(form.elements.year.value, "");
+});
+
+test("offers only eligible years and months and waits for a complete custom selection", async () => {
+    const ui = setup([catalog([fixture(1)], more(2)), catalog([fixture(2)]), catalog([fixture(3)]), catalog([fixture(4)])]);
+    await tick();
+    const {elements} = ui.find("form");
+    const values = name => elements[name].options.map(option => option.value);
+    await ui.change("period", "custom");
+    assert.equal(ui.find("custom-period").hidden, false);
+    assert.equal(elements.year.value, "2026");
+    assert.deepEqual(values("year"), ["2026", "2027", "2028"]);
+    assert.deepEqual(values("month"), ["", "12"]);
+    assert.equal(elements.month.value, "");
+    assert.match(ui.find("period-hint").textContent, /Choose a month/);
+    assert.equal(ui.observer.active, false);
+    ui.observer.fire();
+    await ui.change("month", "11");
+    await ui.find("form").fire("submit", {preventDefault() {}});
+    assert.equal(ui.calls.length, 1);
+    await ui.change("year", "2027");
+    assert.equal(values("month").length, 13);
+    assert.equal(elements.month.value, "");
+    assert.equal(ui.calls.length, 1);
+    await ui.change("month", "01");
+    assert.equal(ui.calls[1].url.searchParams.get("month"), "2027-01");
+    assert.equal(ui.calls[1].url.searchParams.has("period"), false);
+    assert.equal(ui.find("period-hint").hidden, true);
+    await ui.change("year", "2026");
+    assert.equal(elements.month.value, "");
+    assert.equal(ui.calls.length, 2);
+    assert.equal(ui.window.location.searchParams.get("month"), "2027-01");
+    await ui.change("month", "12");
+    assert.equal(ui.calls[2].url.searchParams.get("month"), "2026-12");
+    await ui.change("period", "later");
+    assert.equal(ui.calls[3].url.searchParams.get("period"), "later");
+    assert.equal(ui.window.location.searchParams.has("month"), false);
+    assert.equal(ui.find("custom-period").hidden, true);
+});
+
+test("ignores expired, future-out-of-range and malformed URL months after New Year", async () => {
+    const months = monthOptions(2027, 1);
+    const filters = {...availableFilters, months};
+    for (const month of ["2026-12", "2029-02", "2027-13", "2027", "0000-02"]) {
+        const ui = setup([catalog([fixture(1)], {available_filters: filters})], {
+            path: "/upcoming/?period=later&month=" + month,
+            months,
+        });
+        await tick();
+        assert.equal(ui.calls.length, 1);
+        assert.equal(ui.calls[0].url.searchParams.has("month"), false);
+        assert.equal(ui.calls[0].url.searchParams.get("period"), "later");
+        assert.equal(ui.window.location.search, "?period=later");
+        assert.equal(ui.find("custom-period").hidden, true);
+    }
+    const ui = setup([catalog([fixture(1)], {available_filters: filters})], {
+        path: "/upcoming/?month=2029-01",
+        months,
+    });
+    await tick();
+    assert.equal(ui.calls[0].url.searchParams.get("month"), "2029-01");
+    const {elements} = ui.find("form");
+    assert.equal(elements.year.value, "2029");
+    assert.equal(elements.month.value, "01");
+    assert.deepEqual(elements.month.options.map(option => option.value), ["", "01"]);
+});
+
+test("updates an open page if the first catalog read supplies a new month horizon", async () => {
+    const months = monthOptions(2027, 1);
+    const filters = {...availableFilters, months};
+    const ui = setup([
+        catalog([], {available_filters: filters}),
+        catalog([fixture(2)], {available_filters: filters}),
+    ], {path: "/upcoming/?month=2026-12"});
+    await tick();
+    assert.equal(ui.calls[0].url.searchParams.get("month"), "2026-12");
+    assert.equal(ui.calls[1].url.search, "?version=version-1");
+    assert.equal(ui.window.location.search, "");
+    assert.equal(ui.find("custom-period").hidden, true);
+    assert.equal(ui.cards().length, 1);
+});
+
+test("uses IGDB landscape artwork, rejects untrusted images and falls back to the original cover", async () => {
+    const coverURL = "https://images.igdb.com/cover.jpg";
+    const backgroundURL = "https://images.igdb.com/art.jpg";
+    const ui = setup([catalog([
+        fixture(1, {
+            cover_url: coverURL, background_url: backgroundURL,
+            platforms: [{id: 6, name: "Windows"}, {id: 48, name: "PlayStation 4"}],
+            release: {precision: "YYYYMMDD", display_date: "December 4, 2026", platform_name: "Windows"},
+        }),
+        fixture(2, {background_url: "https://images.igdb.com.evil.invalid/art.jpg"}),
+    ])]);
+    await tick();
+    const [first, second] = ui.cards();
+    assert.equal(ui.field(first, "date-scope").textContent, "Windows");
+    assert.equal(ui.field(second, "image").src, undefined);
+    const image = ui.field(first, "image");
+    assert.equal(image.src, backgroundURL);
+    assert.equal(image.dataset.layout, "landscape");
+    image.fire("error");
+    assert.equal(image.src, coverURL);
+    assert.equal(image.dataset.layout, "cover");
+    image.fire("error");
+    assert.equal(image.hidden, true);
+    assert.equal(ui.field(first, "placeholder").hidden, false);
 });
 
 test("uses the CSRF protected import on click and prevents a second import", async () => {

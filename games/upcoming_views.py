@@ -1,11 +1,13 @@
-from datetime import date
+from datetime import UTC, date
 
 from django import forms
 from django.core import signing
 from django.db import OperationalError
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
@@ -22,8 +24,10 @@ from .services.upcoming_catalog import (
     CatalogChanged,
     CatalogUnavailable,
     get_cached_catalog,
+    release_month_choices,
     select_catalog,
 )
+from .services.upcoming_games import MAX_STEAM_APP_ID
 
 
 MAX_IGDB_ID = 2**63 - 1
@@ -37,10 +41,20 @@ class UpcomingQuery(forms.Form):
     platform = forms.IntegerField(required=False, min_value=1, max_value=MAX_IGDB_ID)
     igdb_id = forms.IntegerField(required=False, min_value=1, max_value=MAX_IGDB_ID)
     period = forms.ChoiceField(required=False, choices=PERIODS)
+    month = forms.RegexField(required=False, regex=r"\A[0-9]{4}-(?:0[1-9]|1[0-2])\Z", max_length=7)
     sort = forms.ChoiceField(required=False, choices=SORTS)
     mode = forms.ChoiceField(required=False, choices=(("catalog", "Catalog"), ("preview", "Preview")))
     page = forms.IntegerField(required=False, min_value=1, max_value=MAX_PAGE)
     version = forms.RegexField(required=False, regex=r"\A[0-9a-f]{32}\.[0-9]{4}-[0-9]{2}-[0-9]{2}\Z", max_length=43)
+
+    def clean_month(self):
+        value = self.cleaned_data["month"]
+        if value:
+            try:
+                return date.fromisoformat(f"{value}-01")
+            except ValueError as error:
+                raise forms.ValidationError("Invalid release month.") from error
+        return None
 
     def clean_version(self):
         version = self.cleaned_data["version"]
@@ -68,21 +82,44 @@ class UpcomingQuery(forms.Form):
 @require_GET
 @ensure_csrf_cookie
 def upcoming(request):
-    return render(request, "games/upcoming.html")
+    today = timezone.now().astimezone(UTC).date()
+    return render(request, "games/upcoming.html", {
+        "periods": PERIODS,
+        "release_months": list(release_month_choices(today)),
+    })
 
 
-def _steam_store_urls(igdb_ids):
+def _steam_store_urls(games, shared_steam_ids):
+    igdb_ids = [game.igdb_id for game in games]
+    candidates = {app_id for game in games for app_id in game.steam_app_ids}
+    statuses = SteamIgdbIdentity.Status
     rows = SteamIgdbIdentity.objects.filter(
-        metadata_id__in=igdb_ids, status=SteamIgdbIdentity.Status.MATCHED, steam_app_id__lte=2**32 - 1,
-    ).values_list("metadata_id", "steam_app_id")
-    app_ids = {}
-    for igdb_id, app_id in rows:
-        # Several AppIDs can describe different editions of the same IGDB entry.
-        app_ids[igdb_id] = None if igdb_id in app_ids else app_id
-    return {
-        igdb_id: f"https://store.steampowered.com/app/{app_id}/"
-        for igdb_id, app_id in app_ids.items() if app_id is not None
-    }
+        Q(metadata_id__in=igdb_ids, status=statuses.MATCHED) | Q(steam_app_id__in=candidates),
+        steam_app_id__lte=MAX_STEAM_APP_ID,
+    ).values_list("metadata_id", "steam_app_id", "status")
+    confirmed = {}
+    checked = {}
+    for igdb_id, app_id, status in rows:
+        checked[app_id] = igdb_id, status
+        if status == statuses.MATCHED:
+            confirmed.setdefault(igdb_id, []).append(app_id)
+
+    urls = {}
+    for game in games:
+        known = confirmed.get(game.igdb_id, ())
+        # Several store IDs or conflicting claims can refer to distinct editions.
+        app_ids = set(known).union(game.steam_app_ids)
+        if len(app_ids) != 1:
+            continue
+        app_id, = app_ids
+        mapped_id, status = checked.get(app_id, (None, None))
+        if status in (statuses.AMBIGUOUS, statuses.CONFLICT) or (
+            status == statuses.MATCHED and mapped_id != game.igdb_id
+        ):
+            continue
+        if known or app_id not in shared_steam_ids:
+            urls[game.igdb_id] = f"https://store.steampowered.com/app/{app_id}/"
+    return urls
 
 
 def _card_data(game, user, game_id, library_status, steam_store_url):
@@ -108,16 +145,19 @@ def _card_data(game, user, game_id, library_status, steam_store_url):
         }
 
     release = game.primary_release
+    platforms = game.platforms
     return {
         "game_id": game_id,
         "igdb_id": game.igdb_id,
         "title": game.title,
         "cover_url": game.cover_url,
+        "background_url": game.background_url,
         "steam_store_url": steam_store_url,
         "genres": game.genres,
-        "platforms": [{"id": platform.id, "name": platform.name} for platform in game.platforms],
+        "platforms": [{"id": platform.id, "name": platform.name} for platform in platforms],
         "release": {
             "platform_id": release.platform.id,
+            "platform_name": release.platform.name,
             "region": release.region,
             "display_date": release.window.display_date,
             "precision": release.window.precision,
@@ -149,13 +189,15 @@ def upcoming_data(request):
             status=503, headers={"Retry-After": str(error.retry_after)},
         )
 
+    preview = data["mode"] == "preview"
     filters = {
         "q": data["q"], "genre": data["genre"], "platform": data["platform"],
-        "period": data["period"] or "next_12_months", "sort": data["sort"] or "date_asc",
+        "period": data["period"] or "next_12_months",
+        "sort": data["sort"] or ("most_anticipated" if preview else "date_asc"),
+        "month": data["month"],
     }
-    catalog = select_catalog(read, **filters, igdb_id=data["igdb_id"])
+    catalog = select_catalog(read, **filters, igdb_id=data["igdb_id"], preview=preview)
     page = data["page"] or 1
-    preview = data["mode"] == "preview"
     page_size = PREVIEW_SIZE if preview else PAGE_SIZE
     start, stop = (page - 1) * page_size, page * page_size
     games = catalog.items[start:stop]
@@ -163,7 +205,7 @@ def upcoming_data(request):
 
     igdb_ids = [game.igdb_id for game in games]
     local = catalog_game_ids_for_igdb(igdb_ids)
-    steam_urls = _steam_store_urls(igdb_ids)
+    steam_urls = _steam_store_urls(games, read.snapshot.catalog.shared_steam_ids)
     statuses = {}
     if request.user.is_authenticated and local:
         statuses = dict(LibraryEntry.objects.filter(
@@ -171,17 +213,18 @@ def upcoming_data(request):
         ).values_list("game_id", "status"))
     cards = [
         _card_data(
-            game, request.user, local.get(game.igdb_id),
-            statuses.get(local.get(game.igdb_id)), steam_urls.get(game.igdb_id),
+            game, request.user, local.get(game.igdb_id), statuses.get(local.get(game.igdb_id)),
+            steam_urls.get(game.igdb_id),
         )
         for game in games
     ]
     return JsonResponse({
         "status": "ok" if cards else "empty",
         "items": cards,
-        "filters": filters,
+        "filters": {**filters, "month": data["month"].isoformat()[:7] if data["month"] else ""},
         "available_filters": catalog.filters,
         "total": len(catalog.items),
+        "has_interest": any(game.igdb_id in read.snapshot.scores for game in catalog.items),
         "pagination": {
             "page": page, "page_size": page_size, "has_more": has_more,
             "next_page": page + 1 if has_more else None,

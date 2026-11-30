@@ -1,3 +1,4 @@
+from calendar import month_name, monthrange
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from math import ceil
@@ -19,15 +20,22 @@ from .upcoming_games import (
     fetch_upcoming_games,
     load_igdb_lookups,
 )
+from .upcoming_popscore import fetch_steam_popularity, load_steam_popularity_type
 
 
-CATALOG_KEY = "upcoming:v1:catalog"
-LOOKUPS_KEY = "upcoming:v1:lookups"
-RETRY_KEY = "upcoming:v1:retry"
+CATALOG_KEY = "upcoming:v3:catalog"
+LOOKUPS_KEY = "upcoming:v3:lookups"
+RETRY_KEY = "upcoming:v3:retry"
+POPSCORE_KEY = "upcoming:v3:popularity"
+POPSCORE_TYPE_KEY = "upcoming:v3:popularity:type"
+POPSCORE_RETRY_KEY = "upcoming:v3:popularity:retry"
 FRESH_SECONDS = 60 * 60
 STALE_SECONDS = 24 * 60 * 60
 LOOKUP_SECONDS = 7 * STALE_SECONDS
 ERROR_RETRY_SECONDS = 60
+POPULARITY_FRESH_SECONDS = STALE_SECONDS
+POPULARITY_STALE_SECONDS = 3 * POPULARITY_FRESH_SECONDS
+POPULARITY_RETRY_SECONDS = 15 * 60
 
 PAGE_SIZE = 24
 PREVIEW_SIZE = 4
@@ -44,6 +52,7 @@ SORTS = (
     ("date_desc", "Release Date: Latest First"),
     ("title_asc", "Title: A–Z"),
     ("title_desc", "Title: Z–A"),
+    ("most_anticipated", "Most Anticipated"),
 )
 
 _refresh_lock = Lock()
@@ -63,18 +72,28 @@ class CatalogSnapshot:
     catalog: UpcomingCatalog
     identifier: str
     fetched_at: datetime
+    scores: dict[int, float]
+
+
+@dataclass(frozen=True)
+class PopularitySnapshot:
+    scores: dict[int, float]
+    fetched_at: datetime
 
 
 @dataclass(frozen=True)
 class CatalogRead:
     snapshot: CatalogSnapshot
     today: date
-    freshness: str
+    now: datetime
 
     @property
     def version(self):
         return f"{self.snapshot.identifier}.{self.today.isoformat()}"
 
+    @property
+    def freshness(self):
+        return "stale" if (self.now - self.snapshot.fetched_at).total_seconds() >= FRESH_SECONDS else "fresh"
 
 @dataclass(frozen=True)
 class CatalogSelection:
@@ -85,17 +104,13 @@ class CatalogSelection:
 
 def _read_snapshot(now):
     snapshot = cache.get(CATALOG_KEY)
-    if snapshot is None:
+    if snapshot is None or (now - snapshot.fetched_at).total_seconds() >= STALE_SECONDS:
         return None
-    age = (now - snapshot.fetched_at).total_seconds()
-    if age >= STALE_SECONDS:
-        return None
-    freshness = "fresh" if age < FRESH_SECONDS else "stale"
-    return CatalogRead(snapshot, now.date(), freshness)
+    return CatalogRead(snapshot, now.date(), now)
 
 
-def _retry_remaining(now):
-    retry_at = cache.get(RETRY_KEY)
+def _retry_remaining(now, key):
+    retry_at = cache.get(key)
     return max(0, ceil(retry_at - now.timestamp())) if retry_at is not None else 0
 
 
@@ -105,31 +120,74 @@ def _stale_or_unavailable(current, retry_after):
     return current
 
 
-def _refresh_catalog(now):
+def _back_off(key, error, delay):
+    failed_at = timezone.now().astimezone(UTC)
+    response = error.response if isinstance(error, RequestException) else None
+    if response is not None and response.status_code == 429:
+        header = response.headers.get("Retry-After")
+        if header:
+            delay = max(1, _retry_after_seconds(header, failed_at))
+    # Keep an unrepresentably long upstream deadline from overflowing the cache timeout.
+    delay = min(delay, int((datetime.max.replace(tzinfo=UTC) - failed_at).total_seconds()) - 1)
+    cache.set(key, failed_at.timestamp() + delay, timeout=delay)
+
+
+def _refresh_popularity():
+    try:
+        type_id = cache.get(POPSCORE_TYPE_KEY)
+        if type_id is None:
+            type_id = load_steam_popularity_type()
+            cache.set(POPSCORE_TYPE_KEY, type_id, timeout=LOOKUP_SECONDS)
+        scores = fetch_steam_popularity(type_id)
+    except (RequestException, ValueError, TypeError, KeyError) as error:
+        _back_off(POPSCORE_RETRY_KEY, error, POPULARITY_RETRY_SECONDS)
+        return cache.get(POPSCORE_KEY)
+    snapshot = PopularitySnapshot(scores, timezone.now().astimezone(UTC))
+    cache.set(POPSCORE_KEY, snapshot, timeout=POPULARITY_STALE_SECONDS)
+    cache.delete(POPSCORE_RETRY_KEY)
+    return snapshot
+
+
+def _publish(catalog, scores, fetched_at, now):
+    snapshot = CatalogSnapshot(catalog, uuid4().hex, fetched_at, scores)
+    cache.set(CATALOG_KEY, snapshot, timeout=STALE_SECONDS - (now - fetched_at).total_seconds())
+    return CatalogRead(snapshot, now.date(), now)
+
+
+def _refresh_dates(today, scores):
     try:
         lookups = cache.get(LOOKUPS_KEY)
         if lookups is None:
             lookups = load_igdb_lookups()
             cache.set(LOOKUPS_KEY, lookups, timeout=LOOKUP_SECONDS)
-        catalog = fetch_upcoming_games(lookups, today=now.date())
+        catalog = fetch_upcoming_games(lookups, today=today, popular_ids=scores)
         if not catalog.complete:
-            raise ValueError("Incomplete IGDB catalog.")
+            raise ValueError("Incomplete IGDB release catalog.")
     except (RequestException, ValueError, TypeError, KeyError) as error:
-        failed_at = timezone.now().astimezone(UTC)
-        response = error.response if isinstance(error, RequestException) else None
-        delay = ERROR_RETRY_SECONDS
-        if response is not None and response.status_code == 429:
-            delay = max(1, _retry_after_seconds(response.headers.get("Retry-After"), failed_at))
-        # Keep an unrepresentably long upstream deadline from overflowing the cache timeout.
-        delay = min(delay, int((datetime.max.replace(tzinfo=UTC) - failed_at).total_seconds()) - 1)
-        cache.set(RETRY_KEY, failed_at.timestamp() + delay, timeout=delay)
-        return _stale_or_unavailable(_read_snapshot(failed_at), delay)
-
-    fetched_at = timezone.now().astimezone(UTC)
-    snapshot = CatalogSnapshot(catalog, uuid4().hex, fetched_at)
-    cache.set(CATALOG_KEY, snapshot, timeout=STALE_SECONDS)
+        _back_off(RETRY_KEY, error, ERROR_RETRY_SECONDS)
+        return None
     cache.delete(RETRY_KEY)
-    return CatalogRead(snapshot, fetched_at.date(), "fresh")
+    fetched_at = timezone.now().astimezone(UTC)
+    return _publish(catalog, scores, fetched_at, fetched_at)
+
+
+def _refresh_dates_due(now, current):
+    return (current is None or current.freshness == "stale") and not _retry_remaining(now, RETRY_KEY)
+
+
+def _refresh_popularity_due(now, popularity):
+    return (popularity is None or (now - popularity.fetched_at).total_seconds() >= POPULARITY_FRESH_SECONDS) and (
+        not _retry_remaining(now, POPSCORE_RETRY_KEY)
+    )
+
+
+def _current_without_refresh(now, current, popularity):
+    if _refresh_dates_due(now, current) or _refresh_popularity_due(now, popularity):
+        return None
+    if current is None:
+        raise CatalogUnavailable(max(1, _retry_remaining(now, RETRY_KEY)))
+    scores = popularity.scores if popularity is not None else {}
+    return current if scores == current.snapshot.scores else None
 
 
 def get_cached_catalog(*, version=None):
@@ -140,24 +198,44 @@ def get_cached_catalog(*, version=None):
         if current is None or version != current.version:
             raise CatalogChanged
         return current
-    if current is not None and current.freshness == "fresh":
-        return current
+    popularity = cache.get(POPSCORE_KEY)
+    if ready := _current_without_refresh(now, current, popularity):
+        return ready
     if not _refresh_lock.acquire(blocking=False):
         return _stale_or_unavailable(current, 1)
     try:
         now = timezone.now().astimezone(UTC)
         current = _read_snapshot(now)
-        if current is not None and current.freshness == "fresh":
-            return current
-        retry_after = _retry_remaining(now)
-        if retry_after:
-            return _stale_or_unavailable(current, retry_after)
-        return _refresh_catalog(now)
+        popularity = cache.get(POPSCORE_KEY)
+        if _refresh_popularity_due(now, popularity):
+            popularity = _refresh_popularity()
+        scores = popularity.scores if popularity is not None else {}
+        now = timezone.now().astimezone(UTC)
+        current = _read_snapshot(now)
+        if _refresh_dates_due(now, current):
+            ready = _refresh_dates(now.date(), scores)
+            if ready is not None:
+                return ready
+        now = timezone.now().astimezone(UTC)
+        current = _stale_or_unavailable(_read_snapshot(now), max(1, _retry_remaining(now, RETRY_KEY)))
+        if scores != current.snapshot.scores:
+            return _publish(current.snapshot.catalog, scores, current.snapshot.fetched_at, now)
+        return current
     finally:
         _refresh_lock.release()
 
 
-def _period_bounds(period, today):
+def release_month_choices(today):
+    start = today.replace(day=1)
+    for offset in range(25):
+        month = add_calendar_months(start, offset)
+        yield {"value": month.isoformat()[:7], "label": f"{month_name[month.month]} {month.year}"}
+
+
+def _period_bounds(period, today, month):
+    if month is not None:
+        last = month.replace(day=monthrange(month.year, month.month)[1])
+        return max(today, month), min(add_calendar_months(today, 24), last)
     if period == "later":
         return add_calendar_months(today, 12) + timedelta(days=1), add_calendar_months(today, 24)
     if period == "next_30_days":
@@ -177,10 +255,13 @@ def _current_release(release, today, horizon):
     return release
 
 
-def select_catalog(read, *, q="", genre="", platform=None, period="next_12_months", sort="date_asc", igdb_id=None):
+def select_catalog(
+    read, *, q="", genre="", platform=None, period="next_12_months", sort="date_asc",
+    month=None, igdb_id=None, preview=False,
+):
     """Filter the release records before choosing the card's displayed date."""
     today = read.today
-    start, end = _period_bounds(period, today)
+    start, end = _period_bounds(period, today, month)
     horizon = add_calendar_months(today, 24)
     catalog = read.snapshot.catalog
     genres = set()
@@ -198,6 +279,8 @@ def select_catalog(read, *, q="", genre="", platform=None, period="next_12_month
             platforms.setdefault(release.platform.id, release.platform.name)
         if igdb_id is not None and game.igdb_id != igdb_id:
             continue
+        if preview and game.has_released:
+            continue
         if q.casefold() not in game.title.casefold() or (genre and genre.casefold() not in {
             name.casefold() for name in game.genres
         }):
@@ -205,7 +288,7 @@ def select_catalog(read, *, q="", genre="", platform=None, period="next_12_month
         releases = tuple(
             release for release in available
             if (platform is None or release.platform.id == platform)
-            and release.window.start <= end and release.window.end >= start
+            and start <= end and release.window.start <= end and release.window.end >= start
         )
         if releases:
             matches.append(replace(game, releases=releases))
@@ -213,15 +296,18 @@ def select_catalog(read, *, q="", genre="", platform=None, period="next_12_month
     # Preserve ID order for identical titles, and title order for date ties.
     matches.sort(key=lambda game: game.igdb_id)
     matches.sort(key=lambda game: game.title.casefold(), reverse=sort == "title_desc")
-    if sort.startswith("date_"):
+    if sort.startswith("date_") or sort == "most_anticipated":
         matches.sort(
             key=lambda game: max(today, game.primary_release.window.start), reverse=sort == "date_desc",
         )
-    limit = LATER_GAME_LIMIT if period == "later" else NEAR_GAME_LIMIT
+    if sort == "most_anticipated":
+        matches.sort(key=lambda game: -read.snapshot.scores.get(game.igdb_id, 0))
+    later = period == "later" and month is None
+    limit = LATER_GAME_LIMIT if later else NEAR_GAME_LIMIT
     limited = catalog.limited_sources
     if len(matches) > limit:
-        source = "later" if period == "later" else "next_12_months"
-        limited = tuple(dict.fromkeys((*limited, source)))
+        limit_name = "later" if later else "next_12_months"
+        limited = tuple(dict.fromkeys((*limited, limit_name)))
     filters = {
         "genres": sorted(genres, key=lambda name: (name.casefold(), name)),
         "platforms": [
@@ -230,5 +316,6 @@ def select_catalog(read, *, q="", genre="", platform=None, period="next_12_month
         ],
         "periods": [{"value": value, "label": label} for value, label in PERIODS],
         "sorts": [{"value": value, "label": label} for value, label in SORTS],
+        "months": list(release_month_choices(today)),
     }
     return CatalogSelection(tuple(matches[:limit]), filters, limited)

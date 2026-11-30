@@ -1,18 +1,21 @@
 from calendar import month_name, monthrange
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import zip_longest
 import re
+from urllib.parse import urlsplit
 
 from .igdb import igdb_cover_url, query_igdb
 
 
-NEAR_GAME_LIMIT = 168
-LATER_GAME_LIMIT = 72
-RELEASE_QUERY_LIMIT = 240
-GAME_BATCH_SIZE = 144
+NEAR_GAME_LIMIT = 240
+LATER_GAME_LIMIT = 120
+RELEASE_QUERY_LIMIT = 260
+GAME_BATCH_SIZE = 240
 GAME_BATCH_COUNT = 2
+POPULAR_CANDIDATE_LIMIT = 120
+MAX_STEAM_APP_ID = 2**32 - 1
 
 ALLOWED_GAME_TYPES = ("Main Game", "Remake", "Remaster", "Port")
 EXCLUDED_GAME_STATUSES = ("Cancelled", "Rumored")
@@ -35,7 +38,8 @@ LOOKUP_QUERIES = (
     ("game_statuses", "status", EXCLUDED_GAME_STATUSES),
 )
 GAME_FIELDS = (
-    "id,name,slug,cover.image_id,genres.name,game_type,game_status,"
+    "id,name,slug,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,game_type,game_status,"
+    "first_release_date,websites.url,external_games.uid,external_games.url,external_games.external_game_source.name,"
     "release_dates.id,release_dates.date,release_dates.date_format,"
     "release_dates.y,release_dates.m,release_dates.d,release_dates.release_region,"
     "release_dates.status,release_dates.platform.id,release_dates.platform.name"
@@ -84,6 +88,9 @@ class UpcomingGame:
     cover_url: str | None
     genres: tuple[str, ...]
     releases: tuple[Release, ...]
+    background_url: str | None = None
+    steam_app_ids: tuple[int, ...] = ()
+    has_released: bool = False
 
     @property
     def primary_release(self):
@@ -102,6 +109,7 @@ class UpcomingCatalog:
     later: tuple[UpcomingGame, ...]
     limited_sources: tuple[str, ...]
     complete: bool = True
+    shared_steam_ids: frozenset[int] = frozenset()
 
     @property
     def limited(self):
@@ -116,6 +124,54 @@ def _reference_id(value, *, minimum=0):
 
 def _name(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _objects(value):
+    return (item for item in value if isinstance(item, dict)) if isinstance(value, list) else ()
+
+
+def _date_label(day):
+    return f"{month_name[day.month]} {day.day}, {day.year}"
+
+
+def _steam_app_id_from_url(value):
+    if not isinstance(value, str) or re.search(r"[\\\s\x00-\x1f\x7f]", value):
+        return None
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return None
+    if url.scheme == "https" and url.netloc.lower() == "store.steampowered.com":
+        match = re.fullmatch(r"/app/([1-9][0-9]{0,9})(?:/[A-Za-z0-9_%-]+)?/?", url.path)
+        if match and int(match[1]) <= MAX_STEAM_APP_ID:
+            return int(match[1])
+    return None
+
+
+def _igdb_steam_ids(row):
+    app_ids = {
+        app_id for website in _objects(row.get("websites"))
+        if (app_id := _steam_app_id_from_url(website.get("url"))) is not None
+    }
+    for external in _objects(row.get("external_games")):
+        source = external.get("external_game_source")
+        if not isinstance(source, dict) or str(source.get("name", "")).casefold() != "steam":
+            continue
+        uid = external.get("uid")
+        if isinstance(uid, str) and re.fullmatch(r"[1-9][0-9]{0,9}", uid) and int(uid) <= MAX_STEAM_APP_ID:
+            app_ids.add(int(uid))
+        if (app_id := _steam_app_id_from_url(external.get("url"))) is not None:
+            app_ids.add(app_id)
+    return tuple(sorted(app_ids))
+
+
+def _background_url(row):
+    for field in ("artworks", "screenshots"):
+        for image in _objects(row.get(field)):
+            image_id = image.get("image_id")
+            if isinstance(image_id, str) and re.fullmatch(r"[A-Za-z0-9_-]+", image_id):
+                return f"https://images.igdb.com/igdb/image/upload/t_screenshot_big/{image_id}.jpg"
+    return None
 
 
 def _id_list(values):
@@ -204,8 +260,7 @@ def normalize_release_window(row, lookups):
             zip((year, month, day), (timestamp_date.year, timestamp_date.month, timestamp_date.day))
         ):
             return None
-        label = f"{month_name[timestamp_date.month]} {timestamp_date.day}, {timestamp_date.year}"
-        return ReleaseWindow(precision, timestamp_date, timestamp_date, label)
+        return ReleaseWindow(precision, timestamp_date, timestamp_date, _date_label(timestamp_date))
 
     if year is None or not 1 <= year <= 9999:
         return None
@@ -392,9 +447,14 @@ def _normalize_game(row, lookups, today, end):
     raw_genres = row.get("genres")
     raw_genres = raw_genres if isinstance(raw_genres, list) else []
     genres = {_name(item.get("name")) for item in raw_genres if isinstance(item, dict)} - {None}
+    first_release = _utc_date(row.get("first_release_date"))
     return UpcomingGame(
         game_id, title, slug, igdb_url, cover_url, tuple(sorted(genres, key=lambda name: (name.casefold(), name))),
         tuple(sorted(releases, key=lambda release: _release_key(release, today))),
+        background_url=_background_url(row), steam_app_ids=_igdb_steam_ids(row),
+        has_released=bool(released_platforms) or (
+            game_status == "Released" and first_release is not None and first_release <= today
+        ),
     )
 
 
@@ -404,19 +464,33 @@ def add_calendar_months(day, months):
     return date(year, month, min(day.day, monthrange(year, month)[1]))
 
 
-def _coarse_condition(start, end, formats):
+def discovery_periods(today):
+    """Split near dates into quarters and the second year into two halves."""
+    start = today + timedelta(days=1)
+    for months in (3, 6, 9, 12, 18, 24):
+        end = add_calendar_months(today, months)
+        yield start, end
+        start = end + timedelta(days=1)
+
+
+def _coarse_condition(start, end, formats, *, include_ongoing):
     # Month timestamps can point to the first day, even in a month still in progress.
     years = []
     for year in range(start.year, end.year + 1):
         first_month = start.month if year == start.year else 1
         last_month = end.month if year == end.year else 12
-        quarters = QUARTER_FORMATS[(first_month - 1) // 3:(last_month - 1) // 3 + 1]
+        quarters = [
+            label for month, label in zip((1, 4, 7, 10), QUARTER_FORMATS)
+            if month <= last_month and (month >= first_month or (include_ongoing and month + 2 >= first_month))
+        ]
         months = _id_list(range(first_month, last_month + 1))
         month_format = _lookup_ids(formats, MONTH_FORMAT)
-        longer_formats = _lookup_ids(formats, YEAR_FORMAT, *quarters)
-        years.append(
-            f"(y = {year} & ((date_format = {month_format} & m = {months}) | date_format = {longer_formats}))"
-        )
+        if first_month == 1 or include_ongoing:
+            quarters.append(YEAR_FORMAT)
+        condition = f"(date_format = {month_format} & m = {months})"
+        if quarters:
+            condition += f" | date_format = {_lookup_ids(formats, *quarters)}"
+        years.append(f"(y = {year} & ({condition}))")
     return "(" + " | ".join(years) + ")"
 
 
@@ -431,15 +505,24 @@ def _discovery_queries(lookups, today, near_end, later_end):
         f"& (game.game_status = null | game.game_status != {excluded}) & (status = null | status = {full})"
     )
     queries = []
-    for name, start, end in (("near", today, near_end), ("later", near_end + timedelta(days=1), later_end)):
-        first_exact_day = max(start, today + timedelta(days=1))
-        lower = int(datetime.combine(first_exact_day, datetime.min.time(), UTC).timestamp())
+    exact_names = ("near_exact", "near_exact_2", "near_exact_3", "near_exact_4", "later_exact", "later_exact_2")
+    for name, (start, end) in zip(exact_names, discovery_periods(today)):
+        lower = int(datetime.combine(start, datetime.min.time(), UTC).timestamp())
         upper = int(datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC).timestamp())
         exact = f"date_format = {day_format} & date >= {lower} & date < {upper}"
-        coarse = _coarse_condition(start, end, lookups.date_formats)
-        for precision, condition in (("exact", exact), ("coarse", coarse)):
-            query = f"fields id,game; where {common} & {condition}; sort date asc; limit {RELEASE_QUERY_LIMIT};"
-            queries.append(("release_dates", f"{name}_{precision}", query))
+        query = f"fields id,game; where {common} & {exact}; sort date asc; limit {RELEASE_QUERY_LIMIT};"
+        queries.append(("release_dates", name, query))
+    six_months = add_calendar_months(today, 6)
+    eighteen_months = add_calendar_months(today, 18)
+    for name, start, end in (
+        ("near_coarse", today, six_months),
+        ("near_coarse_2", six_months + timedelta(days=1), near_end),
+        ("later_coarse", near_end + timedelta(days=1), eighteen_months),
+        ("later_coarse_2", eighteen_months + timedelta(days=1), later_end),
+    ):
+        coarse = _coarse_condition(start, end, lookups.date_formats, include_ongoing=start == today)
+        query = f"fields id,game; where {common} & {coarse}; sort date asc; limit {RELEASE_QUERY_LIMIT};"
+        queries.append(("release_dates", name, query))
     return queries
 
 
@@ -455,10 +538,10 @@ def _candidate_ids(results):
         ))
         for name, rows in results.items()
     }
-    near = _interleave_ids(lanes["near_exact"], lanes["near_coarse"])
+    near = _interleave_ids(*(ids for name, ids in lanes.items() if name.startswith("near_")))
     near_selected = set(near[:NEAR_GAME_LIMIT])
     later = tuple(
-        game_id for game_id in _interleave_ids(lanes["later_exact"], lanes["later_coarse"])
+        game_id for game_id in _interleave_ids(*(ids for name, ids in lanes.items() if name.startswith("later_")))
         if game_id not in near_selected
     )
     # Reserve slots for both horizons before sharing the remaining slots.
@@ -484,7 +567,7 @@ def _fetch_game_rows(candidate_ids):
     return rows.values()
 
 
-def fetch_upcoming_games(lookups=None, *, today=None):
+def fetch_upcoming_games(lookups=None, *, today=None, popular_ids=()):
     """Fetch a bounded, read-only catalog. Reuse lookups to refresh in at most three requests."""
     if lookups is None:
         lookups = load_igdb_lookups()
@@ -495,17 +578,25 @@ def fetch_upcoming_games(lookups=None, *, today=None):
     queries = _discovery_queries(lookups, today, near_end, later_end)
     response = _multiquery(queries)
     results = {name: response[name] for _, name, _ in queries}
-    limited = [name for name, rows in results.items() if len(rows) >= RELEASE_QUERY_LIMIT]
-    candidates = _candidate_ids(results)
+    limited = [
+        name for prefix in ("near_", "later_") for name, rows in results.items()
+        if name.startswith(prefix) and len(rows) >= RELEASE_QUERY_LIMIT
+    ]
+    date_ids = _candidate_ids(results)
+    # Popularity provides a small candidate group. All candidates use the same release rules.
+    popular_ids = tuple(popular_ids)[:POPULAR_CANDIDATE_LIMIT]
+    candidates = tuple(dict.fromkeys((*popular_ids, *date_ids)))
     capacity = GAME_BATCH_SIZE * GAME_BATCH_COUNT
     if len(candidates) > capacity:
         limited.append("metadata")
     requested = candidates[:capacity]
-    rows = _fetch_game_rows(requested)
-    complete = len(rows) == len(requested) and all(
-        isinstance(row.get("release_dates"), list) and row["release_dates"]
-        and _name(row.get("name")) and _reference_id(row.get("game_type")) in lookups.game_types
-        for row in rows
+    fetched = {row["id"]: row for row in _fetch_game_rows(requested)}
+    rows = [fetched[pk] for pk in requested if pk in fetched]
+    required_ids = set(requested).intersection(date_ids)
+    complete = required_ids.issubset(fetched) and all(
+        isinstance(fetched[pk].get("release_dates"), list) and fetched[pk]["release_dates"]
+        and _name(fetched[pk].get("name")) and _reference_id(fetched[pk].get("game_type")) in lookups.game_types
+        for pk in required_ids
     ) and all(
         isinstance(row, dict) and _reference_id(row.get("game"), minimum=1) is not None
         for group in results.values() for row in group
@@ -515,9 +606,7 @@ def fetch_upcoming_games(lookups=None, *, today=None):
         game = _normalize_game(row, lookups, today, later_end)
         if game is not None:
             games.append(game)
-    games.sort(key=lambda game: (
-        max(game.primary_release.window.start, today), game.title.casefold(), game.igdb_id,
-    ))
+    steam_claims = Counter(app_id for row in rows for app_id in _igdb_steam_ids(row))
 
     near = [game for game in games if game.primary_release.window.start <= near_end]
     later = [game for game in games if game.primary_release.window.start > near_end]
@@ -525,6 +614,12 @@ def fetch_upcoming_games(lookups=None, *, today=None):
         limited.append("next_12_months")
     if len(later) > LATER_GAME_LIMIT:
         limited.append("later")
+
+    def by_date(game):
+        return max(game.primary_release.window.start, today), game.title.casefold(), game.igdb_id
+
     return UpcomingCatalog(
-        today, tuple(near[:NEAR_GAME_LIMIT]), tuple(later[:LATER_GAME_LIMIT]), tuple(limited), complete,
+        today, tuple(sorted(near[:NEAR_GAME_LIMIT], key=by_date)),
+        tuple(sorted(later[:LATER_GAME_LIMIT], key=by_date)), tuple(limited), complete,
+        frozenset(app_id for app_id, count in steam_claims.items() if count > 1),
     )

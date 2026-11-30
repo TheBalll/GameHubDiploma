@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 import re
+from dataclasses import replace
 from threading import Barrier
 from unittest.mock import patch
 
@@ -15,7 +16,7 @@ from requests import Timeout
 
 from games.models import Game, IgdbGameMetadata, LibraryEntry, SteamIgdbIdentity
 from games.recommendation_views import ADD_TOKEN_SALT as RECOMMENDATION_SALT
-from games.services.upcoming_catalog import CATALOG_KEY
+from games.services.upcoming_catalog import CATALOG_KEY, MAX_PAGE
 from games.services.upcoming_games import (
     EXACT_FORMAT,
     Platform,
@@ -64,6 +65,8 @@ class UpcomingViewTests(TestCase):
         self.start_patch("games.services.upcoming_catalog.timezone.now", side_effect=lambda: self.now)
         self.lookups = self.start_patch("games.services.upcoming_catalog.load_igdb_lookups", return_value=LOOKUPS)
         self.fetch = self.start_patch("games.services.upcoming_catalog.fetch_upcoming_games")
+        self.start_patch("games.services.upcoming_catalog.load_steam_popularity_type", return_value=84)
+        self.popularity = self.start_patch("games.services.upcoming_catalog.fetch_steam_popularity", return_value={})
         self.start_patch("requests.sessions.Session.request", side_effect=AssertionError("Unexpected HTTP request"))
         self.url = reverse("upcoming_data")
 
@@ -91,6 +94,25 @@ class UpcomingViewTests(TestCase):
         self.assertContains(home, "View All Upcoming")
         self.assertContains(home, 'data-mode="preview"')
         self.fetch.assert_not_called()
+
+    def test_upcoming_shell_publishes_the_current_month_horizon_without_fetching_catalog(self):
+        cases = (
+            (datetime(2026, 12, 31, 23, 59, tzinfo=UTC), "2026-12", "2027-01", "2028-12"),
+            (datetime(2027, 1, 1, 0, 0, tzinfo=UTC), "2027-01", "2027-02", "2029-01"),
+        )
+        for now, first, second, last in cases:
+            with self.subTest(today=now):
+                self.now = now
+                shell = self.client.get(reverse("upcoming"), {"month": first})
+                self.assertContains(shell, '<option value="custom">Custom Period</option>', html=True)
+                self.assertContains(shell, 'id="upcoming-month-options"')
+                months = shell.context["release_months"]
+                self.assertEqual(len(months), 25)
+                self.assertEqual(months[0]["value"], first)
+                self.assertEqual(months[-1]["value"], last)
+                self.assertEqual(months[1]["value"], second)
+        self.fetch.assert_not_called()
+        self.popularity.assert_not_called()
 
     def test_card_refresh_returns_only_the_requested_eligible_igdb_id(self):
         self.provide(
@@ -168,7 +190,8 @@ class UpcomingViewTests(TestCase):
         self.assertEqual(data["available_filters"]["platforms"], [{"id": MAC[0], "name": "Mac"},
                                                                  {"id": PC[0], "name": "Windows"}])
         self.assertEqual(len(data["available_filters"]["periods"]), 5)
-        self.assertEqual(len(data["available_filters"]["sorts"]), 4)
+        self.assertEqual(len(data["available_filters"]["sorts"]), 5)
+        self.assertEqual(len(data["available_filters"]["months"]), 25)
         self.assertEqual(self.read(q="nobody")["status"], "empty")
         self.fetch.assert_called_once()
 
@@ -221,8 +244,10 @@ class UpcomingViewTests(TestCase):
     def test_rejects_invalid_duplicate_unknown_and_unbounded_parameters(self):
         for params in (
             {"q": "x" * 121}, {"genre": "x" * 101}, {"platform": 0}, {"platform": 2**63},
-            {"period": "any"}, {"sort": "random"}, {"mode": "all"}, {"page_size": 500},
-            {"page": 0}, {"page": 8, "version": "a" * 32 + ".2026-11-29"}, {"page": 2}, {"version": "bad"},
+            {"period": "any"}, {"period": "custom"}, {"sort": "random"}, {"mode": "all"}, {"page_size": 500},
+            {"page": 0}, {"page": MAX_PAGE + 1, "version": "a" * 32 + ".2026-11-29"}, {"page": 2},
+            {"version": "bad"}, {"source": "steam"}, {"month": "2027-13"}, {"month": "0000-02"},
+            {"month": "2027-02-01"}, {"platform": "invalid"},
             {"version": "a" * 32 + ".2026-99-99"}, {"q": ["one", "two"]},
             {"mode": "preview", "page": 2, "version": "a" * 32 + ".2026-11-29"},
         ):
@@ -254,6 +279,60 @@ class UpcomingViewTests(TestCase):
         old = self.client.get(self.url, {"page": 2, "version": first["catalog_version"]})
         self.assertEqual((old.status_code, old.json()), (409, {"status": "catalog_changed", "restart": True}))
         self.assertEqual(self.fetch.call_count, 2)
+
+    def test_combined_month_platform_genre_and_sort_match_the_same_release(self):
+        self.provide(
+            upcoming_game(1, "Moon", release(date(2027, 2, 1), precision="YYYYQ1"), genres=("Action",)),
+            upcoming_game(2, "Moon", release(date(2027, 2, 6)), release(date(2027, 4, 5), platform=MAC)),
+            upcoming_game(3, "Bloom", release(date(2028, 2, 8)), genres=("Action",)),
+            upcoming_game(4, "Moon Rise", release(date(2027, 2, 6)), genres=("Action",)),
+            upcoming_game(5, "Moon Year", release(date(2027, 12, 31), precision="YYYY"), genres=("Action",)),
+            upcoming_game(6, "Moon March", release(date(2027, 3, 5), precision="YYYYMM"), genres=("Action",)),
+        )
+        self.popularity.return_value = {4: 2.0, 5: 1.0}
+        first = self.read()
+        self.assertEqual(first["available_filters"]["months"][0], {"value": "2026-11", "label": "November 2026"})
+        self.assertEqual(first["available_filters"]["months"][-1], {"value": "2028-11", "label": "November 2028"})
+        params = {
+            "month": "2027-02", "q": "moon", "genre": "action", "platform": PC[0],
+            "version": first["catalog_version"],
+        }
+        for sort, expected in (("title_asc", [1, 4, 5]), ("most_anticipated", [4, 5, 1])):
+            result = self.read(**params, sort=sort)
+            self.assertEqual([row["igdb_id"] for row in result["items"]], expected)
+        result = self.read(**params, sort="most_anticipated")
+        self.assertEqual(result["filters"]["month"], "2027-02")
+        dates = {row["igdb_id"]: row["release"] for row in result["items"]}
+        self.assertEqual(dates[1]["display_date"], "Q1 2027")
+        self.assertIsNone(dates[1]["countdown_days"])
+        self.assertEqual(dates[5]["display_date"], "2027")
+        self.assertEqual(self.read(month="2027-02", platform=MAC[0])["items"], [])
+        self.assertEqual([row["igdb_id"] for row in self.read(month="2028-02")["items"]], [3])
+        self.assertEqual(self.read(month="2029-01")["items"], [])
+        self.fetch.assert_called_once()
+        self.popularity.assert_called_once()
+
+    def test_most_anticipated_and_home_preview_share_data_and_fall_back_by_date(self):
+        self.provide(
+            upcoming_game(1, "Soonest", release(date(2026, 12, 1))),
+            upcoming_game(2, "Second", release(date(2026, 12, 2))),
+            upcoming_game(3, "Third", release(date(2026, 12, 3))),
+            upcoming_game(11, "Wishlisted", release(date(2027, 2, 3))),
+            upcoming_game(12, "Almost here", release(date(2026, 12, 29))),
+            upcoming_game(13, "Most wishlisted", release(date(2027, 3, 1))),
+            replace(upcoming_game(14, "Already released elsewhere", release(date(2026, 12, 22))), has_released=True),
+        )
+        self.popularity.return_value = {14: 0.9, 13: 0.8, 11: 0.5, 12: 0.5}
+        catalog = self.read(sort="most_anticipated")
+        self.assertEqual([row["igdb_id"] for row in catalog["items"]], [14, 13, 12, 11, 1, 2, 3])
+        self.assertTrue(catalog["has_interest"])
+        self.assertTrue(all("score" not in row for row in catalog["items"]))
+        preview = self.read(mode="preview")
+        self.assertEqual([row["igdb_id"] for row in preview["items"]], [13, 12, 11, 1])
+        self.assertEqual(preview["catalog_version"], catalog["catalog_version"])
+        self.assertFalse(self.read(sort="most_anticipated", q="Soonest")["has_interest"])
+        self.fetch.assert_called_once()
+        self.popularity.assert_called_once()
 
     def test_public_and_authenticated_actions_and_private_status_overlay(self):
         local = Game.objects.create(title="Direct", release_year=2027, igdb_id=1)
@@ -334,13 +413,38 @@ class UpcomingViewTests(TestCase):
         self.assertTrue(all(card["steam_store_url"] is None for card in cards[1:]))
         self.assertFalse(Game.objects.exists())
 
-    def test_coverage_supports_a_stable_seventh_page(self):
-        self.provide(*(upcoming_game(pk, f"Game {pk:03d}", release()) for pk in range(1, 169)))
+    def test_igdb_steam_references_extend_coverage_without_writing_or_linking_conflicting_ids(self):
+        mapped = IgdbGameMetadata.objects.create(igdb_id=2)
+        SteamIgdbIdentity.objects.create(
+            steam_app_id=102, metadata=mapped, status=SteamIgdbIdentity.Status.MATCHED, last_checked=NOW,
+        )
+        SteamIgdbIdentity.objects.create(
+            steam_app_id=103, candidate_igdb_ids=[3], status=SteamIgdbIdentity.Status.CONFLICT, last_checked=NOW,
+        )
+        claims = ((101,), (102,), (103,), (102,), (105, 106), (107,), (107,))
+        games = tuple(replace(upcoming_game(pk, "Same Title", release()), steam_app_ids=ids)
+                      for pk, ids in enumerate(claims, 1))
+        self.fetch.return_value = UpcomingCatalog(TODAY, games, (), (), shared_steam_ids=frozenset({102, 107}))
+        with CaptureQueriesContext(connection) as queries:
+            items = self.read()["items"]
+        self.assertEqual([item["igdb_id"] for item in items], list(range(1, 8)))
+        self.assertEqual([item["steam_store_url"] for item in items], [
+            "https://store.steampowered.com/app/101/", "https://store.steampowered.com/app/102/",
+            None, None, None, None, None,
+        ])
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(SteamIgdbIdentity.objects.count(), 2)
+        self.assertFalse(Game.objects.exists())
+
+    def test_coverage_supports_stable_seventh_and_tenth_pages(self):
+        self.provide(*(upcoming_game(pk, f"Game {pk:03d}", release()) for pk in range(1, 241)))
         first = self.read()
-        last = self.read(page=7, version=first["catalog_version"])
-        self.assertEqual(first["total"], 168)
-        self.assertEqual([item["igdb_id"] for item in last["items"]], list(range(145, 169)))
-        self.assertEqual(last["pagination"], {"page": 7, "page_size": 24, "has_more": False, "next_page": None})
+        seventh = self.read(page=7, version=first["catalog_version"])
+        last = self.read(page=10, version=first["catalog_version"])
+        self.assertEqual(first["total"], 240)
+        self.assertEqual([item["igdb_id"] for item in seventh["items"]], list(range(145, 169)))
+        self.assertEqual([item["igdb_id"] for item in last["items"]], list(range(217, 241)))
+        self.assertEqual(last["pagination"], {"page": 10, "page_size": 24, "has_more": False, "next_page": None})
         self.fetch.assert_called_once()
 
     def test_read_has_constant_sql_cost_and_no_database_writes_for_24_cards(self):

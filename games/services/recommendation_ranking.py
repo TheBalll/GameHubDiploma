@@ -21,6 +21,9 @@ from .preference_profile import (
     _identity,
     build_user_preference_profile,
 )
+from .steam_products import (
+    catalog_game_is_non_game, load_steam_products, non_game_product_type, only_matched_non_game_products,
+)
 
 
 DEFAULT_LIMIT = 12
@@ -122,7 +125,9 @@ class _Candidate:
 def _catalog_groups(profile):
     catalog = list(Game.objects.only(
         "title", "igdb_id", "steam_id", "genre", "background_image", "release_year",
-    ).order_by("pk"))
+    ).annotate(non_game=catalog_game_is_non_game()).order_by("pk"))
+    non_game_igdb_ids = {game.igdb_id for game in catalog if game.non_game and game.igdb_id}
+    catalog = [game for game in catalog if not game.non_game]
     app_ids = {game.steam_id for game in catalog if game.steam_id and not game.igdb_id}
     mappings = SteamIgdbIdentity.objects.only("status", "metadata").in_bulk(app_ids)
 
@@ -145,7 +150,7 @@ def _catalog_groups(profile):
         app_id for kind, app_id in eligible if kind == "steam"
         and (app_id not in mappings or mappings[app_id].status == SteamIgdbIdentity.Status.MISSING)
     }
-    return eligible, reserved_ids, reserved_apps, linkable_apps
+    return eligible, reserved_ids, reserved_apps, linkable_apps, non_game_igdb_ids
 
 
 def _local_rating_samples():
@@ -330,7 +335,18 @@ def _local_candidates(groups, metadata_by_igdb):
         )
 
 
-def _with_external_candidates(local_candidates, cards, reserved_apps, linkable_apps):
+def _with_external_candidates(local_candidates, cards, reserved_apps, linkable_apps, non_game_igdb_ids):
+    products = load_steam_products(app_id for card, _ in cards for app_id in card.steam_app_ids)
+    igdb_ids_without_apps = {card.igdb_id for card, _ in cards if not card.steam_app_ids}
+    non_game_igdb_ids = non_game_igdb_ids | set(IgdbGameMetadata.objects.filter(
+        pk__in=igdb_ids_without_apps - non_game_igdb_ids,
+    ).filter(only_matched_non_game_products("igdb_id")).values_list("pk", flat=True))
+    eligible_cards = []
+    for card, metadata in cards:
+        app_ids = tuple(app_id for app_id in card.steam_app_ids if not non_game_product_type(products.get(app_id)))
+        if app_ids or (not card.steam_app_ids and card.igdb_id not in non_game_igdb_ids):
+            eligible_cards.append((replace(card, steam_app_ids=app_ids), metadata))
+    cards = eligible_cards
     app_counts = Counter(app_id for card, _ in cards for app_id in card.steam_app_ids)
     external = []
     links = {}
@@ -417,7 +433,7 @@ def _rank_recommendations(user, limit, external_limit):
     if type(limit) is not int or limit <= 0:
         raise ValueError("Recommendation limit must be a positive integer.")
     profile = build_user_preference_profile(user)
-    groups, reserved_ids, reserved_apps, linkable_apps = _catalog_groups(profile)
+    groups, reserved_ids, reserved_apps, linkable_apps, non_game_igdb_ids = _catalog_groups(profile)
     if not groups and not external_limit:
         return RecommendationResults("general", ())
     evidence = _PreferenceEvidence(profile)
@@ -434,7 +450,7 @@ def _rank_recommendations(user, limit, external_limit):
             profile, known_sources, metadata_by_igdb, reserved_ids, limit=external_limit,
         )
         if cards:
-            candidates = _with_external_candidates(candidates, cards, reserved_apps, linkable_apps)
+            candidates = _with_external_candidates(candidates, cards, reserved_apps, linkable_apps, non_game_igdb_ids)
 
     feature_names = {}
     for candidate in candidates:

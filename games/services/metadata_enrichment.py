@@ -1,10 +1,8 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
 from itertools import batched
 from logging import getLogger
-from math import ceil
 
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
@@ -15,6 +13,8 @@ from requests import ConnectionError, RequestException, Timeout
 from games.models import Game, IgdbGameMetadata, SteamIgdbIdentity, SteamOwnedGame, validate_igdb_id_list
 
 from .igdb import ID_LIST_FIELDS, METADATA_FIELDS, RATING_FIELDS, igdb_cover_url, query_igdb
+from .retry_after import retry_after_seconds as _retry_after_seconds
+from .steam_products import load_steam_products, non_game_product_type, product_type_is_fresh
 from .steam_igdb_mapping import APP_IDS_PER_QUERY, SteamIgdbMapper, _is_positive_id
 
 
@@ -24,7 +24,6 @@ AMBIGUOUS_MAPPING_TTL = timedelta(days=7)
 CONFLICT_MAPPING_TTL = timedelta(days=7)
 GAME_METADATA_TTL = timedelta(days=7)
 METADATA_BATCH_SIZE = 100
-DEFAULT_RETRY_AFTER_SECONDS = 60
 
 MAPPING_TTLS = {
     SteamIgdbIdentity.Status.MATCHED: CONFIRMED_MAPPING_TTL,
@@ -77,21 +76,6 @@ class EnrichmentSummary:
 
 def _fresh_metadata(metadata, now):
     return metadata and metadata.fetched_at and metadata.fetched_at > now - GAME_METADATA_TTL
-
-
-def _retry_after_seconds(value, now):
-    if value:
-        try:
-            value = value.strip()
-            if value.isascii() and value.isdecimal():
-                return int(value)
-            retry_at = parsedate_to_datetime(value)
-            if retry_at.tzinfo is None:
-                retry_at = retry_at.replace(tzinfo=UTC)
-            return max(0, ceil((retry_at - now).total_seconds()))
-        except (ValueError, OverflowError):
-            pass
-    return DEFAULT_RETRY_AFTER_SECONDS
 
 
 def _report_api_error(summary, error, *, counts_by_id=None, steam_app_ids=(), known_ids=None):
@@ -237,8 +221,8 @@ def _fetch_metadata(igdb_ids):
     return _metadata_records(rows, set(igdb_ids))
 
 
-def _save_identities(matches, started_at):
-    checked_at = timezone.now()
+def _save_identities(matches, started_at, *, checked_at=None):
+    checked_at = checked_at or timezone.now()
     saved = {}
     with transaction.atomic():
         for igdb_id in {match.igdb_id for match in matches.values()} - {None}:
@@ -361,12 +345,19 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
         .only("status", "last_checked", "metadata__fetched_at")
         .in_bulk(app_ids)
     )
+    products = load_steam_products(
+        app_id for app_id, identity in identities.items() if identity.status == SteamIgdbIdentity.Status.MISSING
+    )
     to_map = []
     matched_apps = {}
     for app_id in app_ids:
         identity = identities.get(app_id)
+        product = products.get(app_id)
+        mapping_ttl = MAPPING_TTLS[identity.status] if identity else None
+        if non_game_product_type(product) and product_type_is_fresh(product, started_at):
+            mapping_ttl = CONFIRMED_MAPPING_TTL
         mapping_due = (
-            force or identity is None or identity.last_checked <= started_at - MAPPING_TTLS[identity.status]
+            force or identity is None or identity.last_checked <= started_at - mapping_ttl
         )
         if not mapping_due and (identity.metadata_id is None or _fresh_metadata(identity.metadata, started_at)):
             summary.skipped += 1

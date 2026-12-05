@@ -20,6 +20,9 @@ from datetime import timedelta
 from django.db import transaction
 
 from .models import Game, SteamOwnedGame
+from .services.steam_products import (
+    load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
+)
 from .steam_service import SteamSyncError, get_owned_games
 from django.core.paginator import Paginator
 from django.db.models import F, Sum
@@ -499,12 +502,18 @@ def steam_library_page(request):
     )
 
     # Prepare playtime in hours for the template
+    page_entries = list(page_obj.object_list)
+    products = load_steam_products(entry.steam_app_id for entry in page_entries)
     page_games = [
         {
             "entry": entry,
             "hours": entry.playtime_hours,
+            "product_type_label": product_type_label(products.get(entry.steam_app_id)),
+            "catalog_link": steam_catalog_link_matches(
+                entry.game, entry.steam_app_id, exact_required=non_game_product_type(products.get(entry.steam_app_id)),
+            ),
         }
-        for entry in page_obj.object_list
+        for entry in page_entries
     ]
 
     return render(

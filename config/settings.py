@@ -105,6 +105,16 @@ if catalog_sqlite_path:
     DATABASES["default"]["NAME"] = Path(catalog_sqlite_path).expanduser().resolve(strict=True)
 
 
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "steam_catalog_checks": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / ".steam-catalog-checks.tmp",
+        "TIMEOUT": 15 * 60,
+    },
+}
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 

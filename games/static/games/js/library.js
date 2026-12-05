@@ -203,7 +203,11 @@ document.addEventListener("DOMContentLoaded", () => {
         card.dataset.status = game.status || "not_added";
 
         const artwork = element("div", "library-card-artwork");
-        artwork.appendChild(createCover(game, "library-card-image"));
+        const cover = createCover(game, "library-card-image");
+        artwork.appendChild(cover);
+        if (game.product_type_label) {
+            cover.appendChild(element("span", "library-product-type", game.product_type_label));
+        }
 
         const content = element("div", "library-card-info");
         const title = element("h2", "library-card-title", game.title);

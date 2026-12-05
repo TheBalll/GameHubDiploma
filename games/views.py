@@ -28,6 +28,9 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
+from games.services.steam_products import (
+    has_non_game_product, load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
+)
 from django.core.cache import cache
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404, redirect
@@ -424,7 +427,7 @@ def library_data(request):
             if character.isalnum()
         )
 
-    library_entries = (
+    library_entries = list(
         LibraryEntry.objects
         .filter(user=request.user)
         .select_related("game")
@@ -436,6 +439,9 @@ def library_data(request):
         .filter(steam_account__user=request.user)
         .select_related("game")
         .order_by("steam_app_id")
+    )
+    products = load_steam_products(
+        {entry.steam_app_id for entry in steam_entries} | {entry.game.steam_id for entry in library_entries}
     )
 
     steam_account = (
@@ -480,6 +486,7 @@ def library_data(request):
             "playtime_display": missing_steam_playtime,
 
             "is_on_steam": False,
+            "product_type_label": product_type_label(products.get(entry.game.steam_id)),
 
             "details_url": reverse(
                 "game_detail",
@@ -523,9 +530,9 @@ def library_data(request):
     for steam_entry in steam_entries:
         app_id = steam_entry.steam_app_id
         catalog_game = steam_entry.game
-        if catalog_game and (
-            catalog_game.steam_id not in (None, app_id)
-            or (catalog_game.steam_id is None and steam_link_counts[catalog_game.pk] > 1)
+        exact_required = non_game_product_type(products.get(app_id))
+        if not steam_catalog_link_matches(catalog_game, app_id, exact_required=exact_required) or (
+            catalog_game.steam_id is None and steam_link_counts[catalog_game.pk] > 1
         ):
             catalog_game = None
         steam_catalog_games[app_id] = catalog_game
@@ -541,6 +548,7 @@ def library_data(request):
     # Merge Steam games with existing GameHub entries
     for steam_entry in steam_entries:
 
+        product = products.get(steam_entry.steam_app_id)
         playtime_minutes = steam_entry.playtime_minutes
         playtime_hours = steam_entry.playtime_hours
         if playtime_hours is None:
@@ -567,6 +575,7 @@ def library_data(request):
         steam_data = {
             "is_on_steam": True,
             "steam_app_id": steam_entry.steam_app_id,
+            "product_type_label": product_type_label(product),
             "playtime_minutes": playtime_minutes,
             "playtime_hours": playtime_hours,
             "playtime_display": playtime_display,
@@ -584,7 +593,9 @@ def library_data(request):
             and title_key
             and title_key not in ambiguous_titles
             and steam_title_counts[title_key] == 1
-            and title_match
+            and steam_catalog_link_matches(
+                title_match, steam_entry.steam_app_id, exact_required=non_game_product_type(product),
+            )
             and title_match.steam_id is None
             and title_match.pk not in matched_game_ids
         ):
@@ -686,6 +697,7 @@ def add_steam_game_to_library(request, steam_id):
             steam_app_id=steam_id
         )
         .select_related("game")
+        .annotate(non_game=has_non_game_product("steam_app_id"))
         .first()
     )
 
@@ -697,6 +709,8 @@ def add_steam_game_to_library(request, steam_id):
 
     # Reuse the linked GameHub game or import it from Steam.
     game = steam_entry.game
+    if not steam_catalog_link_matches(game, steam_id, exact_required=steam_entry.non_game):
+        game = None
     if game and game.steam_id is None:
         other_apps = SteamOwnedGame.objects.filter(
             steam_account_id=steam_entry.steam_account_id, game=game
@@ -704,9 +718,9 @@ def add_steam_game_to_library(request, steam_id):
         if other_apps.exists():
             game = None
 
-    if game is None or game.steam_id not in (None, steam_id):
+    if game is None:
         try:
-            game, created_game = import_game_from_steam(steam_id)
+            game, _ = import_game_from_steam(steam_id)
 
         except (requests.RequestException, ValueError, KeyError):
             return JsonResponse({
@@ -719,6 +733,11 @@ def add_steam_game_to_library(request, steam_id):
                 "success": False,
                 "error": "Game details could not be retrieved from Steam."
             }, status=404)
+        if not steam_catalog_link_matches(game, steam_id, exact_required=True):
+            return JsonResponse({
+                "success": False,
+                "error": "The catalog entry could not be verified for this Steam product."
+            }, status=502)
 
     # Link the Steam entry and create the personal library entry.
     library_entry, created = add_catalog_game(request.user, game.pk, steam_entry=steam_entry)

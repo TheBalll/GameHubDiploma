@@ -217,6 +217,17 @@
     object-fit: cover;
 }
 
+.sl-product-type {
+    position: absolute;
+    inset: 8px 8px auto auto;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: #21182e;
+    color: #ebdcff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 .sl-game-info {
     padding: 16px 14px 18px;
 }

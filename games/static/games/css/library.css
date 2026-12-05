@@ -543,6 +543,17 @@
     background: linear-gradient(140deg, #392753, #201a32);
 }
 
+#libraryApp .library-product-type {
+    position: absolute;
+    inset: 5px 5px auto auto;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: #21182e;
+    color: #ebdcff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 #libraryApp .library-card-image {
     width: min(100%, 128px);
     aspect-ratio: 2 / 3;

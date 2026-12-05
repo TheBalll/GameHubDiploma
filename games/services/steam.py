@@ -58,14 +58,19 @@ def get_steam_game_by_id(steam_id):
             "cc": "us",
         },
         timeout=15,
+        allow_redirects=False,
     )
 
     response.raise_for_status()
 
     result = response.json()
-    game_data = result.get(str(steam_id), {})
-
-    if not game_data.get("success"):
+    game_data = result.get(str(steam_id)) if isinstance(result, dict) else None
+    if not isinstance(game_data, dict) or type(game_data.get("success")) is not bool:
+        raise ValueError("Steam returned an invalid product response.")
+    if not game_data["success"]:
         return None
 
-    return game_data.get("data")
+    data = game_data.get("data")
+    if not isinstance(data, dict) or type(data.get("steam_appid")) is not int or data["steam_appid"] != steam_id:
+        raise ValueError("Steam returned an unexpected AppID.")
+    return data

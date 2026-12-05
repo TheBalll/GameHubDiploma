@@ -201,6 +201,19 @@ async function loadLibrary(games, writeGame, { failInitialLoad = false } = {}) {
     };
 }
 
+test("labels known Steam products without adding requests or replacing library status", async () => {
+    const { elements, requests } = await loadLibrary([
+        game("Demo title", { is_on_steam: true, product_type_label: "Demo" }),
+        game("Full game", { is_on_steam: true, product_type_label: "" }),
+    ]);
+    const cards = elements.libraryGrid.children.filter(card => card.className === "library-card");
+    const label = card => findElement(card, node => node.className === "library-product-type");
+    assert.equal(label(cards[0]).textContent, "Demo");
+    assert.equal(label(cards[1]), undefined);
+    assert.equal(findElement(cards[0], node => node.className === "library-status").textContent, "Plan to Play");
+    assert.deepEqual(requests, [["GET", "/library/data/"]]);
+});
+
 test("combines status, title and every real genre, then clears filters", async () => {
     const { elements, statusButtons, cardTitles, change } = await loadLibrary([
         game("Cosmic Voyage", { genre: "Strategy, RPG", status: null }),

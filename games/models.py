@@ -290,6 +290,37 @@ class IgdbGameMetadata(models.Model):
         return f"IGDB {self.igdb_id}"
 
 
+class SteamProduct(models.Model):
+    class Type(models.TextChoices):
+        GAME = "game", "Game"
+        DEMO = "demo", "Demo"
+        SOFTWARE = "software", "Software"
+        DLC = "dlc", "DLC"
+        OTHER = "other", "Other"
+        UNKNOWN = "unknown", "Unknown"
+
+    class Source(models.TextChoices):
+        STORE = "steam_store", "Steam Store"
+        CATALOG = "steam_catalog", "Steam Catalog"
+        CLIENT = "steam_client", "Steam Client"
+
+    steam_app_id = models.PositiveBigIntegerField(primary_key=True, validators=[MinValueValidator(1)])
+    product_type = models.CharField(max_length=8, choices=Type.choices, default=Type.UNKNOWN)
+    source = models.CharField(max_length=13, choices=Source.choices, blank=True)
+    source_type = models.CharField(max_length=50, blank=True)
+    type_checked_at = models.DateTimeField(null=True, blank=True)
+    retry_after = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(steam_app_id__gt=0), name="steam_product_positive_app_id"),
+            models.CheckConstraint(
+                condition=models.Q(product_type__in=("game", "demo", "software", "dlc", "other", "unknown")),
+                name="steam_product_valid_type",
+            ),
+        ]
+
+
 class SteamIgdbIdentity(models.Model):
     class Status(models.TextChoices):
         MATCHED = "matched", "Matched"

@@ -6,6 +6,8 @@ from django.db.models import F
 
 from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamIgdbIdentity, SteamOwnedGame
 
+from .steam_products import catalog_game_is_non_game, has_non_game_product, steam_catalog_link_matches
+
 
 RATING_WEIGHT = 0.70
 STATUS_WEIGHT = 0.20
@@ -72,6 +74,7 @@ class _GameEvidence:
     library_status: str | None = None
     has_review: bool = False
     rating: int | None = None
+    non_game_product: bool = False
 
 
 def _game_score(evidence):
@@ -97,9 +100,9 @@ def _identity(igdb_id=None, app_id=None, gamehub_id=None):
 
 
 def _load_catalog_links(steam_games, personal_game_ids):
-    catalog = Game.objects.only("steam_id", "igdb_id", "genre")
-    catalog_games = catalog.in_bulk(personal_game_ids | {game_id for _, game_id, _ in steam_games if game_id})
-    steam_apps = {app_id for app_id, _, _ in steam_games}
+    catalog = Game.objects.only("steam_id", "igdb_id", "genre").annotate(non_game=catalog_game_is_non_game())
+    catalog_games = catalog.in_bulk(personal_game_ids | {game_id for _, game_id, _, _ in steam_games if game_id})
+    steam_apps = {app_id for app_id, _, _, _ in steam_games}
     games_by_app = {game.steam_id: game for game in catalog_games.values() if game.steam_id}
     games_by_app.update(catalog.in_bulk(steam_apps - games_by_app.keys(), field_name="steam_id"))
     mappings = SteamIgdbIdentity.objects.filter(status=SteamIgdbIdentity.Status.MATCHED).only("metadata")
@@ -109,8 +112,8 @@ def _load_catalog_links(steam_games, personal_game_ids):
     }
 
     links = {}
-    linked_counts = Counter(game_id for _, game_id, _ in steam_games if game_id)
-    for app_id, linked_id, _ in steam_games:
+    linked_counts = Counter(game_id for _, game_id, _, _ in steam_games if game_id)
+    for app_id, linked_id, _, non_game in steam_games:
         exact_game = games_by_app.get(app_id)
         if exact_game:
             links[app_id] = exact_game.pk
@@ -121,7 +124,8 @@ def _load_catalog_links(steam_games, personal_game_ids):
         linked_game = catalog_games.get(linked_id)
         mapped_igdb_id = igdb_by_app.get(app_id)
         if (
-            linked_game and not linked_game.steam_id and linked_counts[linked_id] == 1
+            steam_catalog_link_matches(linked_game, app_id, exact_required=non_game)
+            and not linked_game.steam_id and not linked_game.non_game and linked_counts[linked_id] == 1
             and (not mapped_igdb_id or not linked_game.igdb_id or linked_game.igdb_id == mapped_igdb_id)
         ):
             links[app_id] = linked_id
@@ -139,9 +143,11 @@ def _collect_evidence(library, reviews, steam_games):
         game = catalog[game_id]
         app_id = game.steam_id or linked_apps.get(game_id)
         # An explicit catalog identity takes precedence over inconsistent cached metadata.
-        key = _identity(game.igdb_id or igdb_by_app.get(app_id), app_id, game_id)
+        non_game = game.non_game
+        key = _identity(None if non_game else game.igdb_id or igdb_by_app.get(app_id), app_id, game_id)
         game_keys[game_id] = key
         item = evidence[key]
+        item.non_game_product = non_game
         item.gamehub_ids.add(game_id)
         if app_id:
             item.steam_app_ids.add(app_id)
@@ -158,9 +164,10 @@ def _collect_evidence(library, reviews, steam_games):
         if item.rating is None and 1 <= rating <= 10:
             item.rating = rating
 
-    for app_id, _, minutes in steam_games:
-        key = game_keys.get(links.get(app_id)) or _identity(igdb_by_app.get(app_id), app_id)
+    for app_id, _, minutes, non_game in steam_games:
+        key = game_keys.get(links.get(app_id)) or _identity(None if non_game else igdb_by_app.get(app_id), app_id)
         item = evidence[key]
+        item.non_game_product = non_game
         item.steam_app_ids.add(app_id)
         item.owned_on_steam = True
         if minutes is not None and (item.playtime_minutes is None or minutes > item.playtime_minutes):
@@ -183,7 +190,9 @@ def _build_games(evidence):
         kind, value = key
         metadata = metadata_by_id.get(value) if kind == "igdb" else None
         features = {feature: _feature_ids(metadata, feature) for feature in IGDB_FEATURES}
-        fallback_genres = () if features["genres"] else tuple(sorted(item.genre_labels - GENRE_PLACEHOLDERS - {""}))
+        fallback_genres = ()
+        if not item.non_game_product and not features["genres"]:
+            fallback_genres = tuple(sorted(item.genre_labels - GENRE_PLACEHOLDERS - {""}))
         yield GamePreference(
             identity=key,
             gamehub_ids=tuple(sorted(item.gamehub_ids)),
@@ -193,7 +202,7 @@ def _build_games(evidence):
             library_status=item.library_status,
             has_review=item.has_review,
             rating=item.rating,
-            score=_game_score(item),
+            score=0.0 if item.non_game_product else _game_score(item),
             catalog_genres=fallback_genres,
             **features,
         )
@@ -260,7 +269,8 @@ def build_user_preference_profile(user) -> UserPreferenceProfile:
     )
     steam_games = list(
         SteamOwnedGame.objects.filter(steam_account__user_id=user.pk, steam_app_id__gt=0)
-        .values_list("steam_app_id", "game_id", "playtime_minutes")
+        .annotate(non_game=has_non_game_product("steam_app_id"))
+        .values_list("steam_app_id", "game_id", "playtime_minutes", "non_game")
     )
     games = tuple(_build_games(_collect_evidence(library, reviews, steam_games)))
     return UserPreferenceProfile(games=games, **{feature: _feature_preferences(games, feature) for feature in FEATURES})

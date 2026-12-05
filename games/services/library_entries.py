@@ -6,6 +6,7 @@ from django.db.models import F, OuterRef, Q, Subquery
 from games.models import Game, LibraryEntry, SteamIgdbIdentity, SteamOwnedGame
 
 from .game_import import fetch_igdb_game_defaults
+from .steam_products import has_non_game_product, steam_catalog_link_matches
 
 
 SQLITE_ADD_ATTEMPTS = 4
@@ -27,6 +28,8 @@ def _add_entry(user, games, *, igdb_id=None, defaults=None, steam_entry=None):
                     return None, False
 
                 if steam_entry is not None:
+                    if not steam_catalog_link_matches(game, steam_entry.steam_app_id, exact_required=game.non_game):
+                        return None, False
                     SteamOwnedGame.objects.filter(pk=steam_entry.pk, steam_account__user=user).update(game=game)
                 return LibraryEntry.objects.get_or_create(user=user, game=game)
         except OperationalError as error:
@@ -39,7 +42,10 @@ def _add_entry(user, games, *, igdb_id=None, defaults=None, steam_entry=None):
 
 
 def add_catalog_game(user, game_id, *, steam_entry=None):
-    return _add_entry(user, Game.objects.filter(pk=game_id), steam_entry=steam_entry)
+    games = Game.objects.filter(pk=game_id)
+    if steam_entry is not None:
+        games = games.annotate(non_game=has_non_game_product(steam_entry.steam_app_id))
+    return _add_entry(user, games, steam_entry=steam_entry)
 
 
 def _igdb_catalog_games(igdb_ids, *, steam_app_ids=()):
@@ -52,7 +58,7 @@ def _igdb_catalog_games(igdb_ids, *, steam_app_ids=()):
         matches |= Q(steam_id__in=steam_app_ids) & ~Q(steam_id__in=checked_apps)
     confirmed_id = confirmed_apps.filter(steam_app_id=OuterRef("steam_id")).values("metadata_id")
     return Game.objects.annotate(confirmed_igdb_id=Subquery(confirmed_id)).filter(
-        Q(igdb_id__in=igdb_ids) | (Q(igdb_id__isnull=True) & matches)
+        Q(igdb_id__in=igdb_ids) | (Q(igdb_id__isnull=True) & matches & ~has_non_game_product("steam_id"))
     ).order_by(F("igdb_id").desc(nulls_last=True), "pk")
 
 

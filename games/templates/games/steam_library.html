@@ -172,11 +172,14 @@
 
                         <img
                             src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{{ item.entry.steam_app_id }}/library_600x900.jpg"
-                            data-fallback="{{ item.entry.game.background_image|default:'' }}"
+                            data-fallback="{% if item.catalog_link %}{{ item.entry.game.background_image }}{% endif %}"
                             alt="{{ item.entry.name }} cover"
                             loading="lazy"
                             class="sl-cover-image"
                         >
+                        {% if item.product_type_label %}
+                            <span class="sl-product-type">{{ item.product_type_label }}</span>
+                        {% endif %}
 
                     </div>
 
@@ -201,7 +204,7 @@
 
                         </div>
 
-                        {% if item.entry.game_id %}
+                        {% if item.catalog_link %}
 
                             <a
                                 href="{% url 'game_detail' item.entry.game_id %}"

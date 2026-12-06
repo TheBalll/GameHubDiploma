@@ -3,7 +3,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
-from games.services.metadata_enrichment import enrich_catalog_metadata, enrich_steam_metadata
+from games.services.metadata_enrichment import enrich_catalog_metadata, enrich_igdb_metadata, enrich_steam_metadata
 
 
 class Command(BaseCommand):
@@ -11,7 +11,9 @@ class Command(BaseCommand):
     requires_migrations_checks = True
 
     def add_arguments(self, parser):
-        parser.add_argument("--catalog", action="store_true", help="Process GameHub catalog IGDB IDs instead of Steam AppIDs.")
+        scope = parser.add_mutually_exclusive_group()
+        scope.add_argument("--catalog", action="store_true", help="Process GameHub catalog IGDB IDs instead of Steam AppIDs.")
+        scope.add_argument("--igdb-id", action="append", type=int, help="Fill gaps for this IGDB ID. Repeat to select more IDs.")
         parser.add_argument("--dry-run", action="store_true", help="Query IGDB without saving the results.")
         parser.add_argument("--force", action="store_true", help="Recheck mappings and metadata before they expire.")
         parser.add_argument("--limit", type=int, help="Maximum distinct IDs to process after skipping fresh records.")
@@ -23,6 +25,7 @@ class Command(BaseCommand):
 
         dry_run = options["dry_run"]
         catalog = options["catalog"]
+        targeted = options["igdb_id"]
         database = str(connection.settings_dict["NAME"])
         if connection.vendor == "sqlite" and database != ":memory:" and not database.startswith("file:"):
             database = str(Path(database).resolve())
@@ -30,22 +33,30 @@ class Command(BaseCommand):
         self.stdout.flush()
 
         enrich = enrich_catalog_metadata if catalog else enrich_steam_metadata
-        summary = enrich(limit=limit, force=options["force"], dry_run=dry_run)
+        kwargs = {"limit": limit, "force": options["force"], "dry_run": dry_run}
+        try:
+            summary = enrich_igdb_metadata(targeted, **kwargs) if targeted else enrich(**kwargs)
+        except ValueError as error:
+            raise CommandError(str(error)) from None
         mode = "Dry run" if dry_run else "Enrichment"
-        scope = "catalog IGDB IDs" if catalog else "Steam AppIDs"
+        scope = "selected IGDB IDs" if targeted else "catalog IGDB IDs" if catalog else "Steam AppIDs"
+        result_label = ("Would check" if dry_run else "Checked") if targeted else ("Would enrich" if dry_run else "Enriched")
         details = (
-            f"Without valid IGDB ID: {summary.without_igdb_id}. " if catalog
+            f"Remaining gaps in returned IDs: {len(summary.incomplete)}. " if targeted
+            else f"Without valid IGDB ID: {summary.without_igdb_id}. " if catalog
             else f"Ambiguous: {summary.ambiguous}. Conflicts: {summary.conflict}. "
         )
         self.stdout.write(
             f"{mode}: {summary.total} unique {scope}. "
-            f"{'Would enrich' if dry_run else 'Enriched'}: {summary.enriched}. "
+            f"{result_label}: {summary.enriched}. "
             f"Skipped: {summary.skipped}. Missing: {summary.missing}. "
             f"{details}"
             f"Failed: {summary.failed}. Deferred: {summary.deferred}."
         )
         if summary.retry_after_seconds is not None:
             self.stderr.write(f"IGDB rate limit reached. Retry after {summary.retry_after_seconds} seconds.")
+        for igdb_id, gaps in summary.incomplete.items():
+            self.stdout.write(f"IGDB ID {igdb_id}: still missing {', '.join(gaps)}.")
         for issue in summary.issues:
             if issue.warning:
                 self.stderr.write(f"Warning: {issue.describe()} Metadata can be refreshed later.")

@@ -14,14 +14,18 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from requests import HTTPError, Response, Timeout
+from requests.exceptions import JSONDecodeError
 
-from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamIgdbIdentity, SteamOwnedGame
+from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamIgdbIdentity, SteamOwnedGame, SteamProduct
 from games.recommendation_views import ADD_TOKEN_SALT
 from games.services.metadata_enrichment import (
     GAME_METADATA_TTL,
     enrich_catalog_metadata,
+    enrich_igdb_metadata,
     enrich_steam_metadata,
+    save_imported_metadata,
 )
+from games.services.preference_profile import build_user_preference_profile
 from games.services.recommendation_ranking import rank_local_recommendations
 from games.services.steam_igdb_mapping import (
     AMBIGUOUS_MAPPING_TTL,
@@ -414,6 +418,116 @@ class CatalogMetadataEnrichmentTests(TestCase):
 
     def game(self, igdb_id, title=None, **fields):
         return Game.objects.create(igdb_id=igdb_id, title=title or f"Fixture {igdb_id}", release_year=2020, **fields)
+
+    def test_empty_api_list_preserves_last_valid_catalog_metadata(self):
+        self.game(10)
+        cached = IgdbGameMetadata.objects.create(igdb_id=10, genres=[31], keywords=[44])
+        self.api.return_value = [{"id": 10, "genres": [], "keywords": [], "themes": [41]}]
+
+        self.assertEqual(enrich_catalog_metadata().enriched, 1)
+
+        cached.refresh_from_db()
+        self.assertEqual((cached.genres, cached.keywords, cached.themes), ([31], [44], [41]))
+
+    def test_import_metadata_preserves_missing_and_null_fields_and_replaces_valid_lists(self):
+        stored = IgdbGameMetadata.objects.create(igdb_id=10, genres=[1], themes=[2], keywords=[3],
+                                                game_modes=[4], rating=71, rating_count=5)
+        save_imported_metadata([{"id": 10, "genres": [{"id": 7, "name": "Fixture"}], "themes": None,
+                                 "keywords": [], "rating_count": 0}], timezone.now())
+        stored.refresh_from_db()
+        self.assertEqual((stored.genres, stored.themes, stored.keywords, stored.game_modes), ([7], [2], [3], [4]))
+        self.assertEqual((stored.rating, stored.rating_count), (71, 5))
+        with self.assertLogs("games.services.metadata_enrichment", "WARNING"):
+            save_imported_metadata([{"id": 10, "genres": "invalid"}], timezone.now())
+        stored.refresh_from_db()
+        self.assertEqual(stored.genres, [7])
+
+    def test_targeted_fills_gaps_in_one_batch_and_checks_only_selected_ids(self):
+        game = self.game(10)
+        other = self.game(30)
+        user = get_user_model().objects.create_user("targeted-metadata-player")
+        entry = LibraryEntry.objects.create(user=user, game=game, status="completed")
+        review = Review.objects.create(user=user, game=game, rating=9, comment="Preserved review")
+        first = IgdbGameMetadata.objects.create(igdb_id=10, similar_games=[11])
+        second = IgdbGameMetadata.objects.create(igdb_id=20, genres=[9])
+        SteamIgdbIdentity.objects.create(steam_app_id=101, metadata=second, status="matched", last_checked=timezone.now())
+        self.api.return_value = [
+            {"id": 10, "genres": [1], "themes": [2], "keywords": [3], "game_modes": [4], "similar_games": [12],
+             "rating": 75, "rating_count": 9, "cover": {"image_id": "cofixture"}},
+            {"id": 20, "genres": [], "keywords": []},
+        ]
+        out = StringIO()
+        with CaptureQueriesContext(connection) as queries:
+            call_command("enrich_steam_metadata", "--igdb-id", "20", "--igdb-id", "10",
+                         "--igdb-id", "20", "--dry-run", stdout=out)
+        self.assertTrue(all(query["sql"].lstrip().startswith("SELECT") for query in queries))
+        self.assertIn("Remaining gaps in returned IDs: 2", out.getvalue())
+        self.assertIsNone(IgdbGameMetadata.objects.get(pk=10).genres)
+
+        result = enrich_igdb_metadata([10, 20, 10])
+        self.assertEqual(result.enriched, 2)
+        self.assertIn("keywords", result.incomplete[20])
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual((first.genres, first.themes, first.keywords, first.game_modes), ([1], [2], [3], [4]))
+        self.assertEqual((first.similar_games, first.rating, first.rating_count, first.cover_image_id),
+                         ([11], 75, 9, "cofixture"))
+        self.assertEqual((second.genres, second.keywords), ([9], []))
+        self.assertFalse(IgdbGameMetadata.objects.filter(pk=other.igdb_id).exists())
+        self.assertEqual(enrich_igdb_metadata([10, 20]).skipped, 2)
+        self.assertEqual(self.api.call_count, 2)
+        for endpoint, query in (call.args for call in self.api.call_args_list):
+            self.assertEqual(endpoint, "games")
+            self.assertIn("where id = (10,20); limit 2;", query)
+        self.assertEqual(LibraryEntry.objects.get().pk, entry.pk)
+        self.assertEqual(Review.objects.get().comment, review.comment)
+        self.assertEqual(SteamIgdbIdentity.objects.get().metadata_id, 20)
+        new_profile = build_user_preference_profile(user)
+        self.assertEqual((new_profile.games[0].genres, new_profile.games[0].themes, new_profile.games[0].keywords),
+                         ((1,), (2,), (3,)))
+
+    def test_targeted_refuses_unknown_and_non_game_mapping_without_querying_igdb(self):
+        metadata = IgdbGameMetadata.objects.create(igdb_id=20)
+        SteamIgdbIdentity.objects.create(steam_app_id=101, metadata=metadata, status="matched", last_checked=timezone.now())
+        SteamProduct.objects.create(steam_app_id=101, product_type=SteamProduct.Type.DEMO)
+        for igdb_id in (20, 30):
+            with self.subTest(igdb_id=igdb_id), self.assertRaisesMessage(CommandError, "eligible confirmed Steam"):
+                call_command("enrich_steam_metadata", "--igdb-id", str(igdb_id), stdout=StringIO())
+        self.api.assert_not_called()
+
+    def test_targeted_respects_retry_after_and_preserves_rows_on_http_or_json_failure(self):
+        for ident in (10, 20, 30):
+            self.game(ident)
+            IgdbGameMetadata.objects.create(igdb_id=ident, genres=[1])
+        before = list(IgdbGameMetadata.objects.order_by("pk").values())
+        response = Response()
+        response.status_code = 503
+        self.api.side_effect = [HTTPError(response=response), JSONDecodeError("Invalid response", "", 0)]
+        for error in ("HTTP 503", "invalid response"):
+            result = enrich_igdb_metadata([10, 20, 30])
+            self.assertEqual(result.failed, 3)
+            self.assertIn(error, result.issues[0].reason)
+        response = Response()
+        response.status_code = 429
+        response.headers["Retry-After"] = "33"
+        self.api.side_effect = HTTPError(response=response)
+        self.api.reset_mock()
+        with patch("games.services.metadata_enrichment.METADATA_BATCH_SIZE", 2):
+            result = enrich_igdb_metadata([10, 20, 30])
+        self.assertEqual((result.failed, result.deferred, result.retry_after_seconds), (2, 1, 33))
+        self.api.assert_called_once()
+        self.assertEqual(list(IgdbGameMetadata.objects.order_by("pk").values()), before)
+
+    def test_provider_snapshot_older_than_cached_snapshot_cannot_change_metadata(self):
+        self.game(10)
+        updated_at = timezone.now() - timedelta(days=1)
+        stored = IgdbGameMetadata.objects.create(igdb_id=10, genres=[1], igdb_updated_at=updated_at, fetched_at=updated_at)
+        self.api.return_value = [{"id": 10, "genres": [2], "themes": [3],
+                                 "updated_at": int((updated_at - timedelta(days=1)).timestamp())}]
+        enrich_catalog_metadata(force=True)
+        stored.refresh_from_db()
+        self.assertEqual((stored.genres, stored.themes, stored.igdb_updated_at, stored.fetched_at),
+                         ([1], None, updated_at, updated_at))
 
     def zero_vote_critic_rows(self):
         return [

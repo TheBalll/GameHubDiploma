@@ -6,7 +6,7 @@ from logging import getLogger
 
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError
-from django.db.models import F, Max
+from django.db.models import Exists, F, Max, OuterRef
 from django.utils import timezone
 from requests import ConnectionError, RequestException, Timeout
 
@@ -15,7 +15,9 @@ from games.models import Game, IgdbGameMetadata, SteamIgdbIdentity, SteamOwnedGa
 from .catalog_identity import canonical_catalog_duplicates, write_catalog
 from .igdb import ID_LIST_FIELDS, METADATA_FIELDS, RATING_FIELDS, igdb_cover_url, query_igdb
 from .retry_after import retry_after_seconds as _retry_after_seconds
-from .steam_products import load_steam_products, non_game_product_type, product_type_is_fresh
+from .steam_products import (
+    catalog_game_is_non_game, has_non_game_product, load_steam_products, non_game_product_type, product_type_is_fresh,
+)
 from .steam_igdb_mapping import (
     APP_IDS_PER_QUERY, CONFIRMED_MAPPING_TTL, SteamIgdbMapper, SteamIgdbMatch, _is_positive_id, mapping_is_fresh,
 )
@@ -65,6 +67,7 @@ class EnrichmentSummary:
     without_igdb_id: int = 0
     retry_after_seconds: int | None = None
     issues: list[EnrichmentIssue] = field(default_factory=list)
+    incomplete: dict[int, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _fresh_metadata(metadata, now):
@@ -249,28 +252,84 @@ def _save_identities(matches, started_at, *, checked_at=None):
     return write_catalog(save)
 
 
-def _save_metadata(records, started_at):
+def _has_ids(value):
+    return isinstance(value, list) and bool(value) and all(_is_positive_id(item) for item in value)
+
+
+def _has_rating(row, name):
+    rating, count = getattr(row, name), getattr(row, f"{name}_count")
+    return rating is not None and 0 <= rating <= 100 and type(count) is int and count > 0
+
+
+def metadata_gaps(row):
+    gaps = [name for name in ID_LIST_FIELDS if not _has_ids(getattr(row, name))]
+    if not igdb_cover_url(row.cover_image_id):
+        gaps.append("cover.image_id")
+    if row.igdb_updated_at is None:
+        gaps.append("updated_at")
+    if not any(_has_rating(row, name) for name in RATING_FIELDS):
+        gaps.append("rating with votes")
+    return tuple(gaps)
+
+
+def _metadata_updates(row, fields, *, fill_missing):
+    updates = dict(fields)
+    for name in ID_LIST_FIELDS:
+        # An empty collection is an observation, not proof that earlier IDs were removed.
+        if _has_ids(getattr(row, name)) and (fill_missing or updates.get(name) == []):
+            updates.pop(name, None)
+    for name in RATING_FIELDS:
+        count = f"{name}_count"
+        if _has_rating(row, name) and (fill_missing or updates.get(count) == 0):
+            updates.pop(name, None)
+            updates.pop(count, None)
+    if fill_missing:
+        if igdb_cover_url(row.cover_image_id):
+            updates.pop("cover_image_id", None)
+        if row.igdb_updated_at is not None:
+            updates.pop("igdb_updated_at", None)
+    return updates
+
+
+def _apply_metadata_fields(row, fields, started_at, fetched_at, *, fill_missing):
+    if row.fetched_at is not None and row.fetched_at > started_at:
+        return ()
+    provider_updated = fields.get("igdb_updated_at")
+    if provider_updated and row.igdb_updated_at and provider_updated < row.igdb_updated_at:
+        return ()
+    updates = _metadata_updates(row, fields, fill_missing=fill_missing)
+    for name, value in updates.items():
+        setattr(row, name, value)
+    row.fetched_at = max(started_at, fetched_at)
+    return (*updates, "fetched_at")
+
+
+def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False):
     fetched_at = timezone.now()
 
     def save():
-        stored = IgdbGameMetadata.objects.select_for_update().in_bulk(records)
+        queryset = IgdbGameMetadata.objects.all() if dry_run else IgdbGameMetadata.objects.select_for_update()
+        stored = queryset.in_bulk(records)
         new, updated, updated_fields = [], [], {"fetched_at"}
+        incomplete = {}
         for igdb_id, fields in records.items():
-            row = stored.get(igdb_id)
-            if row is None:
-                new.append(IgdbGameMetadata(igdb_id=igdb_id, fetched_at=fetched_at, **fields))
-            elif row.fetched_at is None or row.fetched_at <= started_at:
-                for field_name, value in fields.items():
-                    setattr(row, field_name, value)
-                row.fetched_at = fetched_at
-                updated.append(row)
-                updated_fields.update(fields)
-        if new:
+            row = stored.get(igdb_id) or IgdbGameMetadata(igdb_id=igdb_id)
+            changed = _apply_metadata_fields(row, fields, started_at, fetched_at, fill_missing=fill_missing)
+            if changed:
+                if igdb_id in stored:
+                    updated.append(row)
+                    updated_fields.update(changed)
+                else:
+                    new.append(row)
+            if fill_missing and (gaps := metadata_gaps(row)):
+                incomplete[igdb_id] = gaps
+        if not dry_run and new:
             IgdbGameMetadata.objects.bulk_create(new)
-        if updated:
+        if not dry_run and updated:
             IgdbGameMetadata.objects.bulk_update(updated, sorted(updated_fields))
+        return incomplete
 
-    write_catalog(save)
+    return save() if dry_run else write_catalog(save)
 
 
 def save_imported_metadata(rows, started_at):
@@ -287,7 +346,7 @@ def save_imported_metadata(rows, started_at):
             logger.warning("Could not save recommendation metadata from an IGDB import.")
 
 
-def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, separate_missing=False):
+def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, separate_missing=False, fill_missing=False):
     for batch in batched(counts_by_id, METADATA_BATCH_SIZE):
         affected = sum(counts_by_id[igdb_id] for igdb_id in batch)
         if summary.retry_after_seconds is not None:
@@ -304,9 +363,10 @@ def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, sepa
                 EnrichmentIssue("IGDB did not return metadata for this ID.", igdb_id, retryable=True)
                 for igdb_id in sorted(missing_ids)
             )
-        if records and not dry_run:
+        if records and (not dry_run or fill_missing):
             try:
-                _save_metadata(records, started_at)
+                incomplete = _save_metadata(records, started_at, fill_missing=fill_missing, dry_run=dry_run)
+                summary.incomplete.update(incomplete)
             except DatabaseError:
                 summary.issues.extend(
                     EnrichmentIssue("Could not save metadata to the database.", igdb_id, retryable=True)
@@ -336,6 +396,40 @@ def enrich_catalog_metadata(*, limit=None, force=False, dry_run=False):
     selected = due[:limit]
     summary.deferred = len(due) - len(selected)
     _enrich_metadata_batches(dict.fromkeys(selected, 1), summary, started_at, dry_run=dry_run, separate_missing=True)
+    return summary
+
+
+def enrich_igdb_metadata(igdb_ids, *, limit=None, force=False, dry_run=False):
+    """Fill missing fields for explicit catalog or confirmed IGDB IDs."""
+    _validate_limit(limit)
+    igdb_ids = set(igdb_ids)
+    if not igdb_ids or any(not _is_positive_id(igdb_id) for igdb_id in igdb_ids):
+        raise ValueError("Supply positive IGDB IDs.")
+
+    direct_ids = set(Game.objects.filter(igdb_id__in=igdb_ids).filter(
+        ~catalog_game_is_non_game(),
+    ).values_list("igdb_id", flat=True))
+    contradictory_game = Game.objects.filter(
+        steam_id=OuterRef("steam_app_id"), igdb_id__gt=0,
+    ).exclude(igdb_id=OuterRef("metadata_id"))
+    mapped_ids = set(SteamIgdbIdentity.objects.filter(
+        metadata_id__in=igdb_ids, status=SteamIgdbIdentity.Status.MATCHED,
+    ).filter(~has_non_game_product("steam_app_id"), ~Exists(contradictory_game)).values_list("metadata_id", flat=True))
+    if igdb_ids - direct_ids - mapped_ids:
+        raise ValueError("Each IGDB ID must identify a catalog game or an eligible confirmed Steam mapping.")
+
+    started_at = timezone.now()
+    existing = IgdbGameMetadata.objects.in_bulk(igdb_ids)
+    due = [
+        igdb_id for igdb_id in sorted(igdb_ids)
+        if (igdb_id not in existing or metadata_gaps(existing[igdb_id]))
+        and (force or not _fresh_metadata(existing.get(igdb_id), started_at))
+    ]
+    selected = due[:limit]
+    summary = EnrichmentSummary(total=len(igdb_ids), skipped=len(igdb_ids) - len(due),
+                                deferred=len(due) - len(selected))
+    _enrich_metadata_batches(dict.fromkeys(selected, 1), summary, started_at, dry_run=dry_run,
+                             separate_missing=True, fill_missing=True)
     return summary
 
 

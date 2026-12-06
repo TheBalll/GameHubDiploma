@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from django.db.models import Avg, Count, Exists, OuterRef, Q
+from django.utils import timezone
 
 from games.models import Game, IgdbGameMetadata, Review, SteamIgdbIdentity
 
@@ -22,7 +23,7 @@ from .preference_profile import (
     build_user_preference_profile,
 )
 from .steam_products import (
-    catalog_game_is_non_game, load_steam_products, non_game_product_type, only_matched_non_game_products,
+    catalog_game_is_non_game, load_steam_products, non_game_product_type,
 )
 
 
@@ -125,7 +126,7 @@ class _Candidate:
 def _catalog_groups(profile):
     catalog = list(Game.objects.only(
         "title", "igdb_id", "steam_id", "genre", "background_image", "release_year",
-    ).annotate(non_game=catalog_game_is_non_game()).order_by("pk"))
+    ).annotate(non_game=catalog_game_is_non_game(timezone.now())).order_by("pk"))
     non_game_igdb_ids = {game.igdb_id for game in catalog if game.non_game and game.igdb_id}
     catalog = [game for game in catalog if not game.non_game]
     app_ids = {game.steam_id for game in catalog if game.steam_id and not game.igdb_id}
@@ -336,17 +337,13 @@ def _local_candidates(groups, metadata_by_igdb):
 
 
 def _with_external_candidates(local_candidates, cards, reserved_apps, linkable_apps, non_game_igdb_ids):
-    products = load_steam_products(app_id for card, _ in cards for app_id in card.steam_app_ids)
-    igdb_ids_without_apps = {card.igdb_id for card, _ in cards if not card.steam_app_ids}
-    non_game_igdb_ids = non_game_igdb_ids | set(IgdbGameMetadata.objects.filter(
-        pk__in=igdb_ids_without_apps - non_game_igdb_ids,
-    ).filter(only_matched_non_game_products("igdb_id")).values_list("pk", flat=True))
-    eligible_cards = []
-    for card, metadata in cards:
+    eligible_cards = [(card, metadata) for card, metadata in cards
+                      if not card.separate_product and card.igdb_id not in non_game_igdb_ids]
+    products = load_steam_products(app_id for card, _ in eligible_cards for app_id in card.steam_app_ids)
+    cards = []
+    for card, metadata in eligible_cards:
         app_ids = tuple(app_id for app_id in card.steam_app_ids if not non_game_product_type(products.get(app_id)))
-        if app_ids or (not card.steam_app_ids and card.igdb_id not in non_game_igdb_ids):
-            eligible_cards.append((replace(card, steam_app_ids=app_ids), metadata))
-    cards = eligible_cards
+        cards.append((replace(card, steam_app_ids=app_ids), metadata))
     app_counts = Counter(app_id for card, _ in cards for app_id in card.steam_app_ids)
     external = []
     links = {}

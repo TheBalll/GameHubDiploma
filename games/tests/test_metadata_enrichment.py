@@ -145,11 +145,24 @@ class MetadataEnrichmentTests(TestCase):
         first = enrich_steam_metadata(steam_games=self.account.owned_games.all())
         second = enrich_steam_metadata(steam_games=self.other_account.owned_games.all())
 
-        self.assertEqual((first.enriched, second.enriched, second.skipped), (1, 1, 1))
+        self.assertEqual((first.enriched, second.enriched, second.skipped), (1, 0, 2))
         self.assertEqual(len(self.queries("games")), 1)
         self.assertEqual(IgdbGameMetadata.objects.count(), 1)
         self.assertEqual(SteamIgdbIdentity.objects.filter(metadata_id=10).count(), 2)
         self.assertNotIn('"101"', self.queries("external_games")[-1])
+
+    def test_enrichment_counts_shared_metadata_once_when_multiple_apps_need_it(self):
+        self.own(101)
+        self.own(102)
+        self.mapped_ids.update({101: [10], 102: [10]})
+        self.game_rows[10] = {"id": 10, "genres": [3]}
+
+        summary = enrich_steam_metadata()
+
+        self.assertEqual((summary.total, summary.enriched, summary.failed), (2, 1, 0))
+        self.assertEqual(IgdbGameMetadata.objects.get(pk=10).genres, [3])
+        self.assertEqual(SteamIgdbIdentity.objects.filter(metadata_id=10).count(), 2)
+        self.assertEqual(len(self.queries("games")), 1)
 
     @patch("games.services.metadata_enrichment.APP_IDS_PER_QUERY", 2)
     @patch("games.services.metadata_enrichment.METADATA_BATCH_SIZE", 2)
@@ -187,7 +200,7 @@ class MetadataEnrichmentTests(TestCase):
 
         summary = enrich_steam_metadata()
 
-        self.assertEqual(summary.enriched, 2)
+        self.assertEqual((summary.enriched, summary.skipped), (1, 1))
         self.assertIn('uid = ("102")', self.queries("external_games")[0])
         self.assertIn("where id = (10)", self.queries("games")[0])
         self.assertEqual(IgdbGameMetadata.objects.get(pk=10).genres, [5])
@@ -379,7 +392,8 @@ class MetadataEnrichmentTests(TestCase):
 
         self.api.side_effect = refresh_during_request
 
-        self.assertEqual(enrich_steam_metadata().enriched, 1)
+        summary = enrich_steam_metadata()
+        self.assertEqual((summary.enriched, summary.stale, summary.failed), (0, 1, 0))
         metadata = IgdbGameMetadata.objects.get(pk=10)
         self.assertEqual((metadata.genres, metadata.fetched_at), ([9], later))
 
@@ -428,6 +442,50 @@ class CatalogMetadataEnrichmentTests(TestCase):
 
         cached.refresh_from_db()
         self.assertEqual((cached.genres, cached.keywords, cached.themes), ([31], [44], [41]))
+
+    def test_catalog_enrichment_does_not_count_rejected_or_unchanged_rows_as_updates(self):
+        now = timezone.now()
+        stale = IgdbGameMetadata.objects.create(igdb_id=10, genres=[31], igdb_updated_at=now,
+                                                fetched_at=now - timedelta(days=8))
+        identical = IgdbGameMetadata.objects.create(igdb_id=20, genres=[42], fetched_at=stale.fetched_at)
+        for igdb_id in (10, 20, 30, 40):
+            self.game(igdb_id)
+        self.api.return_value = [
+            {"id": 10, "genres": [77], "updated_at": int((now - timedelta(days=1)).timestamp())},
+            {"id": 20, "genres": [42]}, {"id": 30, "genres": [51]}, {"id": 40, "genres": "invalid"},
+        ]
+
+        summary = enrich_catalog_metadata()
+
+        self.assertEqual(summary.enriched, 1)
+        self.assertEqual((summary.checked, summary.stale, summary.invalid, summary.failed), (1, 1, 1, 1))
+        original_fetch = stale.fetched_at
+        stale.refresh_from_db()
+        identical.refresh_from_db()
+        self.assertEqual((stale.genres, stale.fetched_at), ([31], original_fetch))
+        self.assertEqual(identical.genres, [42])
+        self.assertGreater(identical.fetched_at, original_fetch)
+        self.assertEqual(IgdbGameMetadata.objects.get(pk=30).genres, [51])
+        self.assertFalse(IgdbGameMetadata.objects.filter(pk=40).exists())
+
+    def test_command_reports_distinct_metadata_outcomes_without_saving_in_dry_run(self):
+        now = timezone.now()
+        for igdb_id in (10, 20, 30):
+            self.game(igdb_id)
+        cached_at = now - timedelta(days=8)
+        IgdbGameMetadata.objects.create(pk=10, genres=[31], igdb_updated_at=now, fetched_at=cached_at)
+        IgdbGameMetadata.objects.create(pk=20, genres=[42], fetched_at=cached_at)
+        self.api.return_value = [
+            {"id": 10, "genres": [77], "updated_at": int((now - timedelta(days=1)).timestamp())},
+            {"id": 20, "genres": [42]}, {"id": 30, "genres": [51]},
+        ]
+        before = list(IgdbGameMetadata.objects.order_by("pk").values())
+        out = StringIO()
+        call_command("enrich_steam_metadata", "--catalog", "--dry-run", stdout=out)
+        self.assertIn("Would enrich: 1.", out.getvalue())
+        self.assertIn("Would check without content changes: 1.", out.getvalue())
+        self.assertIn("Stale responses rejected: 1.", out.getvalue())
+        self.assertEqual(list(IgdbGameMetadata.objects.order_by("pk").values()), before)
 
     def test_import_metadata_preserves_missing_and_null_fields_and_replaces_valid_lists(self):
         stored = IgdbGameMetadata.objects.create(igdb_id=10, genres=[1], themes=[2], keywords=[3],
@@ -610,6 +668,7 @@ class CatalogMetadataEnrichmentTests(TestCase):
 
         self.assertIn("Missing: 1.", out.getvalue())
         self.assertIn("Failed: 3.", out.getvalue())
+        self.assertIn("Invalid responses (included in failed): 3.", out.getvalue())
         details = errors.getvalue()
         self.assertIn("IGDB ID 10 [aggregated_rating]: Expected a numeric rating", details)
         self.assertIn("IGDB ID 20 [genres]: Expected a list of positive IGDB IDs", details)

@@ -40,7 +40,8 @@ class Command(BaseCommand):
             raise CommandError(str(error)) from None
         mode = "Dry run" if dry_run else "Enrichment"
         scope = "selected IGDB IDs" if targeted else "catalog IGDB IDs" if catalog else "Steam AppIDs"
-        result_label = ("Would check" if dry_run else "Checked") if targeted else ("Would enrich" if dry_run else "Enriched")
+        result_label = "Would enrich" if dry_run else "Enriched"
+        checked_label = "Would check without content changes" if dry_run else "Checked without content changes"
         details = (
             f"Remaining gaps in returned IDs: {len(summary.incomplete)}. " if targeted
             else f"Without valid IGDB ID: {summary.without_igdb_id}. " if catalog
@@ -51,7 +52,9 @@ class Command(BaseCommand):
             f"{result_label}: {summary.enriched}. "
             f"Skipped: {summary.skipped}. Missing: {summary.missing}. "
             f"{details}"
-            f"Failed: {summary.failed}. Deferred: {summary.deferred}."
+            f"Failed: {summary.failed}. Deferred: {summary.deferred}. "
+            f"{checked_label}: {summary.checked}. Stale responses rejected: {summary.stale}. "
+            f"Invalid responses (included in failed): {summary.invalid}."
         )
         if summary.retry_after_seconds is not None:
             self.stderr.write(f"IGDB rate limit reached. Retry after {summary.retry_after_seconds} seconds.")

@@ -6,7 +6,7 @@ from django.db.models import F
 
 from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamIgdbIdentity, SteamOwnedGame
 
-from .steam_products import catalog_game_is_non_game, has_non_game_product, steam_catalog_link_matches
+from .steam_products import has_non_game_product, steam_catalog_link_matches
 
 
 RATING_WEIGHT = 0.70
@@ -100,7 +100,7 @@ def _identity(igdb_id=None, app_id=None, gamehub_id=None):
 
 
 def _load_catalog_links(steam_games, personal_game_ids):
-    catalog = Game.objects.only("steam_id", "igdb_id", "genre").annotate(non_game=catalog_game_is_non_game())
+    catalog = Game.objects.only("steam_id", "igdb_id", "genre").annotate(non_game=has_non_game_product("steam_id"))
     catalog_games = catalog.in_bulk(personal_game_ids | {game_id for _, game_id, _, _ in steam_games if game_id})
     steam_apps = {app_id for app_id, _, _, _ in steam_games}
     games_by_app = {game.steam_id: game for game in catalog_games.values() if game.steam_id}

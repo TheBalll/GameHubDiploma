@@ -18,9 +18,9 @@ from django.utils import timezone
 from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamIgdbIdentity
 from games.models import SteamOwnedGame, SteamProduct
 from games.services.game_import import import_game_from_steam
-from games.services.igdb_recommendation_candidates import ExternalIgdbGame
+from games.services.igdb_recommendation_candidates import ExternalIgdbGame, _external_game
 from games.services.library_entries import add_catalog_game, catalog_game_ids_for_igdb
-from games.services.metadata_enrichment import enrich_steam_metadata
+from games.services.metadata_enrichment import enrich_igdb_metadata, enrich_steam_metadata
 from games.services.preference_profile import build_user_preference_profile
 from games.services.recommendation_ranking import _with_external_candidates, rank_local_recommendations, rank_recommendations
 from games.services.steam_igdb_mapping import SteamIgdbMatch
@@ -309,28 +309,148 @@ class SteamProductConsumerTests(TestCase):
         self.assertEqual(SteamOwnedGame.objects.get(steam_app_id=501).game_id, base.pk)
         self.assertNotEqual(demo.pk, base.pk)
 
+    @patch("games.services.metadata_enrichment.query_igdb")
+    @patch("games.services.metadata_enrichment.SteamIgdbMapper.resolve")
+    def test_enrichment_rejects_demo_alias_and_keeps_base_game_eligible(self, resolve, query):
+        base = new_game("Base game", igdb_id=901)
+        demo = new_game("Separate demo", steam_id=501)
+        self.own(501, game=demo)
+        product(501, "Demo")
+        metadata = IgdbGameMetadata.objects.create(igdb_id=901, genres=[20], fetched_at=timezone.now())
+        self.assertIn(base.pk, {item.game_id for item in rank_local_recommendations(self.user).items})
+        resolve.return_value = {501: SteamIgdbMatch("matched", (901,))}
+
+        summary = enrich_steam_metadata()
+        self.assertEqual(summary.conflict, 1)
+        identity = SteamIgdbIdentity.objects.get(pk=501)
+        self.assertEqual((identity.status, identity.metadata_id, identity.candidate_igdb_ids), ("conflict", None, [901]))
+        query.assert_not_called()
+        self.assertIn(base.pk, {item.game_id for item in rank_local_recommendations(self.user).items})
+        self.assertEqual({game.identity for game in build_user_preference_profile(self.user).games}, {("steam", 501)})
+
+        query.return_value = [{"id": 901, "keywords": [42]}]
+        self.assertEqual(enrich_igdb_metadata([901], force=True).enriched, 1)
+        metadata.refresh_from_db()
+        self.assertEqual((metadata.genres, metadata.keywords), ([20], [42]))
+        resolve.reset_mock()
+        query.reset_mock()
+        self.assertEqual(enrich_steam_metadata().skipped, 1)
+        self.assertEqual(enrich_igdb_metadata([901]).skipped, 1)
+        resolve.assert_not_called()
+        query.assert_not_called()
+
+    @patch("games.services.metadata_enrichment.query_igdb")
+    @patch("games.services.metadata_enrichment.SteamIgdbMapper.resolve")
+    def test_exact_product_and_full_game_confirmed_mappings_are_preserved(self, resolve, query):
+        separate = new_game("Separate product", steam_id=501, igdb_id=901)
+        full = new_game("Full game", steam_id=502, igdb_id=902)
+        new_game("Another base game", igdb_id=903)
+        self.own(501, game=separate)
+        self.own(502, game=full)
+        self.own(503)
+        product(501, "DLC")
+        product(502, "Game")
+        product(503, "game", source=Source.STORE)
+        self.assertEqual(SteamProduct.objects.get(pk=503).product_type, Type.UNKNOWN)
+        query.return_value = [{"id": 901, "genres": [31]}, {"id": 902, "genres": [32]}, {"id": 904, "genres": [33]}]
+        resolve.return_value = {
+            app_id: SteamIgdbMatch("matched", (igdb_id,)) for app_id, igdb_id in ((501, 901), (502, 902), (503, 904))
+        }
+        self.assertEqual(enrich_steam_metadata().enriched, 3)
+
+        original = SteamIgdbIdentity.objects.get(pk=501)
+        resolve.return_value[501] = SteamIgdbMatch("matched", (903,))
+        query.return_value = [{"id": 902, "genres": [32]}, {"id": 904, "genres": [33]}]
+        summary = enrich_steam_metadata(force=True)
+        self.assertEqual((summary.skipped, summary.checked), (1, 2))
+        self.assertEqual(SteamIgdbIdentity.objects.get(pk=501).last_checked, original.last_checked)
+        self.assertEqual(dict(SteamIgdbIdentity.objects.values_list("steam_app_id", "metadata_id")),
+                         {501: 901, 502: 902, 503: 904})
+        self.assertFalse(IgdbGameMetadata.objects.filter(pk=903).exists())
+
+    @patch("games.services.metadata_enrichment.SteamIgdbMapper.resolve")
+    def test_mapping_write_rechecks_product_evidence_observed_during_request(self, resolve):
+        self.own(501)
+
+        def find_match(*args, **kwargs):
+            product(501, "Demo")
+            return {501: SteamIgdbMatch("matched", (901,))}
+
+        resolve.side_effect = find_match
+        summary = enrich_steam_metadata()
+        self.assertEqual(summary.conflict, 1)
+        self.assertEqual(SteamIgdbIdentity.objects.get(pk=501).status, "conflict")
+        self.assertFalse(IgdbGameMetadata.objects.filter(pk=901).exists())
+
+    @patch("games.services.metadata_enrichment.query_igdb")
+    @patch("games.services.recommendation_ranking.discover_external_candidates")
+    def test_bad_reverse_links_do_not_hide_local_or_external_base_games(self, discover, query):
+        now = timezone.now()
+        expired = now - timedelta(days=61)
+        cards, base_ids, expected_steam_keys = [], set(), set()
+        for index, (raw, product_at, mapped_at) in enumerate((
+            ("Demo", now, now), ("Application", now, expired),
+            ("DLC", expired, now), ("Tool", expired, expired),
+        )):
+            for scope in ("local", "external"):
+                app_id = 501 + index * 2 + (scope == "external")
+                igdb_id = app_id + 400
+                metadata = IgdbGameMetadata.objects.create(pk=igdb_id, genres=[17])
+                SteamIgdbIdentity.objects.create(steam_app_id=app_id, metadata=metadata, status="matched",
+                                                 last_checked=mapped_at)
+                product(app_id, raw, checked_at=product_at)
+                if scope == "local":
+                    base = new_game(f"Base game {app_id}", igdb_id=igdb_id)
+                    self.own(app_id, game=base)
+                    base_ids.add(igdb_id)
+                else:
+                    self.own(app_id)
+                    card = ExternalIgdbGame(igdb_id, f"External base game {app_id}", None, None, (),
+                                            (app_id,) if index % 2 == 0 else (), None)
+                    cards.append((card, metadata))
+                expected_steam_keys.add(("steam", app_id))
+        discover.return_value = cards
+        for igdb_id in (1001, 1002):
+            seed = new_game(f"Rated full game {igdb_id}", igdb_id=igdb_id)
+            IgdbGameMetadata.objects.create(pk=igdb_id, genres=[17])
+            Review.objects.create(user=self.user, game=seed, rating=9, comment="Fixture")
+
+        self.assertEqual({game.identity for game in build_user_preference_profile(self.user).games if game.owned_on_steam},
+                         expected_steam_keys)
+        self.assertEqual({item.igdb_id for item in rank_local_recommendations(self.user).items}, base_ids)
+        self.assertEqual({item.igdb_id for item in rank_recommendations(self.user).items},
+                         base_ids | {card.igdb_id for card, _ in cards})
+        query.return_value = [{"id": pk, "keywords": [42]} for pk in base_ids]
+        self.assertEqual(enrich_igdb_metadata(base_ids).enriched, len(base_ids))
+        query.assert_called_once()
+        self.assertEqual(SteamIgdbIdentity.objects.filter(status="matched").count(), len(expected_steam_keys))
+
     def test_external_candidates_keep_the_base_app_and_exclude_known_non_games(self):
         for app_id, raw in enumerate(("Demo", "Application", "DLC", "Tool"), 501):
             product(app_id, raw)
         cards = [
-            (ExternalIgdbGame(900 + app_id, "Non-game product", None, None, (), (app_id,), None), None)
+            (ExternalIgdbGame(900 + app_id, "Non-game product", None, None, (), (app_id,), None,
+                              separate_product=True), None)
             for app_id in range(501, 505)
         ]
         cards.extend([
             (ExternalIgdbGame(901, "Full game", None, None, (), (501, 505), None), None),
             (ExternalIgdbGame(902, "Known non-game without external IDs", None, None, (), (), None), None),
+            (ExternalIgdbGame(903, "Full game with only a demo link", None, None, (), (501,), None), None),
         ])
         results = _with_external_candidates([], cards, {501}, set(), {902})
-        self.assertEqual([(item.title, item.steam_app_ids) for item in results], [("Full game", (505,))])
+        self.assertEqual([(item.title, item.steam_app_ids) for item in results],
+                         [("Full game", (505,)), ("Full game with only a demo link", ())])
 
     @patch("games.services.recommendation_ranking.discover_external_candidates")
-    def test_recommendations_use_matched_types_when_catalog_records_and_cards_have_no_app_id(self, discover):
+    def test_recommendations_exclude_exact_catalog_products_and_explicit_igdb_types_in_batches(self, discover):
         for igdb_id in (901, 902):
             game = new_game("Rated game", igdb_id=igdb_id)
             IgdbGameMetadata.objects.create(igdb_id=igdb_id, genres=[17], themes=[21])
             Review.objects.create(user=self.user, game=game, rating=10, comment="Fixture")
         cards = []
-        for index, raw in enumerate(("Demo", "Application", "DLC", "Tool")):
+        for index, (raw, igdb_type) in enumerate((("Demo", "Demo"), ("Application", "Software"),
+                                                  ("DLC", "DLC"), ("Tool", "Mod"))):
             for local in (True, False):
                 app_id = 501 + index * 2 + local
                 metadata = IgdbGameMetadata.objects.create(igdb_id=app_id, genres=[17], themes=[21])
@@ -338,9 +458,11 @@ class SteamProductConsumerTests(TestCase):
                 SteamIgdbIdentity.objects.create(steam_app_id=app_id, metadata=metadata, status="matched",
                                                  last_checked=timezone.now())
                 if local:
-                    new_game(raw, igdb_id=app_id)
+                    new_game(raw, igdb_id=app_id, steam_id=app_id)
                 else:
-                    cards.append((ExternalIgdbGame(app_id, raw, None, None, (), (), None), metadata))
+                    card = _external_game({"id": app_id, "name": raw, "game_type": {"type": igdb_type}},
+                                          include_scoring=False)
+                    cards.append((card, metadata))
         discover.return_value = cards
         with CaptureQueriesContext(connection) as many_candidates:
             self.assertEqual(rank_recommendations(self.user).items, ())
@@ -350,11 +472,11 @@ class SteamProductConsumerTests(TestCase):
         self.assertEqual(len(many_candidates), len(one_candidate))
         type_lookups = [query for query in many_candidates if 'FROM "games_igdbgamemetadata"' in query["sql"]
                         and '"games_steamigdbidentity"' in query["sql"]]
-        self.assertEqual(len(type_lookups), 1)
+        self.assertEqual(len(type_lookups), 0)
 
-    def test_matched_non_game_without_direct_app_id_adds_no_preference_signal(self):
+    def test_reverse_mapping_alone_does_not_remove_base_game_preference_signals(self):
         metadata = IgdbGameMetadata.objects.create(igdb_id=901, genres=[17], themes=[21])
-        game = new_game("IGDB-only software", igdb_id=901)
+        game = new_game("IGDB-only base game", igdb_id=901)
         product(501, "Application")
         SteamIgdbIdentity.objects.create(steam_app_id=501, metadata=metadata, status="matched",
                                          last_checked=timezone.now())
@@ -362,7 +484,8 @@ class SteamProductConsumerTests(TestCase):
         LibraryEntry.objects.create(user=self.user, game=game, status="completed")
         profile = build_user_preference_profile(self.user)
         self.assertEqual(len(profile.games), 1)
-        self.assertEqual((profile.games[0].score, profile.games[0].genres), (0.0, ()))
+        self.assertGreater(profile.games[0].score, 0)
+        self.assertEqual(profile.games[0].genres, (17,))
         self.assertEqual((profile.games[0].rating, profile.games[0].library_status), (10, "completed"))
 
     def test_conflicting_catalog_identity_and_unknown_matched_product_do_not_hide_games(self):

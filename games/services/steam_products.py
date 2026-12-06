@@ -8,7 +8,7 @@ from django.core.cache import caches
 from django.db.models import Exists, Max, OuterRef, Q
 from django.utils import timezone
 
-from games.models import Game, SteamIgdbIdentity, SteamProduct
+from games.models import SteamProduct
 
 from .retry_after import retry_after_seconds
 from .steam import get_steam_game_by_id
@@ -54,20 +54,11 @@ def has_confirmed_full_game(app_id_field, now):
     )
 
 
-def only_matched_non_game_products(igdb_id_field):
-    conflicting_catalog_game = Game.objects.filter(
-        steam_id=OuterRef("steam_app_id"), igdb_id__isnull=False,
-    ).exclude(igdb_id=OuterRef("metadata_id"))
-    matches = SteamIgdbIdentity.objects.filter(
-        metadata_id=OuterRef(igdb_id_field), status=SteamIgdbIdentity.Status.MATCHED,
-    ).filter(~Exists(conflicting_catalog_game))
-    non_game = has_non_game_product("steam_app_id")
-    # Mixed or unknown product evidence cannot rule out a full game.
-    return Exists(matches.filter(non_game)) & ~Exists(matches.filter(~non_game))
-
-
-def catalog_game_is_non_game():
-    return has_non_game_product("steam_id") | (Q(steam_id__isnull=True) & only_matched_non_game_products("igdb_id"))
+def catalog_game_is_non_game(now):
+    # An IGDB record needs a direct catalog pair and current product evidence.
+    return has_non_game_product("steam_id", fresh_at=now) | (
+        Q(igdb_id__isnull=True) & has_non_game_product("steam_id")
+    )
 
 
 def steam_catalog_link_matches(game, app_id, *, exact_required=False):

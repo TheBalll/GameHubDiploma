@@ -33,8 +33,10 @@ CACHE_PREFIX = "igdb-recommendations:v1:"
 RATE_LIMIT_KEY = CACHE_PREFIX + "retry-after"
 DISPLAY_FIELDS = (
     "id", "name", "first_release_date", "cover.image_id", "genres.name",
-    "themes.name", "game_modes.name", "franchises", "external_games.uid", "external_games.external_game_source.name",
+    "themes.name", "game_modes.name", "franchises", "game_type.type", "external_games.uid",
+    "external_games.external_game_source.name",
 )
+SEPARATE_GAME_TYPES = {"demo", "software", "dlc", "dlc addon", "mod"}
 SCORING_FIELDS = (
     "keywords", "similar_games",
     *RATING_FIELDS, *(f"{field}_count" for field in RATING_FIELDS),
@@ -53,6 +55,7 @@ class ExternalIgdbGame:
     genre_names_by_id: tuple[tuple[int, str], ...] = ()
     feature_names: tuple[tuple[str, int, str], ...] = ()
     franchise_ids: tuple[int, ...] = ()
+    separate_product: bool = False
 
 
 def _id_list(ids):
@@ -126,6 +129,8 @@ def _external_game(row, *, include_scoring):
             except (TypeError, ValueError, ValidationError):
                 continue
 
+    game_type = row.get("game_type")
+    game_type = game_type.get("type") if isinstance(game_type, dict) else None
     return ExternalIgdbGame(
         igdb_id=row["id"],
         title=title.strip(),
@@ -137,6 +142,7 @@ def _external_game(row, *, include_scoring):
         genre_names_by_id=tuple(sorted(names_by_id.items())),
         feature_names=tuple(feature_names),
         franchise_ids=_named_features(row.get("franchises"))[0],
+        separate_product=isinstance(game_type, str) and game_type.strip().casefold() in SEPARATE_GAME_TYPES,
     )
 
 
@@ -269,7 +275,7 @@ def discover_external_candidates(profile, known_sources, seed_metadata, reserved
         return ()
 
     stored = IgdbGameMetadata.objects.in_bulk(candidate_ids)
-    keys = {igdb_id: CACHE_PREFIX + f"card:{igdb_id}" for igdb_id in candidate_ids}
+    keys = {igdb_id: CACHE_PREFIX + f"card:v2:{igdb_id}" for igdb_id in candidate_ids}
     cached = cache.get_many(keys.values())
     cards = {igdb_id: cached[key] for igdb_id, key in keys.items() if key in cached}
     missing = keys.keys() - cards.keys()

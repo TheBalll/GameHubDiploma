@@ -258,9 +258,15 @@ class ReviewUniquenessTests(TestCase):
 
         self.assertEqual(average(), (4, 1))
         self.assertEqual(self.client.post(self.detail, REVIEW_FIELDS, **AJAX).status_code, 201)
+        self.assertEqual(LibraryEntry.objects.values().get(pk=entry.pk), saved)
         self.assertEqual(average(), (6, 2))
         review = Review.objects.get(user=self.user)
-        self.assertEqual(self.client.post(reverse("edit_review", args=[review.pk]), REVIEW_FIELDS | {"rating": 10}).status_code, 302)
+        self.assertEqual(self.client.post(
+            reverse("edit_review", args=[review.pk]), {"rating": 10, "comment": "Updated review"},
+        ).status_code, 302)
+        review.refresh_from_db()
+        self.assertEqual((review.rating, review.comment), (10, "Updated review"))
+        self.assertEqual(LibraryEntry.objects.values().get(pk=entry.pk), saved)
         self.assertEqual(average(), (7, 2))
         self.assertContains(self.client.get(reverse("profile")), review.comment)
         self.assertContains(self.client.get(reverse("public_profile", args=[self.user.pk])), review.comment)

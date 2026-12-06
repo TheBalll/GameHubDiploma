@@ -12,6 +12,7 @@ from django.db import connection, connections
 from django.test import Client, RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from requests import Timeout
 
 from games.models import Game, IgdbGameMetadata, LibraryEntry, SteamIgdbIdentity
@@ -134,11 +135,21 @@ class UpcomingViewTests(TestCase):
         self.fetch.assert_called_once()
         self.assertFalse(Game.objects.exists())
 
-    def test_local_ajax_add_returns_the_existing_status_and_keeps_its_date(self):
+    def test_local_ajax_add_records_a_date_and_preserves_it_on_repeat(self):
         local = Game.objects.create(title="Local Release", igdb_id=1, release_year=2027)
-        entry = LibraryEntry.objects.create(user=self.player, game=local, status="playing")
+        self.provide(upcoming_game(1, "Local Release", release()))
         self.client.force_login(self.player)
-        response = self.client.post(reverse("add_to_library", args=[local.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        action = self.read()["items"][0]["library_action"]
+        self.assertEqual(action["kind"], "local")
+        self.assertEqual(action["url"], reverse("add_to_library", args=[local.pk]))
+        response = self.client.post(action["url"], HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["created"])
+        entry = LibraryEntry.objects.get(user=self.player, game=local)
+        self.assertTrue(timezone.is_aware(entry.added_at))
+        LibraryEntry.objects.filter(pk=entry.pk).update(status="playing")
+
+        response = self.client.post(action["url"], HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["created"])
         self.assertEqual(response.json()["library_status"], "playing")
@@ -525,6 +536,7 @@ class UpcomingViewTests(TestCase):
             self.assertEqual(first.json()["library_status"], "plan_to_play")
             entry = LibraryEntry.objects.get(game_id=first.json()["game_id"], user=self.player)
             prior = entry.added_at
+            self.assertTrue(timezone.is_aware(prior))
             LibraryEntry.objects.filter(pk=entry.pk).update(status="completed")
             second = browser.post(url, request, HTTP_X_CSRFTOKEN=csrf)
             self.assertFalse(second.json()["created"])

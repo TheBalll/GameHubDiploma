@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -5,6 +6,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from games.models import Game, LibraryEntry, SteamAccount, SteamOwnedGame
 
@@ -166,10 +169,9 @@ class MyLibraryTests(TestCase):
         self.assertTrue(response.json()["created"])
         games = self.library_games()
         self.assertNotIn("steam-100", games)
-        self.assertIsNotNone(games[catalog.pk]["added_at"])
+        self.assertTrue(timezone.is_aware(parse_datetime(games[catalog.pk]["added_at"])))
         self.assertTrue(games[catalog.pk]["details_url"])
         date = games[catalog.pk]["added_at"]
-        self.assertFalse(self.client.post(add).json()["created"])
 
         response = self.client.post(
             reverse("edit_library_entry", args=[catalog.pk]),
@@ -180,6 +182,10 @@ class MyLibraryTests(TestCase):
         updated = self.library_games()[catalog.pk]
         self.assertEqual(updated["status"], "completed")
         self.assertEqual(updated["added_at"], date)
+        repeat = self.client.post(add).json()
+        self.assertFalse(repeat["created"])
+        self.assertEqual(repeat["status"], "completed")
+        self.assertEqual(self.library_games()[catalog.pk]["added_at"], date)
 
         for game in (catalog, catalog_only):
             response = self.client.post(reverse("remove_from_library", args=[game.pk]))
@@ -189,13 +195,76 @@ class MyLibraryTests(TestCase):
         self.assertEqual(games["steam-100"]["status_display"], "Not Added")
         self.assertIsNone(games["steam-100"]["added_at"])
 
-    def test_adding_from_the_catalog_records_a_date(self):
+    def test_catalog_links_to_details_where_adding_serializes_an_aware_date(self):
         game = self.catalog_game("Catalog Game")
-        response = self.client.post(reverse("add_to_library", args=[game.pk]))
+        details = reverse("game_detail", args=[game.pk])
+        add = reverse("add_to_library", args=[game.pk])
+        self.assertContains(self.client.get(reverse("games_list")), f'href="{details}"')
+        self.assertContains(self.client.get(details), f'action="{add}"')
+
+        now = datetime(2026, 11, 24, 12, 30, 45, 123000, tzinfo=UTC)
+        with patch("django.utils.timezone.now", return_value=now):
+            response = self.client.post(add)
         self.assertRedirects(response, reverse("library"), fetch_redirect_response=False)
         saved_game = self.library_games()[game.pk]
-        self.assertIsNotNone(saved_game["added_at"])
+        self.assertEqual(saved_game["added_at"], "2026-11-24T12:30:45.123Z")
+        self.assertEqual(parse_datetime(saved_game["added_at"]), now)
+        self.assertEqual(LibraryEntry.objects.get(user=self.user, game=game).added_at, now)
         self.assertIsNone(saved_game["playtime_minutes"])
+
+    def test_legacy_date_remains_unknown_after_status_edit_and_repeat_add(self):
+        game = self.catalog_game("Legacy Game")
+        entry = LibraryEntry.objects.create(user=self.user, game=game)
+        LibraryEntry.objects.filter(pk=entry.pk).update(added_at=None)
+        self.assertIsNone(self.library_games()[game.pk]["added_at"])
+
+        response = self.client.post(reverse("edit_library_entry", args=[game.pk]), {"status": "playing"})
+        self.assertRedirects(response, reverse("library"), fetch_redirect_response=False)
+        repeat = self.client.post(
+            reverse("add_to_library", args=[game.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertFalse(repeat.json()["created"])
+        self.assertEqual(repeat.json()["library_status"], "playing")
+        entry.refresh_from_db()
+        self.assertIsNone(entry.added_at)
+        self.assertIsNone(self.library_games()[game.pk]["added_at"])
+
+    def test_removing_and_adding_again_records_a_new_date(self):
+        game = self.catalog_game("Readded Game")
+        add = reverse("add_to_library", args=[game.pk])
+        self.client.post(add)
+        previous = LibraryEntry.objects.get(user=self.user, game=game)
+        response = self.client.post(reverse("remove_from_library", args=[game.pk]))
+        self.assertRedirects(response, reverse("library"), fetch_redirect_response=False)
+        self.assertNotIn(game.pk, self.library_games())
+
+        now = previous.added_at + timedelta(days=1)
+        with patch("django.utils.timezone.now", return_value=now):
+            response = self.client.post(add, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertTrue(response.json()["created"])
+        new_entry = LibraryEntry.objects.get(user=self.user, game=game)
+        self.assertNotEqual(new_entry.pk, previous.pk)
+        self.assertEqual(new_entry.added_at, now)
+
+    def test_admin_assigns_new_dates_and_preserves_them_on_edit(self):
+        game = self.catalog_game("Admin Game")
+        admin = User.objects.create_superuser("library-admin")
+        self.client.force_login(admin)
+        data = {"user": self.user.pk, "game": game.pk, "status": "playing", "added_at": "2000-01-01"}
+        now = datetime(2026, 11, 24, 12, tzinfo=UTC)
+        with patch("django.utils.timezone.now", return_value=now):
+            response = self.client.post(reverse("admin:games_libraryentry_add"), data)
+        self.assertRedirects(response, reverse("admin:games_libraryentry_changelist"), fetch_redirect_response=False)
+        entry = LibraryEntry.objects.get(user=self.user, game=game)
+        self.assertEqual(entry.added_at, now)
+
+        change = reverse("admin:games_libraryentry_change", args=[entry.pk])
+        with patch("django.utils.timezone.now", return_value=now + timedelta(days=1)):
+            response = self.client.post(change, dict(data, status="completed"))
+        self.assertRedirects(response, reverse("admin:games_libraryentry_changelist"), fetch_redirect_response=False)
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "completed")
+        self.assertEqual(entry.added_at, now)
 
 
 class MyLibraryMigrationTests(TransactionTestCase):

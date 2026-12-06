@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from datetime import timedelta
+from threading import Barrier, local
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -8,11 +9,12 @@ from django.core.cache import cache
 from django.db import connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from requests import HTTPError, Response, Timeout
 
 from games.models import Game, IgdbGameMetadata, LibraryEntry, Review
 from games.recommendation_views import ADD_TOKEN_MAX_AGE, ADD_TOKEN_SALT
-from games.services.library_entries import add_catalog_game, add_igdb_recommendation
+from games.services.library_entries import add_igdb_recommendation
 
 from .test_catalog_identity import confirmed
 
@@ -189,6 +191,7 @@ class RecommendationViewTests(TestCase):
         first = self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         self.assertTrue(first.json()["created"])
         entry = LibraryEntry.objects.get(user=self.user, game=catalog)
+        self.assertTrue(timezone.is_aware(entry.added_at))
         entry.status = "completed"
         entry.save(update_fields=["status"])
         second = self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
@@ -204,8 +207,15 @@ class RecommendationViewTests(TestCase):
         url = reverse("add_recommended_igdb_game", args=[201])
         data = {"token": self.token(201), "title": "Untrusted Title", "user": self.other.pk, "rating": 10}
         self.assertTrue(self.client.post(url, data).json()["created"])
+        entry = LibraryEntry.objects.get(user=self.user, game__igdb_id=201)
+        original_date = entry.added_at
+        self.assertTrue(timezone.is_aware(original_date))
+        LibraryEntry.objects.filter(pk=entry.pk).update(status="completed")
         second = self.client.post(url, data)
         self.assertFalse(second.json()["created"])
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "completed")
+        self.assertEqual(entry.added_at, original_date)
         get_game.assert_called_once_with(201)
         [game] = Game.objects.filter(igdb_id=201)
         self.assertEqual(game.title, "Verified Title")
@@ -309,14 +319,31 @@ class ConcurrentLibraryAddTests(TransactionTestCase):
     def test_simultaneous_local_adds_save_one_entry(self):
         player = User.objects.create_user("parallel-player")
         game = Game.objects.create(title="Catalog Game", release_year=2020)
+        url = reverse("add_to_library", args=[game.pk])
+        now = timezone.now()
+        workers = [(Client(), now - timedelta(seconds=offset)) for offset in (1, 2)]
+        for browser, _ in workers:
+            browser.force_login(player)
         barrier = Barrier(2)
+        clock = local()
 
         def add():
+            browser, expected_date = workers.pop()
+            clock.now = expected_date
+            connection = connections["default"]
+            connection.ensure_connection()
             barrier.wait(timeout=5)
-            return add_catalog_game(player, game.pk)[1]
+            response = browser.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+            self.assertEqual(response.status_code, 200)
+            return response.json()["created"], id(connection.connection), expected_date
 
-        self.assertCountEqual(self.run_in_parallel(add), [True, False])
-        self.assertEqual(LibraryEntry.objects.count(), 1)
+        with patch("django.utils.timezone.now", side_effect=lambda: clock.now):
+            outcomes = self.run_in_parallel(add)
+        self.assertEqual(len({connection_id for _, connection_id, _ in outcomes}), 2)
+        self.assertCountEqual([created for created, _, _ in outcomes], [True, False])
+        [creation_date] = [date for created, _, date in outcomes if created]
+        [entry] = LibraryEntry.objects.all()
+        self.assertEqual(entry.added_at, creation_date)
 
     def test_simultaneous_external_adds_save_one_game_and_entry(self):
         player = User.objects.create_user("parallel-external-player")
@@ -327,8 +354,12 @@ class ConcurrentLibraryAddTests(TransactionTestCase):
             return {"title": "Verified Game", "release_year": 2020}
 
         with patch("games.services.library_entries.fetch_igdb_game_defaults", side_effect=fetch):
-            outcomes = self.run_in_parallel(lambda: add_igdb_recommendation(player, 201)[1])
+            outcomes = self.run_in_parallel(lambda: add_igdb_recommendation(player, 201))
 
-        self.assertCountEqual(outcomes, [True, False])
+        self.assertCountEqual([created for _, created in outcomes], [True, False])
         self.assertEqual(Game.objects.filter(igdb_id=201).count(), 1)
-        self.assertEqual(LibraryEntry.objects.count(), 1)
+        [entry] = LibraryEntry.objects.all()
+        self.assertTrue(timezone.is_aware(entry.added_at))
+        for returned_entry, _ in outcomes:
+            self.assertEqual(returned_entry.pk, entry.pk)
+            self.assertEqual(returned_entry.added_at, entry.added_at)

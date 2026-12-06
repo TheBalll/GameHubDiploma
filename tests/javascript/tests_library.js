@@ -365,6 +365,38 @@ test("opens the themed error state and loads the library on retry", async () => 
     assert.deepEqual(requests, [["GET", "/library/data/"], ["GET", "/library/data/"]]);
 });
 
+test("skips missing and invalid dates in Recently Added while keeping their cards", async () => {
+    const { cardTitles, highlightTitles, requests } = await loadLibrary([
+        game("Undated"),
+        game("Invalid date", { added_at: "not a date" }),
+        game("Numeric date", { added_at: 4 }),
+        game("Partial date", { added_at: "2026" }),
+        game("Known date", { added_at: "2026-11-24T12:00:00Z" }),
+    ]);
+
+    assert.deepEqual(highlightTitles("libraryRecentlyAdded"), ["Known date"]);
+    assert.deepEqual(cardTitles(), ["Invalid date", "Known date", "Numeric date", "Partial date", "Undated"]);
+    assert.deepEqual(requests, [["GET", "/library/data/"]]);
+});
+
+test("uses the title and game ID to break ties in Recently Added", async () => {
+    const added_at = "2026-11-24T12:00:00Z";
+    const games = [
+        game("Zeta", { id: 1, details_url: "/games/1/", added_at }),
+        game("Alpha", { id: 7, details_url: "/games/7/", added_at }),
+        game("Alpha", { id: 4, details_url: "/games/4/", added_at }),
+        game("Beta", { id: 5, details_url: "/games/5/", added_at: "2026-11-24T14:00:00+02:00" }),
+    ];
+
+    for (const order of [games, [...games].reverse()]) {
+        const { elements } = await loadLibrary(order);
+        const links = elements.libraryRecentlyAdded.children.map(row =>
+            findElement(row, node => node.className === "library-highlight-game").href
+        );
+        assert.deepEqual(links, ["/games/4/", "/games/7/", "/games/5/"]);
+    }
+});
+
 test("shows empty highlights and keeps a known zero distinct from unavailable time", async () => {
     const unknown = game("Missing Playtime", { is_on_steam: true });
     const allUnknown = await loadLibrary([unknown]);

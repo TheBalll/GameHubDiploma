@@ -63,6 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const titleOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
     const hoursFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
     const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+    const datedEntryFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 
     // CREATE HTML ELEMENT
@@ -186,14 +187,17 @@ document.addEventListener("DOMContentLoaded", () => {
         renderHighlightList(mostPlayedList, mostPlayedEmpty, mostPlayed, game => game.playtime_display, true);
 
         const recentlyAdded = games
-            .filter(game => game.added_at)
-            .sort((first, second) => Date.parse(second.added_at) - Date.parse(first.added_at))
+            .filter(game => Number.isFinite(game.addedAtTimestamp))
+            .sort((first, second) =>
+                second.addedAtTimestamp - first.addedAtTimestamp ||
+                titleOrder.compare(first.title, second.title) || first.id - second.id
+            )
             .slice(0, 3);
         renderHighlightList(
             recentlyAddedList,
             recentlyAddedEmpty,
             recentlyAdded,
-            game => dateFormat.format(new Date(game.added_at))
+            game => dateFormat.format(game.addedAtTimestamp)
         );
     }
 
@@ -378,6 +382,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
             games = data.games.map(game => ({
                 ...game,
+                addedAtTimestamp: typeof game.added_at === "string" && datedEntryFormat.test(game.added_at)
+                    ? Date.parse(game.added_at) : NaN,
                 genres: (game.genre || "").split(",")
                     .map(genre => genre.trim())
                     .filter(genre => genre && !["unknown", "steam game"].includes(genre.toLowerCase()))

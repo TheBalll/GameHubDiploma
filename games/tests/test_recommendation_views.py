@@ -8,12 +8,13 @@ from django.core.cache import cache
 from django.db import connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
-from django.utils import timezone
 from requests import HTTPError, Response, Timeout
 
-from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamIgdbIdentity
+from games.models import Game, IgdbGameMetadata, LibraryEntry, Review
 from games.recommendation_views import ADD_TOKEN_MAX_AGE, ADD_TOKEN_SALT
 from games.services.library_entries import add_catalog_game, add_igdb_recommendation
+
+from .test_catalog_identity import confirmed
 
 
 @override_settings(CACHES={
@@ -215,26 +216,34 @@ class RecommendationViewTests(TestCase):
     @patch("games.services.game_import.get_game_by_id")
     def test_external_add_reuses_catalog_alias_with_confirmed_identity(self, get_game):
         game = self.game("Steam Catalog Game", steam_id=401)
-        metadata = IgdbGameMetadata.objects.create(igdb_id=201)
-        SteamIgdbIdentity.objects.create(
-            steam_app_id=401, metadata=metadata, status=SteamIgdbIdentity.Status.MATCHED,
-            last_checked=timezone.now(),
-        )
+        confirmed(401, 201)
         url = reverse("add_recommended_igdb_game", args=[201])
         self.assertTrue(self.client.post(url, {"token": self.token(201)}).json()["created"])
         self.assertEqual(LibraryEntry.objects.get(user=self.user).game_id, game.pk)
-        self.assertFalse(Game.objects.filter(igdb_id=201).exists())
+        self.assertEqual(list(Game.objects.filter(igdb_id=201).values_list("pk", flat=True)), [game.pk])
         get_game.assert_not_called()
 
     @patch("games.services.game_import.get_game_by_id")
     def test_external_add_reuses_catalog_game_created_after_recommendation(self, get_game):
         token = self.token(201, steam_app_ids=(401,))
         game = self.game("Recently imported catalog game", steam_id=401)
+        confirmed(401, 201)
         url = reverse("add_recommended_igdb_game", args=[201])
         response = self.client.post(url, {"token": token, "steam_app_ids": [402]})
         self.assertTrue(response.json()["created"])
         self.assertEqual(LibraryEntry.objects.get(user=self.user).game_id, game.pk)
         self.assertEqual(Game.objects.count(), 1)
+        get_game.assert_not_called()
+
+    @patch("games.services.game_import.get_game_by_id")
+    def test_signed_steam_hint_alone_cannot_link_a_catalog_game(self, get_game):
+        token = self.token(201, steam_app_ids=(401,))
+        game = self.game("Unverified catalog game", steam_id=401)
+        response = self.client.post(reverse("add_recommended_igdb_game", args=[201]), {"token": token})
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(LibraryEntry.objects.exists())
+        game.refresh_from_db()
+        self.assertIsNone(game.igdb_id)
         get_game.assert_not_called()
 
     @patch("games.services.game_import.get_game_by_id")

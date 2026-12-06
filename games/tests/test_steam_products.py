@@ -440,15 +440,18 @@ class SteamProductConsumerTests(TestCase):
             self.assertFalse(LibraryEntry.objects.filter(user=self.user).exists())
         self.assertEqual([call.args for call in importer.call_args_list], [(501,), (501,)])
 
-    def test_igdb_library_resolution_keeps_unknown_aliases_and_skips_non_game_aliases(self):
-        for app_id, igdb_id in ((501, 901), (502, 902)):
+    def test_igdb_library_resolution_requires_positive_evidence_for_an_alias(self):
+        for app_id, igdb_id in ((501, 901), (502, 902), (503, 903)):
             metadata = IgdbGameMetadata.objects.create(igdb_id=igdb_id)
             SteamIgdbIdentity.objects.create(steam_app_id=app_id, metadata=metadata, status="matched",
                                              last_checked=timezone.now())
         new_game("Demo alias", steam_id=501)
-        unknown = new_game("Unknown product alias", steam_id=502)
+        new_game("Unknown product alias", steam_id=502)
+        full = new_game("Confirmed game alias", steam_id=503)
+        exact = new_game("Established exact game", steam_id=504, igdb_id=904)
         product(501, "Demo")
-        self.assertEqual(catalog_game_ids_for_igdb([901, 902]), {902: unknown.pk})
+        product(503, "Game")
+        self.assertEqual(catalog_game_ids_for_igdb([901, 902, 903, 904]), {903: full.pk, 904: exact.pk})
 
     @patch("requests.sessions.Session.request")
     def test_shared_types_are_loaded_once_per_library_and_only_known_non_games_are_labeled(self, request):

@@ -8,6 +8,7 @@ from requests import RequestException
 
 from .models import Game, SteamIgdbIdentity, SteamOwnedGame
 from .services.library_entries import add_igdb_recommendation
+from .services.catalog_identity import CatalogConflict
 from .services.recommendation_ranking import rank_recommendations
 
 
@@ -144,6 +145,8 @@ def add_recommended_igdb_game(request, igdb_id):
 
     try:
         entry, created = add_igdb_recommendation(request.user, igdb_id, steam_app_ids=target[2])
+    except CatalogConflict:
+        return JsonResponse({"error": "The catalog identity needs review."}, status=409)
     except (RequestException, OperationalError, ValueError, TypeError, KeyError):
         return JsonResponse({"error": "Unable to add the game right now. Please try again."}, status=503)
     if entry is None:

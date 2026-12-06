@@ -5,32 +5,25 @@ from itertools import batched
 from logging import getLogger
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, transaction
-from django.db.models import F, Max, Q
+from django.db import DatabaseError
+from django.db.models import F, Max
 from django.utils import timezone
 from requests import ConnectionError, RequestException, Timeout
 
 from games.models import Game, IgdbGameMetadata, SteamIgdbIdentity, SteamOwnedGame, validate_igdb_id_list
 
+from .catalog_identity import canonical_catalog_duplicates, write_catalog
 from .igdb import ID_LIST_FIELDS, METADATA_FIELDS, RATING_FIELDS, igdb_cover_url, query_igdb
 from .retry_after import retry_after_seconds as _retry_after_seconds
 from .steam_products import load_steam_products, non_game_product_type, product_type_is_fresh
-from .steam_igdb_mapping import APP_IDS_PER_QUERY, SteamIgdbMapper, _is_positive_id
+from .steam_igdb_mapping import (
+    APP_IDS_PER_QUERY, CONFIRMED_MAPPING_TTL, SteamIgdbMapper, SteamIgdbMatch, _is_positive_id, mapping_is_fresh,
+)
 
 
-CONFIRMED_MAPPING_TTL = timedelta(days=30)
-MISSING_MAPPING_TTL = timedelta(days=1)
-AMBIGUOUS_MAPPING_TTL = timedelta(days=7)
-CONFLICT_MAPPING_TTL = timedelta(days=7)
 GAME_METADATA_TTL = timedelta(days=7)
 METADATA_BATCH_SIZE = 100
 
-MAPPING_TTLS = {
-    SteamIgdbIdentity.Status.MATCHED: CONFIRMED_MAPPING_TTL,
-    SteamIgdbIdentity.Status.MISSING: MISSING_MAPPING_TTL,
-    SteamIgdbIdentity.Status.AMBIGUOUS: AMBIGUOUS_MAPPING_TTL,
-    SteamIgdbIdentity.Status.CONFLICT: CONFLICT_MAPPING_TTL,
-}
 API_ERRORS = (RequestException, KeyError, TypeError, ValueError)
 logger = getLogger(__name__)
 
@@ -223,35 +216,61 @@ def _fetch_metadata(igdb_ids):
 
 def _save_identities(matches, started_at, *, checked_at=None):
     checked_at = checked_at or timezone.now()
-    saved = {}
-    with transaction.atomic():
-        for igdb_id in {match.igdb_id for match in matches.values()} - {None}:
-            IgdbGameMetadata.objects.only("igdb_id").get_or_create(igdb_id=igdb_id)
-        for app_id, match in matches.items():
-            fields = {
-                "metadata_id": match.igdb_id,
-                "status": match.status,
-                "last_checked": checked_at,
-                "candidate_igdb_ids": list(match.candidate_igdb_ids) if match.status in ("ambiguous", "conflict") else [],
-            }
-            _, created = SteamIgdbIdentity.objects.only("steam_app_id").get_or_create(
-                steam_app_id=app_id, defaults=fields
+
+    def save():
+        known_ids = dict(Game.objects.filter(
+            steam_id__in=matches, igdb_id__gt=0,
+        ).values_list("steam_id", "igdb_id"))
+        checked = {
+            app_id: SteamIgdbMatch("conflict", (match.igdb_id,))
+            if match.igdb_id is not None and app_id in known_ids and known_ids[app_id] != match.igdb_id
+            else match
+            for app_id, match in matches.items()
+        }
+        stored = SteamIgdbIdentity.objects.in_bulk(checked)
+        saved = {app_id: match for app_id, match in checked.items()
+                 if app_id not in stored or stored[app_id].last_checked <= started_at}
+        metadata_ids = {match.igdb_id for match in saved.values()} - {None}
+        existing_ids = set(IgdbGameMetadata.objects.filter(pk__in=metadata_ids).values_list("pk", flat=True))
+        IgdbGameMetadata.objects.bulk_create(
+            [IgdbGameMetadata(igdb_id=igdb_id) for igdb_id in sorted(metadata_ids - existing_ids)]
+        )
+        new, updated = [], []
+        for app_id, match in saved.items():
+            row = SteamIgdbIdentity(
+                steam_app_id=app_id, metadata_id=match.igdb_id, status=match.status, last_checked=checked_at,
+                candidate_igdb_ids=list(match.candidate_igdb_ids) if match.status in ("ambiguous", "conflict") else [],
             )
-            if created or SteamIgdbIdentity.objects.filter(pk=app_id, last_checked__lte=started_at).update(**fields):
-                saved[app_id] = match
-    return saved
+            (updated if app_id in stored else new).append(row)
+        SteamIgdbIdentity.objects.bulk_create(new)
+        SteamIgdbIdentity.objects.bulk_update(updated, ["metadata", "status", "last_checked", "candidate_igdb_ids"])
+        return saved
+
+    return write_catalog(save)
 
 
 def _save_metadata(records, started_at):
     fetched_at = timezone.now()
-    with transaction.atomic():
+
+    def save():
+        stored = IgdbGameMetadata.objects.select_for_update().in_bulk(records)
+        new, updated, updated_fields = [], [], {"fetched_at"}
         for igdb_id, fields in records.items():
-            values = dict(fields, fetched_at=fetched_at)
-            _, created = IgdbGameMetadata.objects.only("igdb_id").get_or_create(igdb_id=igdb_id, defaults=values)
-            if not created:
-                IgdbGameMetadata.objects.filter(
-                    Q(fetched_at__isnull=True) | Q(fetched_at__lte=started_at), pk=igdb_id,
-                ).update(**values)
+            row = stored.get(igdb_id)
+            if row is None:
+                new.append(IgdbGameMetadata(igdb_id=igdb_id, fetched_at=fetched_at, **fields))
+            elif row.fetched_at is None or row.fetched_at <= started_at:
+                for field_name, value in fields.items():
+                    setattr(row, field_name, value)
+                row.fetched_at = fetched_at
+                updated.append(row)
+                updated_fields.update(fields)
+        if new:
+            IgdbGameMetadata.objects.bulk_create(new)
+        if updated:
+            IgdbGameMetadata.objects.bulk_update(updated, sorted(updated_fields))
+
+    write_catalog(save)
 
 
 def save_imported_metadata(rows, started_at):
@@ -353,12 +372,10 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
     for app_id in app_ids:
         identity = identities.get(app_id)
         product = products.get(app_id)
-        mapping_ttl = MAPPING_TTLS[identity.status] if identity else None
+        mapping_ttl = None
         if non_game_product_type(product) and product_type_is_fresh(product, started_at):
             mapping_ttl = CONFIRMED_MAPPING_TTL
-        mapping_due = (
-            force or identity is None or identity.last_checked <= started_at - mapping_ttl
-        )
+        mapping_due = force or not mapping_is_fresh(identity, started_at, ttl=mapping_ttl)
         if not mapping_due and (identity.metadata_id is None or _fresh_metadata(identity.metadata, started_at)):
             summary.skipped += 1
         elif limit is not None and len(to_map) + len(matched_apps) >= limit:
@@ -369,6 +386,7 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
             matched_apps[app_id] = identity.metadata_id
 
     mapper = SteamIgdbMapper()
+    newly_matched_igdb_ids = set()
     for batch in batched(to_map, APP_IDS_PER_QUERY):
         if summary.retry_after_seconds is not None:
             summary.deferred += len(batch)
@@ -385,6 +403,11 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
             saved = _save_identities(matches, started_at)
             summary.skipped += len(matches) - len(saved)
             matches = saved
+            newly_matched_igdb_ids.update(
+                match.igdb_id for app_id, match in matches.items()
+                if match.igdb_id is not None and
+                (app_id not in identities or identities[app_id].metadata_id != match.igdb_id)
+            )
 
         statuses = Counter(match.status for match in matches.values())
         summary.missing += statuses["missing"]
@@ -393,6 +416,12 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
         matched_apps.update(
             (app_id, match.igdb_id) for app_id, match in matches.items() if match.igdb_id is not None
         )
+
+    for igdb_id, game_ids in canonical_catalog_duplicates(newly_matched_igdb_ids).items():
+        summary.issues.append(EnrichmentIssue(
+            f"Multiple catalog records need manual review (Game IDs: {', '.join(map(str, game_ids))}).",
+            igdb_id=igdb_id, warning=True,
+        ))
 
     apps_by_igdb = defaultdict(list)
     for app_id in app_ids:

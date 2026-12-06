@@ -1,14 +1,31 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from functools import cached_property
 from typing import Literal
+
+from games.models import SteamIgdbIdentity
 
 from .igdb import query_igdb
 
 
 APP_IDS_PER_QUERY = 100
 IGDB_PAGE_SIZE = 500
+CONFIRMED_MAPPING_TTL = timedelta(days=30)
+MISSING_MAPPING_TTL = timedelta(days=1)
+AMBIGUOUS_MAPPING_TTL = timedelta(days=7)
+CONFLICT_MAPPING_TTL = timedelta(days=7)
+MAPPING_TTLS = {
+    SteamIgdbIdentity.Status.MATCHED: CONFIRMED_MAPPING_TTL,
+    SteamIgdbIdentity.Status.MISSING: MISSING_MAPPING_TTL,
+    SteamIgdbIdentity.Status.AMBIGUOUS: AMBIGUOUS_MAPPING_TTL,
+    SteamIgdbIdentity.Status.CONFLICT: CONFLICT_MAPPING_TTL,
+}
+
+
+def mapping_is_fresh(identity, now, *, ttl=None):
+    return identity is not None and identity.last_checked > now - (ttl or MAPPING_TTLS[identity.status])
 
 
 class IgdbMappingError(ValueError):

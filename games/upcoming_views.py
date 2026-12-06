@@ -15,6 +15,7 @@ from requests import RequestException
 
 from .models import LibraryEntry, SteamIgdbIdentity
 from .services.library_entries import add_igdb_game_to_library, catalog_game_ids_for_igdb
+from .services.catalog_identity import CatalogConflict
 from .services.upcoming_catalog import (
     MAX_PAGE,
     PAGE_SIZE,
@@ -257,6 +258,8 @@ def add_upcoming_igdb_game(request, igdb_id):
 
     try:
         entry, created = add_igdb_game_to_library(request.user, igdb_id)
+    except CatalogConflict:
+        return JsonResponse({"error": "The catalog identity needs review."}, status=409)
     except (RequestException, OperationalError, ValueError, TypeError, KeyError):
         return JsonResponse({"error": "Unable to add the game right now. Please try again."}, status=503)
     if entry is None:

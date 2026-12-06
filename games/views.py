@@ -28,15 +28,16 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
+from games.services.catalog_identity import CatalogConflict
 from games.services.steam_products import (
-    has_non_game_product, load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
+    load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
 )
 from django.core.cache import cache
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404, redirect
 from django.contrib import messages
 from .models import FriendRequest
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.views.decorators.cache import never_cache
 from random import randrange
 
@@ -696,8 +697,6 @@ def add_steam_game_to_library(request, steam_id):
             steam_account__user=request.user,
             steam_app_id=steam_id
         )
-        .select_related("game")
-        .annotate(non_game=has_non_game_product("steam_app_id"))
         .first()
     )
 
@@ -707,37 +706,19 @@ def add_steam_game_to_library(request, steam_id):
             "error": "Steam game not found in your library."
         }, status=404)
 
-    # Reuse the linked GameHub game or import it from Steam.
-    game = steam_entry.game
-    if not steam_catalog_link_matches(game, steam_id, exact_required=steam_entry.non_game):
-        game = None
-    if game and game.steam_id is None:
-        other_apps = SteamOwnedGame.objects.filter(
-            steam_account_id=steam_entry.steam_account_id, game=game
-        ).exclude(pk=steam_entry.pk)
-        if other_apps.exists():
-            game = None
-
+    try:
+        game, _ = import_game_from_steam(steam_id)
+    except CatalogConflict:
+        return JsonResponse({"success": False, "error": "The catalog identity needs review."}, status=409)
+    except (requests.RequestException, OperationalError, ValueError, KeyError):
+        return JsonResponse({"success": False, "error": "Unable to import the Steam game."}, status=502)
     if game is None:
-        try:
-            game, _ = import_game_from_steam(steam_id)
-
-        except (requests.RequestException, ValueError, KeyError):
-            return JsonResponse({
-                "success": False,
-                "error": "Unable to import the Steam game."
-            }, status=502)
-
-        if game is None:
-            return JsonResponse({
-                "success": False,
-                "error": "Game details could not be retrieved from Steam."
-            }, status=404)
-        if not steam_catalog_link_matches(game, steam_id, exact_required=True):
-            return JsonResponse({
-                "success": False,
-                "error": "The catalog entry could not be verified for this Steam product."
-            }, status=502)
+        return JsonResponse({"success": False, "error": "Game details could not be retrieved from Steam."}, status=404)
+    if not steam_catalog_link_matches(game, steam_id, exact_required=True):
+        return JsonResponse({
+            "success": False,
+            "error": "The catalog entry could not be verified for this Steam product."
+        }, status=502)
 
     # Link the Steam entry and create the personal library entry.
     library_entry, created = add_catalog_game(request.user, game.pk, steam_entry=steam_entry)
@@ -1332,7 +1313,9 @@ def import_igdb_game(request, igdb_id):
             )
         })
 
-    except (requests.RequestException, ValueError, TypeError, KeyError):
+    except CatalogConflict:
+        return JsonResponse({"error": "The catalog identity needs review."}, status=409)
+    except (requests.RequestException, OperationalError, ValueError, TypeError, KeyError):
         return JsonResponse(
             {"error": "IGDB is temporarily unavailable."},
             status=503
@@ -1366,7 +1349,9 @@ def import_steam_game(request, steam_id):
             ),
         })
 
-    except (requests.RequestException, ValueError, KeyError):
+    except CatalogConflict:
+        return JsonResponse({"success": False, "error": "The catalog identity needs review."}, status=409)
+    except (requests.RequestException, OperationalError, ValueError, KeyError):
         return JsonResponse(
             {
                 "success": False,

@@ -28,6 +28,7 @@ from games.services.upcoming_games import (
 )
 from games.upcoming_views import ADD_TOKEN_MAX_AGE, ADD_TOKEN_SALT, add_upcoming_igdb_game
 
+from .test_catalog_identity import confirmed
 from .test_upcoming_games import LOOKUPS, MAC, PC, TODAY, game, release
 
 
@@ -372,27 +373,32 @@ class UpcomingViewTests(TestCase):
         self.assertNotIn(token, snapshot)
         self.fetch.assert_called_once()
 
-    def test_confirmed_aliases_use_the_same_order_as_external_add(self):
+    def test_confirmed_aliases_are_reused_without_selecting_between_conflicting_records(self):
         direct = Game.objects.create(title="Direct", release_year=2027, igdb_id=1)
         alias_one = Game.objects.create(title="Alias One", release_year=2027, steam_id=201)
         alias_two = Game.objects.create(title="Alias Two", release_year=2027, steam_id=202)
         other_alias = Game.objects.create(title="Alias Three", release_year=2027, steam_id=203)
         different_id = Game.objects.create(title="Different IGDB", release_year=2027, steam_id=204, igdb_id=5)
-        for app, target in ((201, 1), (202, 2), (203, 2), (204, 3)):
-            metadata, _ = IgdbGameMetadata.objects.get_or_create(igdb_id=target)
-            SteamIgdbIdentity.objects.create(
-                steam_app_id=app, metadata=metadata, status=SteamIgdbIdentity.Status.MATCHED, last_checked=NOW,
-            )
+        unique_alias = Game.objects.create(title="Unique alias", release_year=2027, steam_id=205)
+        unknown_alias = Game.objects.create(title="Unknown type alias", release_year=2027, steam_id=206)
+        for app, target in ((201, 1), (202, 2), (203, 2), (204, 3), (205, 4), (206, 6)):
+            confirmed(app, target, full_game=app != 206)
         LibraryEntry.objects.create(user=self.player, game=alias_two, status="playing")
-        self.provide(*(upcoming_game(pk, f"Card {pk}", release()) for pk in (1, 2, 3, 5)))
+        self.provide(*(upcoming_game(pk, f"Card {pk}", release()) for pk in (1, 2, 3, 4, 5, 6)))
         self.client.force_login(self.player)
         items = {item["igdb_id"]: item for item in self.read()["items"]}
-        self.assertEqual([items[pk]["game_id"] for pk in (1, 2, 3, 5)], [direct.pk, alias_two.pk, None, different_id.pk])
-        self.assertEqual(items[2]["library_status"], "playing")
-        self.assertNotIn(items[2]["game_id"], (alias_one.pk, other_alias.pk))
+        self.assertEqual([items[pk]["game_id"] for pk in (1, 2, 3, 4, 5, 6)],
+                         [direct.pk, None, None, unique_alias.pk, different_id.pk, None])
+        self.assertNotIn(items[2]["game_id"], (alias_one.pk, alias_two.pk, other_alias.pk))
         with patch("games.services.library_entries.fetch_igdb_game_defaults") as fetch:
             response = self.client.post(reverse("add_upcoming_igdb_game", args=[2]), {"token": add_token(self.player, 2)})
-            self.assertEqual(response.json()["game_id"], alias_two.pk)
+            self.assertEqual(response.status_code, 409)
+            response = self.client.post(reverse("add_upcoming_igdb_game", args=[4]), {"token": add_token(self.player, 4)})
+            self.assertEqual(response.json()["game_id"], unique_alias.pk)
+            response = self.client.post(reverse("add_upcoming_igdb_game", args=[6]), {"token": add_token(self.player, 6)})
+            self.assertEqual(response.status_code, 409)
+            self.assertFalse(LibraryEntry.objects.filter(user=self.player, game=unknown_alias).exists())
+            self.assertEqual(LibraryEntry.objects.get(user=self.player, game=alias_two).status, "playing")
             fetch.assert_not_called()
 
     def test_steam_store_links_use_only_unambiguous_confirmed_app_ids(self):

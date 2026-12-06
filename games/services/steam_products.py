@@ -18,6 +18,7 @@ from .steam_igdb_mapping import _is_positive_id
 Type = SteamProduct.Type
 Source = SteamProduct.Source
 NON_GAME_TYPES = {Type.DEMO, Type.SOFTWARE, Type.DLC, Type.OTHER}
+FULL_GAME_SOURCES = (Source.CATALOG, Source.CLIENT)
 SOURCE_PRIORITY = (Source.STORE, Source.CATALOG, Source.CLIENT)
 TYPE_TTL = timedelta(days=30)
 UNKNOWN_TTL = timedelta(days=7)
@@ -34,10 +35,23 @@ def non_game_product_type(product):
     return product.product_type if product and product.product_type in NON_GAME_TYPES else None
 
 
-def has_non_game_product(app_id):
+def _known_product_evidence(app_id, *, fresh_at=None, **fields):
     if isinstance(app_id, str):
         app_id = OuterRef(app_id)
-    return Exists(SteamProduct.objects.filter(pk=app_id, product_type__in=NON_GAME_TYPES))
+    products = SteamProduct.objects.filter(pk=app_id, **fields)
+    if fresh_at is not None:
+        products = products.filter(type_checked_at__gt=fresh_at - TYPE_TTL)
+    return Exists(products)
+
+
+def has_non_game_product(app_id, *, fresh_at=None):
+    return _known_product_evidence(app_id, fresh_at=fresh_at, product_type__in=NON_GAME_TYPES)
+
+
+def has_confirmed_full_game(app_id_field, now):
+    return _known_product_evidence(
+        app_id_field, fresh_at=now, product_type=Type.GAME, source__in=FULL_GAME_SOURCES, source_type__iexact=Type.GAME,
+    )
 
 
 def only_matched_non_game_products(igdb_id_field):
@@ -78,13 +92,11 @@ def normalize_product_type(raw_type, source):
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]{0,49}", raw_type):
         raise ValueError("Invalid Steam product type evidence.")
     normalized = raw_type.strip().casefold()
-    if source == Source.CATALOG:
-        if normalized not in (Type.GAME, Type.SOFTWARE):
-            raise ValueError("Unexpected Steam catalog category.")
-        return normalized
+    if source == Source.CATALOG and normalized not in (Type.GAME, Type.SOFTWARE):
+        raise ValueError("Unexpected Steam catalog category.")
     if normalized == "game":
         # Steam Store appdetails also reports game for some software.
-        return Type.GAME if source == Source.CLIENT else Type.UNKNOWN
+        return Type.GAME if source in FULL_GAME_SOURCES else Type.UNKNOWN
     if normalized in ("application", "software"):
         return Type.SOFTWARE
     if normalized in (Type.DEMO, Type.DLC):

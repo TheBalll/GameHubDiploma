@@ -18,15 +18,17 @@ from requests import HTTPError, Response, Timeout
 from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamIgdbIdentity, SteamOwnedGame
 from games.recommendation_views import ADD_TOKEN_SALT
 from games.services.metadata_enrichment import (
-    AMBIGUOUS_MAPPING_TTL,
-    CONFIRMED_MAPPING_TTL,
-    CONFLICT_MAPPING_TTL,
     GAME_METADATA_TTL,
-    MISSING_MAPPING_TTL,
     enrich_catalog_metadata,
     enrich_steam_metadata,
 )
 from games.services.recommendation_ranking import rank_local_recommendations
+from games.services.steam_igdb_mapping import (
+    AMBIGUOUS_MAPPING_TTL,
+    CONFIRMED_MAPPING_TTL,
+    CONFLICT_MAPPING_TTL,
+    MISSING_MAPPING_TTL,
+)
 
 
 class MetadataModelTests(TestCase):

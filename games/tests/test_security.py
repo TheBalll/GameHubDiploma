@@ -57,7 +57,7 @@ class GameImportSecurityTests(TestCase):
                 self.assertEqual(client.post(url).status_code, 403)
         self.assert_no_import()
 
-    @patch("games.services.game_import.get_steam_game_by_id", return_value={"name": "Steam fixture game"})
+    @patch("games.services.game_import.get_steam_game_by_id", return_value={"steam_appid": 456, "name": "Steam fixture game"})
     @patch("games.services.game_import.get_game_by_id", return_value={"id": 123, "name": "IGDB fixture game"})
     def test_authenticated_imports_work_with_csrf_and_repeat_safely(self, igdb, steam):
         client = Client(enforce_csrf_checks=True)
@@ -122,7 +122,7 @@ class LibraryEntryIntegrityTests(TestCase):
         LibraryEntry.objects.create(user=self.other, game=self.game)
         self.assertEqual(LibraryEntry.objects.count(), 3)
 
-    @patch("games.services.game_import.get_steam_game_by_id", return_value={"name": "Owned fixture"})
+    @patch("games.services.game_import.get_steam_game_by_id", return_value={"steam_appid": 456, "name": "Owned fixture"})
     def test_steam_and_catalog_adds_share_one_entry_without_resetting_data(self, steam):
         steam_account = SteamAccount.objects.create(user=self.user, steam_id="2468")
         owned = SteamOwnedGame.objects.create(

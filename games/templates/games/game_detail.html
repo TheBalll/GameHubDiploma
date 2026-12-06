@@ -119,6 +119,24 @@
 
         <h2>Reviews</h2>
 
+        {% if review_conflict %}
+            <div class="review-conflict">
+                <span class="review-conflict-icon" aria-hidden="true">!</span>
+                <div class="review-conflict-message" role="alert">
+                    <h3>Review already exists</h3>
+                    <p>You've already reviewed this game. You can edit your existing review instead.</p>
+                </div>
+                <a href="{% url 'edit_review' own_review.pk %}"
+                   class="edit-review-btn"
+                   data-review-id="{{ own_review.pk }}"
+                   aria-haspopup="dialog"
+                   aria-controls="editReviewModal">Edit my review</a>
+                <button type="button" class="review-conflict-dismiss" aria-label="Dismiss review warning" hidden>
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        {% endif %}
+
         {% for review in reviews %}
 
             <div
@@ -196,7 +214,7 @@
                                     data-review-rating="{{ review.rating }}"
                                     data-review-comment="{{ review.comment }}"
                                 >
-                                    Edit
+                                    Edit Review
                                 </a>
 
                             {% endif %}
@@ -236,31 +254,20 @@
     </div>
 
 
-    <!-- ADD REVIEW -->
+    {% if not own_review %}
     <div class="add-review-section">
-
-        <h2>Add Review</h2>
 
         {% if user.is_authenticated %}
 
-            <form
-                method="post"
-                id="addReviewForm"
-            >
+            <h2>Add Review</h2>
+            <form method="post" action="{% url 'game_detail' game.id %}#reviews">
                 {% csrf_token %}
 
                 {{ form.as_p }}
 
-                <p
-                    id="reviewFormError"
-                    role="alert"
-                    hidden
-                ></p>
-
                 <button
                     type="submit"
                     class="review-submit-btn"
-                    id="submitReviewButton"
                 >
                     Submit Review
                 </button>
@@ -282,6 +289,7 @@
         {% endif %}
 
     </div>
+    {% endif %}
 
 </section>
 
@@ -437,89 +445,10 @@
     }
 
 
-    async function confirmDeleteReview() {
-
-        if (!selectedReviewForm) {
-            return;
-        }
-
+    function confirmDeleteReview() {
         const form = selectedReviewForm;
-
-        const reviewCard = form.closest(".review-card");
-
-        const deleteButton = document.querySelector(
-            "#deleteReviewModal .delete-modal-confirm"
-        );
-
-        deleteButton.disabled = true;
-        deleteButton.textContent = "Deleting...";
-
-        try {
-
-            const response = await fetch(form.action, {
-
-                method: "POST",
-
-                body: new FormData(form),
-
-                headers: {
-                    "X-Requested-With": "XMLHttpRequest"
-                }
-
-            });
-
-            if (!response.ok) {
-                throw new Error(
-                    "Could not delete review."
-                );
-            }
-
-            const result = await response.json();
-
-            if (result.success) {
-
-                closeDeleteModal();
-
-                if (reviewCard) {
-                    reviewCard.remove();
-                }
-
-                const reviewsSection = document.querySelector(
-                    ".reviews-section"
-                );
-
-                if (
-                    reviewsSection &&
-                    !reviewsSection.querySelector(".review-card") &&
-                    !reviewsSection.querySelector(".no-reviews")
-                ) {
-
-                    const message = document.createElement("p");
-
-                    message.className = "no-reviews";
-                    message.textContent = "No reviews yet.";
-
-                    reviewsSection.appendChild(message);
-
-                }
-
-            }
-
-        } catch (error) {
-
-            console.error(error);
-
-            alert(
-                "Something went wrong. Please try again."
-            );
-
-        } finally {
-
-            deleteButton.disabled = false;
-            deleteButton.textContent = "Delete Review";
-
-        }
-
+        closeDeleteModal();
+        form?.requestSubmit();
     }
 
 

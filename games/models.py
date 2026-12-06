@@ -54,6 +54,15 @@ class Review(models.Model):
     comment = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "game"],
+                name="unique_review_user_game",
+                violation_error_message="This user already has a review for this game.",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.user.username} - {self.game.title}"
 

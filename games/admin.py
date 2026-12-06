@@ -38,20 +38,22 @@ class GameAdminForm(forms.ModelForm):
         return cleaned
 
 
-@admin.register(Game)
-class GameAdmin(admin.ModelAdmin):
-    form = GameAdminForm
-
+class CatalogWriteAdmin(admin.ModelAdmin):
     @method_decorator(csrf_protect)
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         changeform = super().changeform_view
         if request.method == "POST":
-            # Lock before Django reloads the Game and validates the bound form.
+            # Lock before Django reloads the record and validates the bound form.
             return write_catalog(lambda: changeform(request, object_id, form_url, extra_context))
         return changeform(request, object_id, form_url, extra_context)
 
 
-admin.site.register(Review)
+@admin.register(Game)
+class GameAdmin(CatalogWriteAdmin):
+    form = GameAdminForm
+
+
+admin.site.register(Review, CatalogWriteAdmin)
 admin.site.register(LibraryEntry)
 
 

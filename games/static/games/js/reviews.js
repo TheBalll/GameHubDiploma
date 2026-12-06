@@ -2,12 +2,6 @@
 document.addEventListener("DOMContentLoaded", function () {
 
     // ELEMENTS
-    const addForm = document.getElementById("addReviewForm");
-    const addButton = document.getElementById("submitReviewButton");
-    const addError = document.getElementById("reviewFormError");
-
-    const reviewsSection = document.getElementById("reviews");
-
     const editModal = document.getElementById("editReviewModal");
     const editForm = document.getElementById("editReviewForm");
     const editRating = document.getElementById("editReviewRating");
@@ -15,28 +9,18 @@ document.addEventListener("DOMContentLoaded", function () {
     const editError = document.getElementById("editReviewError");
     const editSave = document.getElementById("saveEditReview");
     const editCancel = document.getElementById("cancelEditReview");
+    const conflictDismiss = document.querySelector(".review-conflict-dismiss");
 
     let editingReviewId = null;
     let editingReviewButton = null;
+    let editTrigger = null;
     let editBusy = false;
 
-
-    // HELPERS
-    function createElement(tag, className = "", text = undefined) {
-        const element = document.createElement(tag);
-
-        if (className) {
-            element.className = className;
-        }
-
-        if (text !== undefined) {
-            element.textContent = text;
-        }
-
-        return element;
+    if (conflictDismiss) {
+        conflictDismiss.hidden = false;
     }
 
-
+    // HELPERS
     function showError(element, message) {
         if (!element) return;
 
@@ -109,200 +93,20 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
 
-    // CREATE REVIEW CARD
-    function createReviewCard(review) {
-
-        const card = createElement("div", "review-card");
-        card.id = `review-${review.id}`;
-
-        // HEADER
-        const header = createElement("div", "review-header");
-
-        // PROFILE LINK
-        const profileLink = createElement(
-            "a",
-            "review-author-link"
-        );
-
-        profileLink.href = review.profile_url;
-        profileLink.setAttribute(
-            "aria-label",
-            `View profile of ${review.author}`
-        );
-
-        // AVATAR
-        const avatar = createElement(
-            "span",
-            "review-author-avatar"
-        );
-
-        if (review.avatar_url) {
-
-            const image = document.createElement("img");
-            image.src = review.avatar_url;
-            image.alt = "";
-
-            avatar.appendChild(image);
-
-        } else {
-
-            avatar.textContent = review.author
-                ? review.author.charAt(0).toUpperCase()
-                : "?";
-        }
-
-        // USERNAME
-        const author = createElement(
-            "strong",
-            "",
-            review.author
-        );
-
-        profileLink.append(avatar, author);
-
-        // RATING
-        const rating = createElement(
-            "span",
-            "review-rating",
-            `${review.rating}/10`
-        );
-
-        header.append(profileLink, rating);
-
-        // COMMENT
-        const comment = createElement(
-            "p",
-            "review-comment",
-            review.comment
-        );
-
-        // DATE
-        const date = createElement(
-            "small",
-            "",
-            review.date
-        );
-
-        // ACTIONS
-        const actions = createElement(
-            "div",
-            "review-actions"
-        );
-
-        // EDIT BUTTON
-        const editLink = createElement(
-            "a",
-            "edit-review-btn",
-            "Edit"
-        );
-
-        editLink.href = review.edit_url;
-
-        editLink.dataset.reviewId = review.id;
-        editLink.dataset.reviewRating = review.rating;
-        editLink.dataset.reviewComment = review.comment;
-
-        // DELETE FORM
-        const deleteForm = document.createElement("form");
-
-        deleteForm.method = "post";
-        deleteForm.action = review.delete_url;
-
-        const csrfInput = addForm.querySelector(
-            "input[name='csrfmiddlewaretoken']"
-        ).cloneNode(true);
-
-        deleteForm.appendChild(csrfInput);
-
-        // DELETE BUTTON
-        const deleteButton = createElement(
-            "button",
-            "delete-review-btn",
-            "Delete"
-        );
-
-        deleteButton.type = "button";
-
-        deleteButton.addEventListener("click", function () {
-            window.openDeleteModal(this);
-        });
-
-        deleteForm.appendChild(deleteButton);
-
-        actions.append(editLink, deleteForm);
-
-        card.append(header, comment, date, actions);
-
-        return card;
+    function findReviewEditLink(trigger) {
+        return document.getElementById(`review-${trigger.dataset.reviewId}`)?.querySelector(".edit-review-btn");
     }
 
 
-    // ADD REVIEW WITHOUT PAGE RELOAD
-    if (addForm && addButton && reviewsSection) {
-
-        addForm.addEventListener("submit", async function (event) {
-
-            event.preventDefault();
-
-            if (addButton.disabled) return;
-
-            addButton.disabled = true;
-            addButton.textContent = "Submitting...";
-
-            hideError(addError);
-
-            try {
-
-                const result = await submitForm(
-                    addForm.action,
-                    new FormData(addForm)
-                );
-
-                // REMOVE EMPTY MESSAGE
-                const noReviews = reviewsSection.querySelector(
-                    ".no-reviews"
-                );
-
-                if (noReviews) {
-                    noReviews.remove();
-                }
-
-                // CREATE NEW REVIEW
-                const card = createReviewCard(result.review);
-
-                // ADD AT THE TOP
-                const heading = reviewsSection.querySelector("h2");
-
-                heading.insertAdjacentElement("afterend", card);
-
-                // CLEAR FORM
-                addForm.reset();
-
-                // SCROLL TO NEW REVIEW
-                card.scrollIntoView({
-                    behavior: "smooth",
-                    block: "center"
-                });
-
-            } catch (error) {
-
-                console.error(error);
-                showError(addError, error.message);
-
-            } finally {
-
-                addButton.disabled = false;
-                addButton.textContent = "Submit Review";
-
-            }
-
-        });
-
-    }
-
-
-    // OPEN EDIT REVIEW MODAL
     document.addEventListener("click", function (event) {
+
+        if (conflictDismiss && event.target.closest(".review-conflict-dismiss") === conflictDismiss) {
+            const conflict = conflictDismiss.closest(".review-conflict");
+            const editLink = findReviewEditLink(conflict.querySelector(".edit-review-btn"));
+            conflict.hidden = true;
+            editLink?.focus();
+            return;
+        }
 
         const button = event.target.closest(".edit-review-btn");
 
@@ -310,15 +114,21 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
+        const reviewEditLink = findReviewEditLink(button);
+        if (!reviewEditLink) {
+            return;
+        }
+
         event.preventDefault();
 
         editingReviewId = button.dataset.reviewId;
-        editingReviewButton = button;
+        editingReviewButton = reviewEditLink;
+        editTrigger = button;
 
-        editForm.action = button.href;
+        editForm.action = reviewEditLink.href;
 
-        editRating.value = button.dataset.reviewRating;
-        editComment.value = button.dataset.reviewComment;
+        editRating.value = reviewEditLink.dataset.reviewRating;
+        editComment.value = reviewEditLink.dataset.reviewComment;
 
         hideError(editError);
 
@@ -339,6 +149,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         editingReviewId = null;
         editingReviewButton = null;
+        editTrigger?.focus();
+        editTrigger = null;
 
     }
 
@@ -363,12 +175,23 @@ document.addEventListener("DOMContentLoaded", function () {
 
     document.addEventListener("keydown", function (event) {
 
-        if (
-            event.key === "Escape" &&
-            editModal &&
-            !editModal.hidden
-        ) {
+        if (!editModal || editModal.hidden) {
+            return;
+        }
+
+        if (event.key === "Escape") {
             closeEditModal();
+        }
+
+        if (event.key === "Tab") {
+            const lastControl = editSave.disabled ? editCancel : editSave;
+            if (event.shiftKey && document.activeElement === editRating) {
+                event.preventDefault();
+                lastControl.focus();
+            } else if (!event.shiftKey && document.activeElement === lastControl) {
+                event.preventDefault();
+                editRating.focus();
+            }
         }
 
     });

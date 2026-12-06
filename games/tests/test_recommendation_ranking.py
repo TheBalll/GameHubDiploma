@@ -348,8 +348,6 @@ class LocalRecommendationRankingTests(TestCase):
         })
         consensus = self.game("Many good votes", igdb_id=203, metadata={"rating": 82, "rating_count": 80})
         local_reviews = self.game("Local votes")
-        self.review(local_reviews, 10, self.other)
-        self.review(local_reviews, 10, self.other)
         self.review(local_reviews, 1, self.other)
         saved = self.game("Saved", igdb_id=101, metadata={"total_rating": 100, "total_rating_count": 4000})
         self.save(saved, "completed")
@@ -362,6 +360,12 @@ class LocalRecommendationRankingTests(TestCase):
         self.assertAlmostEqual(result.items[-1].ranking_score, 10.1 / 21)
         self.assertTrue(all(item.match_score is None for item in result.items))
         self.assertTrue(all(item.reasons[0].code == "general_catalog" for item in result.items))
+
+        for username in ("second-local-voter", "third-local-voter"):
+            self.review(local_reviews, 10, User.objects.create_user(username=username))
+        after = rank_local_recommendations(self.user)
+        self.assertEqual([item.game_id for item in after.items], [consensus.pk, local_reviews.pk, one_vote.pk, prior_game.pk])
+        self.assertAlmostEqual(after.items[1].ranking_score, 12.1 / 23)
 
     def test_negative_only_catalog_stays_available_with_common_and_distinctive_overlap(self):
         disliked_features = {"genres": [11], "themes": [21], "game_modes": [31], "keywords": [41]}

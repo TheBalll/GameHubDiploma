@@ -1,10 +1,11 @@
 import re
 from collections import Counter
 from hashlib import sha256
+from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
 
 import requests
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import JsonResponse, HttpResponseForbidden, HttpResponseRedirect, Http404
+from django.http import HttpResponse, JsonResponse, HttpResponseForbidden, HttpResponseRedirect, Http404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Q, Avg, Count
@@ -28,7 +29,7 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
-from games.services.catalog_identity import CatalogConflict
+from games.services.catalog_identity import CatalogConflict, write_catalog
 from games.services.steam_products import (
     load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
 )
@@ -115,48 +116,58 @@ def games_list(request):
     )
 
 
+REVIEW_ALREADY_EXISTS = "You already have a review for this game. Use Edit Review to update it."
+
+
+def _review_write_unavailable(error, is_ajax):
+    error_code = getattr(error.__cause__, "sqlite_errorcode", 0)
+    if (error_code & 0xFF) not in (SQLITE_BUSY, SQLITE_LOCKED):
+        raise error
+    message = "Reviews are busy right now. Please try again."
+    if is_ajax:
+        return JsonResponse({"success": False, "message": message}, status=503)
+    return HttpResponse(message, status=503)
+
+
+def _review_not_found(is_ajax):
+    message = "This review is no longer available."
+    if is_ajax:
+        return JsonResponse({"success": False, "message": message}, status=404)
+    raise Http404(message)
+
+
 def game_detail(request, game_id):
-    game = get_object_or_404(Game, id=game_id)
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    if request.method == "POST" and not request.user.is_authenticated:
+        if is_ajax:
+            return JsonResponse({"success": False, "message": "You must be logged in."}, status=403)
+        return redirect("login")
 
-    reviews = (
-        Review.objects
-        .filter(game=game)
-        .select_related("user", "user__profile")
-    )
-
-    is_in_library = False
-
-    if request.user.is_authenticated:
-        is_in_library = LibraryEntry.objects.filter(
-            user=request.user,
-            game=game
-        ).exists()
-
-    is_ajax = (
-        request.headers.get("X-Requested-With")
-        == "XMLHttpRequest"
-    )
-
+    game = None
     if request.method == "POST":
-
-        if not request.user.is_authenticated:
-            if is_ajax:
-                return JsonResponse({
-                    "success": False,
-                    "message": "You must be logged in."
-                }, status=403)
-
-            return redirect("login")
-
         form = ReviewForm(request.POST)
-
         if form.is_valid():
-            review = form.save(commit=False)
-            review.user = request.user
-            review.game = game
-            review.save()
+            def save():
+                reviewed_game = get_object_or_404(Game, pk=game_id)
+                # get_or_create uses the unique constraint to resolve competing inserts.
+                review, created = Review.objects.get_or_create(
+                    user=request.user, game=reviewed_game, defaults=form.cleaned_data,
+                )
+                return reviewed_game, review, created
 
-            if is_ajax:
+            try:
+                game, review, created = write_catalog(save)
+            except OperationalError as error:
+                return _review_write_unavailable(error, is_ajax)
+
+            if not created:
+                if is_ajax:
+                    return JsonResponse({
+                        "success": False,
+                        "message": REVIEW_ALREADY_EXISTS,
+                        "edit_url": reverse("edit_review", args=[review.pk]),
+                    }, status=409)
+            elif is_ajax:
                 profile = getattr(
                     request.user,
                     "profile",
@@ -205,28 +216,30 @@ def game_detail(request, game_id):
                     }
                 }, status=201)
 
-            return redirect(
-                reverse(
-                    "game_detail",
-                    kwargs={"game_id": game.id}
-                ) + "#reviews"
-            )
-
-        if is_ajax:
+            else:
+                return redirect(reverse("game_detail", args=[game.pk]) + "#reviews")
+        elif is_ajax:
             return JsonResponse({
                 "success": False,
                 "errors": form.errors.get_json_data()
             }, status=400)
-
     else:
         form = ReviewForm()
 
+    if game is None:
+        game = get_object_or_404(Game, pk=game_id)
+    reviews = list(Review.objects.filter(game=game).select_related("user", "user__profile"))
+    own_review = next((review for review in reviews if review.user_id == request.user.pk), None)
+    is_in_library = request.user.is_authenticated and LibraryEntry.objects.filter(user=request.user, game=game).exists()
+    review_conflict = request.method == "POST" and own_review is not None
     return render(request, "games/game_detail.html", {
         "game": game,
         "reviews": reviews,
         "form": form,
-        "is_in_library": is_in_library
-    })
+        "own_review": own_review,
+        "review_conflict": review_conflict,
+        "is_in_library": is_in_library,
+    }, status=409 if review_conflict else 200)
 
 def register(request):
     if request.user.is_authenticated:
@@ -344,50 +357,58 @@ def logout_view(request):
 def delete_review(request, review_id):
     review = get_object_or_404(Review, id=review_id)
 
-    if review.user != request.user and not request.user.is_staff:
+    if review.user_id != request.user.pk and not request.user.is_staff:
         return HttpResponseForbidden("You cannot delete this review.")
 
-    game_id = review.game.id
-    review.delete()
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    deletable = Review.objects.filter(pk=review.pk, game_id=review.game_id)
+    if not request.user.is_staff:
+        deletable = deletable.filter(user=request.user)
+    try:
+        deleted, _ = write_catalog(deletable.delete)
+    except OperationalError as error:
+        return _review_write_unavailable(error, is_ajax)
+    if not deleted:
+        return _review_not_found(is_ajax)
 
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+    if is_ajax:
         return JsonResponse({"success": True})
 
-    return redirect('game_detail', game_id=game_id)
+    return redirect(reverse("game_detail", args=[review.game_id]) + "#reviews")
 
 @login_required
 def edit_review(request, review_id):
-    review = get_object_or_404(
-        Review,
-        id=review_id,
-        user=request.user
-    )
-
-    is_ajax = (
-        request.headers.get("X-Requested-With")
-        == "XMLHttpRequest"
-    )
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    review = Review.objects.filter(pk=review_id, user=request.user).first()
+    if review is None:
+        return _review_not_found(is_ajax)
 
     if request.method == "POST":
         form = ReviewForm(request.POST, instance=review)
 
         if form.is_valid():
-            updated_review = form.save()
+            editable = Review.objects.filter(pk=review.pk, user=request.user, game_id=review.game_id)
+            try:
+                updated = write_catalog(lambda: editable.update(**form.cleaned_data))
+            except OperationalError as error:
+                return _review_write_unavailable(error, is_ajax)
+            if not updated:
+                return _review_not_found(is_ajax)
 
             if is_ajax:
                 return JsonResponse({
                     "success": True,
                     "review": {
-                        "id": updated_review.id,
-                        "rating": updated_review.rating,
-                        "comment": updated_review.comment,
+                        "id": review.pk,
+                        "rating": review.rating,
+                        "comment": review.comment,
                     }
                 })
 
             return redirect(
                 reverse(
                     "game_detail",
-                    kwargs={"game_id": review.game.id}
+                    kwargs={"game_id": review.game_id}
                 ) + "#reviews"
             )
 

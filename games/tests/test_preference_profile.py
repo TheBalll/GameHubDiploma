@@ -57,7 +57,9 @@ class UserPreferenceProfileTests(TestCase):
             game = self.game(igdb_id=igdb_id)
             self.review(game, rating)
             IgdbGameMetadata.objects.create(igdb_id=igdb_id, genres=genres)
-        self.review(game, 1)
+        alias = self.game(steam_id=203)
+        self.map_app(alias.steam_id, IgdbGameMetadata.objects.get(pk=103))
+        self.review(alias, 1)
 
         preferences = build_user_preference_profile(self.user).genres
 
@@ -302,7 +304,7 @@ class UserPreferenceProfileTests(TestCase):
             self.map_app(alias.steam_id, metadata)
             self.add(game, "playing")
             self.add(alias, "completed")
-            self.review(game, 5)
+            self.review(alias, 5)
             self.review(game, rating)
         LibraryEntry.objects.filter(user=self.user).update(added_at=date)
         Review.objects.filter(user=self.user).update(created_at=date)

@@ -9,9 +9,11 @@
 <section class="game-detail">
 
     <!-- BACK TO GAMES -->
-    <a href="{% url 'games_list' %}" class="back-link">
-        Back to Games
-    </a>
+    {% if recommendation_preview %}
+        <a href="{% url 'home' %}#recommendations-title" class="back-link">Back to Recommendations</a>
+    {% else %}
+        <a href="{% url 'games_list' %}" class="back-link">Back to Games</a>
+    {% endif %}
     
 
  <!-- GAME INFORMATION -->
@@ -50,7 +52,7 @@
 
                 <p>
                     <strong>Release Year:</strong>
-                    {{ game.release_year }}
+                    {% if recommendation_preview and not game.release_year %}Unknown{% else %}{{ game.release_year }}{% endif %}
                 </p>
             </div>
 
@@ -60,9 +62,17 @@
                 <form
                     id="addToLibraryForm"
                     method="post"
-                    action="{% url 'add_to_library' game.id %}"
+                    {% if recommendation_preview %}
+                        action="{{ recommendation_add_url }}"
+                        data-status-url="{{ recommendation_status_url }}"
+                    {% else %}
+                        action="{% url 'add_to_library' game.id %}"
+                    {% endif %}
                 >
                     {% csrf_token %}
+                    {% if recommendation_preview %}
+                        <input type="hidden" name="token" value="{{ recommendation_add_token }}">
+                    {% endif %}
 
                     <button
                         type="submit"
@@ -84,6 +94,10 @@
                     aria-live="polite"
                     hidden
                 ></p>
+                {% if recommendation_preview %}
+                    <a id="libraryAddRefreshLink" href="{% url 'home' %}#recommendations-title" hidden>Refresh Recommendations</a>
+                    <a id="libraryAddSignInLink" href="{{ recommendation_login_url }}" hidden>Sign In</a>
+                {% endif %}
 
             {% else %}
 
@@ -114,6 +128,7 @@
   </div>
 
          
+    {% if not recommendation_preview %}
     <!-- REVIEWS -->
     <div class="reviews-section" id="reviews">
 
@@ -291,9 +306,10 @@
     </div>
     {% endif %}
 
+    {% endif %}
 </section>
 
-
+{% if not recommendation_preview %}
 <!-- EDIT REVIEW MODAL -->
 <div
     id="editReviewModal"
@@ -475,15 +491,12 @@
 </script>
 
 
-<!-- JAVASCRIPT FILES -->
-<script
-    src="{% static 'games/js/add-to-library.js' %}"
-    defer
-></script>
-
 <script
     src="{% static 'games/js/reviews.js' %}"
     defer
 ></script>
+{% endif %}
+
+<script src="{% static 'games/js/add-to-library.js' %}" defer></script>
 
 {% endblock %}

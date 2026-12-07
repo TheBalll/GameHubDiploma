@@ -5,6 +5,7 @@ import requests
 STEAM_SEARCH_URL = (
     "https://store.steampowered.com/api/storesearch/"
 )
+HTTP_TIMEOUT = (3.05, 10)
 
 
 def search_steam_games(name, limit=5):
@@ -21,26 +22,28 @@ def search_steam_games(name, limit=5):
             "l": "english",
             "cc": "us",
         },
-        timeout=15,
+        timeout=HTTP_TIMEOUT,
     )
 
     response.raise_for_status()
 
     data = response.json()
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("Steam returned an invalid search response.")
 
     games = []
 
-    for item in data.get("items", [])[:limit]:
-        steam_id = item.get("id")
-        title = item.get("name")
-
-        if not steam_id or not title:
-            continue
+    for item in items[:limit]:
+        steam_id = item.get("id") if isinstance(item, dict) else None
+        title = item.get("name") if isinstance(item, dict) else None
+        if type(steam_id) is not int or not 0 < steam_id <= 2**32 - 1 or not isinstance(title, str) or not title.strip():
+            raise ValueError("Steam returned an invalid search result.")
 
         games.append({
             "id": steam_id,
             "title": title,
-            "image": item.get("tiny_image", ""),
+            "image": item["tiny_image"] if isinstance(item.get("tiny_image"), str) else "",
             "source": "steam",
         })
 
@@ -57,7 +60,7 @@ def get_steam_game_by_id(steam_id):
             "l": "english",
             "cc": "us",
         },
-        timeout=15,
+        timeout=HTTP_TIMEOUT,
         allow_redirects=False,
     )
 

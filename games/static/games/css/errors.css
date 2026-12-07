@@ -1,0 +1,98 @@
+:root {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+    background: #100d18;
+    color: #f3effa;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    box-sizing: border-box;
+    padding: 24px;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(ellipse at 50% 30%, #221735 0, #100d18 65%);
+}
+
+.error-card {
+    box-sizing: border-box;
+    width: min(100%, 520px);
+    padding: clamp(24px, 6vw, 48px);
+    border: 1px solid #392e4a;
+    border-radius: 18px;
+    background: #1b1526;
+    box-shadow: 0 20px 60px #08060d88;
+    text-align: center;
+}
+
+.error-icon {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 20px;
+    border-radius: 14px;
+    background: #302047;
+    color: #d3b6ff;
+}
+
+.error-icon svg {
+    width: 26px;
+    height: 26px;
+}
+
+.error-card h1 {
+    margin: 0;
+    font-size: clamp(1.65rem, 5vw, 2rem);
+    line-height: 1.2;
+}
+
+.error-card p {
+    margin: 12px 0 24px;
+    color: #c9c0d5;
+    line-height: 1.55;
+}
+
+.error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+}
+
+.error-actions a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    box-sizing: border-box;
+    padding: 8px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #f8f2ff;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.error-actions a:focus-visible {
+    outline: 2px solid #dfcbff;
+    outline-offset: 3px;
+}
+
+.error-home {
+    background: #6036a1;
+}
+
+.error-home:hover {
+    background: #7144b3;
+}
+
+.error-actions .error-browse {
+    border-color: #514266;
+    background: #281e35;
+}
+
+.error-browse:hover {
+    background: #352844;
+}

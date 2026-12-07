@@ -1,7 +1,6 @@
 import re
 from collections import Counter
 from hashlib import sha256
-from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
 
 import requests
 from django.shortcuts import render, get_object_or_404, redirect
@@ -20,16 +19,18 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .models import Game, Review, LibraryEntry, UserProfile, SteamAccount, SteamOwnedGame
 from .forms import ReviewForm, LibraryEntryForm, UserProfileForm, UserEditForm
+from .http_errors import LIBRARY_BUSY, database_busy_response
 from django.core.paginator import Paginator
 from games.services.igdb import search_games as search_igdb_games
 from django.views.decorators.http import require_POST
-from games.services.game_import import import_game_from_igdb
-from datetime import datetime, timezone
+from games.services.game_import import igdb_game_defaults, import_game_from_igdb
+from django.utils import timezone
 from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
 from games.services.steam_sync import sync_status
+from games.services.retry_after import provider_retry_seconds
 from games.services.catalog_identity import CatalogConflict, write_catalog
 from games.services.steam_products import (
     load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
@@ -121,13 +122,12 @@ REVIEW_ALREADY_EXISTS = "You already have a review for this game. Use Edit Revie
 
 
 def _review_write_unavailable(error, is_ajax):
-    error_code = getattr(error.__cause__, "sqlite_errorcode", 0)
-    if (error_code & 0xFF) not in (SQLITE_BUSY, SQLITE_LOCKED):
-        raise error
     message = "Reviews are busy right now. Please try again."
-    if is_ajax:
-        return JsonResponse({"success": False, "message": message}, status=503)
-    return HttpResponse(message, status=503)
+    return database_busy_response(error, message=message, payload={"success": False, "message": message} if is_ajax else None)
+
+
+def _library_write_unavailable(error, is_ajax):
+    return database_busy_response(error, payload={"success": False, "error": LIBRARY_BUSY} if is_ajax else None)
 
 
 def _review_not_found(is_ajax):
@@ -693,11 +693,15 @@ def library_data(request):
 @login_required
 @require_POST
 def add_to_library(request, game_id):
-    entry, created = add_catalog_game(request.user, game_id)
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    try:
+        entry, created = add_catalog_game(request.user, game_id)
+    except OperationalError as error:
+        return _library_write_unavailable(error, is_ajax)
     if entry is None:
         raise Http404("Game not found.")
 
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+    if is_ajax:
         return JsonResponse({
             "success": True,
             "created": created,
@@ -735,7 +739,9 @@ def add_steam_game_to_library(request, steam_id):
         game, _ = import_game_from_steam(steam_id)
     except CatalogConflict:
         return JsonResponse({"success": False, "error": "The catalog identity needs review."}, status=409)
-    except (requests.RequestException, OperationalError, ValueError, KeyError):
+    except OperationalError as error:
+        return _library_write_unavailable(error, True)
+    except (requests.RequestException, ValueError, KeyError):
         return JsonResponse({"success": False, "error": "Unable to import the Steam game."}, status=502)
     if game is None:
         return JsonResponse({"success": False, "error": "Game details could not be retrieved from Steam."}, status=404)
@@ -746,7 +752,10 @@ def add_steam_game_to_library(request, steam_id):
         }, status=502)
 
     # Link the Steam entry and create the personal library entry.
-    library_entry, created = add_catalog_game(request.user, game.pk, steam_entry=steam_entry)
+    try:
+        library_entry, created = add_catalog_game(request.user, game.pk, steam_entry=steam_entry)
+    except OperationalError as error:
+        return _library_write_unavailable(error, True)
     if library_entry is None:
         return JsonResponse({"success": False, "error": "Game not found."}, status=404)
 
@@ -779,15 +788,15 @@ def add_steam_game_to_library(request, steam_id):
 @require_POST
 @login_required
 def remove_from_library(request, game_id):
-    library_entry = get_object_or_404(
-        LibraryEntry,
-        user=request.user,
-        game_id=game_id
-    )
-
-    library_entry.delete()
-
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    entries = LibraryEntry.objects.filter(user=request.user, game_id=game_id)
+    try:
+        deleted, _ = write_catalog(entries.delete)
+    except OperationalError as error:
+        return _library_write_unavailable(error, is_ajax)
+    if not deleted:
+        raise Http404("Library entry not found.")
+    if is_ajax:
         return JsonResponse({
             "success": True,
             "message": "Game removed from library."
@@ -815,13 +824,21 @@ def edit_library_entry(request, game_id):
         )
 
         if form.is_valid():
-            entry = form.save()
+            status = form.cleaned_data["status"]
+            entries = LibraryEntry.objects.filter(pk=library_entry.pk, user=request.user, game_id=game_id)
+            try:
+                updated = write_catalog(lambda: entries.update(status=status))
+            except OperationalError as error:
+                return _library_write_unavailable(error, is_ajax)
+            if not updated:
+                raise Http404("Library entry not found.")
+            library_entry.status = status
 
             if is_ajax:
                 return JsonResponse({
                     "success": True,
-                    "status": entry.status,
-                    "status_display": entry.get_status_display()
+                    "status": status,
+                    "status_display": library_entry.get_status_display()
                 })
 
             return redirect("library")
@@ -866,6 +883,52 @@ def search_games(request):
     })
 
 
+
+
+def _external_search_cards(source, fetch, query, key):
+    cache_key = f"gamehub_unified_search_v3:{source}:{key}"
+    cards = cache.get(cache_key)
+    if cards is not None:
+        return cards
+    retry_key = cache_key + ":retry"
+    if cache.get(retry_key):
+        return None
+
+    try:
+        games = fetch(query, limit=10)
+        if not isinstance(games, list):
+            raise ValueError("Invalid external search results.")
+        cards = [_external_search_card(source, row) for row in games]
+    except (requests.RequestException, ValueError, TypeError, KeyError) as error:
+        delay = provider_retry_seconds(error, timezone.now()) or 15
+        cache.set(retry_key, True, timeout=delay)
+        return None
+    cache.set(cache_key, cards, timeout=300)
+    return cards
+
+
+def _external_search_card(source, row):
+    game_id = row.get("id") if isinstance(row, dict) else None
+    if type(game_id) is not int or not 0 < game_id <= 2**63 - 1:
+        raise ValueError("Invalid external search identifier.")
+    if source == "igdb":
+        values = igdb_game_defaults(row)
+        slug = row.get("slug")
+        store_url = (f"https://www.igdb.com/games/{slug}"
+                     if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug) else None)
+        title, genre, developer, year, image = (
+            values["title"], values["genre"], values["developer"], values["release_year"] or "", values["background_image"],
+        )
+    else:
+        title = row.get("title")
+        if not isinstance(title, str) or not title.strip() or game_id > 2**32 - 1:
+            raise ValueError("Invalid Steam search result.")
+        genre, developer, year, image = "Unknown", "Unknown", "", row.get("image", "")
+        store_url = f"https://store.steampowered.com/app/{game_id}/"
+    return {
+        "id": game_id, "title": title, "genre": genre, "developer": developer, "release_year": year,
+        "image": image if isinstance(image, str) else "", "url": None, "store_url": store_url, "source": source,
+    }
 
 
 def search_results(request):
@@ -939,135 +1002,18 @@ def search_results(request):
         if game.steam_id:
             seen_steam_ids.add(game.steam_id)
 
+    external_unavailable = False
     # Only search external APIs when there is a query
     # and no active genre filter.
     if query and not genre:
-        cache_key = "gamehub_unified_search_v2:" + sha256(query.casefold().encode()).hexdigest()
-
-        external_results = cache.get(cache_key)
-
-        if external_results is None:
-            external_results = []
-
-            # 2. IGDB
-            try:
-                igdb_games = search_igdb_games(
-                    query,
-                    limit=10
-                )
-
-                for item in igdb_games:
-                    igdb_id = item.get("id")
-                    title = item.get("name")
-                    slug = item.get("slug")
-
-                    if not igdb_id or not title:
-                        continue
-
-                    cover = item.get("cover") or {}
-                    image_id = cover.get("image_id")
-
-                    image_url = ""
-
-                    if image_id:
-                        image_url = (
-                            "https://images.igdb.com/igdb/"
-                            "image/upload/"
-                            f"t_cover_big/{image_id}.jpg"
-                        )
-
-                    game_genres = [
-                        g["name"]
-                        for g in item.get("genres", [])
-                        if g.get("name")
-                    ]
-
-                    developer = "Unknown"
-
-                    for company in item.get(
-                        "involved_companies", []
-                    ):
-                        if company.get("developer"):
-                            developer = (
-                                company.get("company") or {}
-                            ).get("name") or "Unknown"
-                            break
-
-                    release_year = ""
-
-                    timestamp = item.get(
-                        "first_release_date"
-                    )
-
-                    if timestamp:
-                        release_year = datetime.fromtimestamp(
-                            timestamp,
-                            tz=timezone.utc
-                        ).year
-
-                    external_results.append({
-                        "id": igdb_id,
-                        "title": title,
-                        "genre": (
-                            ", ".join(game_genres)
-                            or "Unknown"
-                        ),
-                        "developer": developer,
-                        "release_year": release_year,
-                        "image": image_url,
-                        "url": None,
-                        "store_url": f"https://www.igdb.com/games/{slug}"
-                        if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug)
-                        else None,
-                        "source": "igdb",
-                    })
-
-            except (
-                requests.RequestException,
-                ValueError,
-                KeyError
-            ):
-                pass
-
-            # 3. STEAM
-            try:
-                steam_games = search_steam_games(
-                    query,
-                    limit=10
-                )
-
-                for item in steam_games:
-                    steam_id = item.get("id")
-                    title = item.get("title")
-
-                    if not steam_id or not title:
-                        continue
-
-                    external_results.append({
-                        "id": steam_id,
-                        "title": title,
-                        "genre": "Unknown",
-                        "developer": "Unknown",
-                        "release_year": "",
-                        "image": item.get("image", ""),
-                        "url": None,
-                        "store_url": f"https://store.steampowered.com/app/{steam_id}/"
-                        if type(steam_id) is int and steam_id > 0 else None,
-                        "source": "steam",
-                    })
-
-            except (
-                requests.RequestException,
-                ValueError,
-                KeyError
-            ):
-                pass
-
-            cache.set(
-                cache_key,
-                external_results,
-                timeout=300
-            )
+        key = sha256(query.casefold().encode()).hexdigest()
+        external_results = []
+        for source, fetch in (("igdb", search_igdb_games), ("steam", search_steam_games)):
+            cards = _external_search_cards(source, fetch, query, key)
+            if cards is None:
+                external_unavailable = True
+            else:
+                external_results.extend(cards)
 
         # 4. MERGE RESULTS
         # Prefer local games over external copies.
@@ -1145,6 +1091,7 @@ def search_results(request):
         "count": paginator.count,
         "page": page_obj.number,
         "total_pages": paginator.num_pages,
+        "external_unavailable": external_unavailable,
         "has_next": page_obj.has_next(),
     })
 
@@ -1340,7 +1287,9 @@ def import_igdb_game(request, igdb_id):
 
     except CatalogConflict:
         return JsonResponse({"error": "The catalog identity needs review."}, status=409)
-    except (requests.RequestException, OperationalError, ValueError, TypeError, KeyError):
+    except OperationalError as error:
+        return database_busy_response(error, payload={"error": "The catalog is busy right now. Please try again."})
+    except (requests.RequestException, ValueError, TypeError, KeyError):
         return JsonResponse(
             {"error": "IGDB is temporarily unavailable."},
             status=503
@@ -1376,7 +1325,9 @@ def import_steam_game(request, steam_id):
 
     except CatalogConflict:
         return JsonResponse({"success": False, "error": "The catalog identity needs review."}, status=409)
-    except (requests.RequestException, OperationalError, ValueError, KeyError):
+    except OperationalError as error:
+        return database_busy_response(error, payload={"success": False, "error": "The catalog is busy right now. Please try again."})
+    except (requests.RequestException, ValueError, KeyError):
         return JsonResponse(
             {
                 "success": False,

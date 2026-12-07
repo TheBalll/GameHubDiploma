@@ -13,6 +13,7 @@
     class="library-section"
     id="libraryApp"
     data-api-url="{% url 'library_data' %}"
+    data-login-url="{% url 'login' %}"
     data-games-url="{% url 'games_list' %}"
 >
     <svg class="library-icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -203,7 +204,7 @@
         <p>Loading your library…</p>
     </div>
     <div id="libraryError" class="library-feedback" hidden>
-        <p role="alert">Unable to load your library.</p>
+        <p id="libraryErrorMessage" role="alert">Unable to load your library.</p>
         <button type="button" id="libraryRetry" class="library-button">Try Again</button>
     </div>
 

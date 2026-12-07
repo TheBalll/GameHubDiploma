@@ -3,6 +3,8 @@ from datetime import UTC, date
 from django import forms
 from django.core import signing
 from django.db import OperationalError
+
+from .http_errors import LIBRARY_BUSY, database_busy_response
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -260,7 +262,9 @@ def add_upcoming_igdb_game(request, igdb_id):
         entry, created = add_igdb_game_to_library(request.user, igdb_id)
     except CatalogConflict:
         return JsonResponse({"error": "The catalog identity needs review."}, status=409)
-    except (RequestException, OperationalError, ValueError, TypeError, KeyError):
+    except OperationalError as error:
+        return database_busy_response(error, payload={"error": LIBRARY_BUSY})
+    except (RequestException, ValueError, TypeError, KeyError):
         return JsonResponse({"error": "Unable to add the game right now. Please try again."}, status=503)
     if entry is None:
         return JsonResponse({"error": "This game could not be found on IGDB."}, status=404)

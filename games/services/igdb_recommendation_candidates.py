@@ -3,6 +3,7 @@ from collections import deque
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import islice
+from math import ceil
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -10,7 +11,8 @@ from django.utils import timezone
 
 from games.models import IgdbGameMetadata
 
-from .igdb import igdb_cover_url, igdb_release_year, query_igdb
+from .game_import import igdb_game_defaults
+from .igdb import get_game_by_id, igdb_cover_url, igdb_release_year, query_igdb
 from .metadata_enrichment import (
     API_ERRORS,
     GAME_METADATA_TTL,
@@ -21,6 +23,7 @@ from .metadata_enrichment import (
     _retry_after_seconds,
 )
 from .preference_profile import IGDB_FEATURES, _feature_ids
+from .retry_after import provider_retry_seconds
 from .steam_igdb_mapping import _is_positive_id
 
 
@@ -34,7 +37,8 @@ RATE_LIMIT_KEY = CACHE_PREFIX + "retry-after"
 DISPLAY_FIELDS = (
     "id", "name", "first_release_date", "cover.image_id", "genres.name",
     "themes.name", "game_modes.name", "franchises", "game_type.type", "external_games.uid",
-    "external_games.external_game_source.name",
+    "external_games.external_game_source.name", "summary",
+    "involved_companies.company.name", "involved_companies.developer",
 )
 SEPARATE_GAME_TYPES = {"demo", "software", "dlc", "dlc addon", "mod"}
 SCORING_FIELDS = (
@@ -56,6 +60,45 @@ class ExternalIgdbGame:
     feature_names: tuple[tuple[str, int, str], ...] = ()
     franchise_ids: tuple[int, ...] = ()
     separate_product: bool = False
+    details: dict | None = None
+
+
+class RecommendationDetailsUnavailable(Exception):
+    def __init__(self, retry_after):
+        self.retry_after = retry_after
+
+
+def _card_key(igdb_id):
+    return CACHE_PREFIX + f"card:v3:{igdb_id}"
+
+
+def recommendation_game_details(igdb_id):
+    """Reuse the recommendation batch before fetching details for a cold cache."""
+    card = cache.get(_card_key(igdb_id))
+    if card is not None and card.details is not None:
+        return card.details
+
+    key = CACHE_PREFIX + f"details:{igdb_id}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached or None
+
+    retry_key = key + ":retry"
+    remaining = ceil(cache.get(retry_key, 0) - timezone.now().timestamp())
+    if remaining > 0:
+        raise RecommendationDetailsUnavailable(remaining)
+    try:
+        row = get_game_by_id(igdb_id)
+        if row is not None and (not isinstance(row, dict) or type(row.get("id")) is not int or row["id"] != igdb_id):
+            raise ValueError("Unexpected IGDB game identity.")
+        details = igdb_game_defaults(row) if row is not None else None
+    except API_ERRORS as error:
+        now = timezone.now()
+        delay = provider_retry_seconds(error, now) or 15
+        cache.set(retry_key, now.timestamp() + delay, timeout=delay)
+        raise RecommendationDetailsUnavailable(delay) from error
+    cache.set(key, details or {}, timeout=int(GAME_METADATA_TTL.total_seconds()) if details else 60)
+    return details
 
 
 def _id_list(ids):
@@ -143,6 +186,7 @@ def _external_game(row, *, include_scoring):
         feature_names=tuple(feature_names),
         franchise_ids=_named_features(row.get("franchises"))[0],
         separate_product=isinstance(game_type, str) and game_type.strip().casefold() in SEPARATE_GAME_TYPES,
+        details=igdb_game_defaults(row),
     )
 
 
@@ -275,7 +319,7 @@ def discover_external_candidates(profile, known_sources, seed_metadata, reserved
         return ()
 
     stored = IgdbGameMetadata.objects.in_bulk(candidate_ids)
-    keys = {igdb_id: CACHE_PREFIX + f"card:v2:{igdb_id}" for igdb_id in candidate_ids}
+    keys = {igdb_id: _card_key(igdb_id) for igdb_id in candidate_ids}
     cached = cache.get_many(keys.values())
     cards = {igdb_id: cached[key] for igdb_id, key in keys.items() if key in cached}
     missing = keys.keys() - cards.keys()

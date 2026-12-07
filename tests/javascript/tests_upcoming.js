@@ -135,6 +135,7 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
     const timers = new Map();
     const events = {};
     let timerId = 0;
+    let now = Date.now();
     let observer;
     const window = {
         history: {state: null, replaceState: (_, unused, url) => { window.location = new URL(url); }},
@@ -143,7 +144,8 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
     };
     const requests = [...replies];
     code.runInNewContext({
-        window, URL, URLSearchParams, AbortController,
+        window, URL, URLSearchParams, AbortController, AbortSignal,
+        Date: class extends Date { static now() { return now; } },
         document: {querySelector: selector => selector === "[data-upcoming]" ? root : null,
             createElement: () => new Element()},
         setTimeout(fn, delay) { timers.set(++timerId, {fn, delay}); return timerId; },
@@ -165,6 +167,14 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
     return {
         find, calls, observer, navigations, window, events, field, timers,
         cards: () => find("grid").children,
+        advanceRetry(ms) {
+            now += ms;
+            for (const [id, timer] of [...timers]) {
+                if (timer.delay !== 1000) continue;
+                timers.delete(id);
+                timer.fn();
+            }
+        },
         change(name, value) {
             const form = find("form");
             const control = form.elements[name];
@@ -180,6 +190,27 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
         },
     };
 }
+
+test("honors Retry-After while preserving earlier pages and retries the same cursor", async () => {
+    const ui = setup([
+        catalog([fixture(1)], more(2)),
+        response({}, 503, {headers: new Headers({"Retry-After": "15"})}),
+        catalog([fixture(2)]),
+    ]);
+    await tick();
+    ui.observer.fire();
+    await tick();
+    assert.equal(ui.find("retry").textContent, "Try again in 15s");
+    assert.equal(ui.find("retry").disabled, true);
+    assert.equal(ui.cards().length, 1);
+    await ui.find("retry").fire("click");
+    assert.equal(ui.calls.length, 2);
+    ui.advanceRetry(15000);
+    assert.equal(ui.find("retry").disabled, false);
+    await ui.find("retry").fire("click");
+    assert.equal(ui.calls[2].url.searchParams.get("page"), "2");
+    assert.equal(ui.cards().length, 2);
+});
 
 test("renders loading, release cards, result counts, and dynamic filter choices", async () => {
     let resolve;

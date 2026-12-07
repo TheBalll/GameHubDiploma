@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from games.models import Game, SteamIgdbIdentity
 
+from .database import is_sqlite_busy
 from .steam_igdb_mapping import _is_positive_id, mapping_is_fresh
 from .steam_products import has_confirmed_full_game, has_non_game_product
 
@@ -28,7 +29,7 @@ def write_catalog(operation):
                     Game.objects.filter(pk__isnull=True).update(steam_id=F("steam_id"))
                 return operation()
         except OperationalError as error:
-            if connection.vendor != "sqlite" or "locked" not in str(error).lower() or attempt == 3:
+            if not is_sqlite_busy(error) or attempt == 3:
                 raise
             sleep(0.025 * (attempt + 1))
 

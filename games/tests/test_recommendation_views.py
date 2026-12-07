@@ -6,14 +6,17 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.core import signing
 from django.core.cache import cache
-from django.db import connections
+from django.db import connection, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from requests import HTTPError, Response, Timeout
 
 from games.models import Game, IgdbGameMetadata, LibraryEntry, Review
-from games.recommendation_views import ADD_TOKEN_MAX_AGE, ADD_TOKEN_SALT
+from games.recommendation_views import (
+    ADD_TOKEN_MAX_AGE, ADD_TOKEN_SALT, DETAIL_TOKEN_MAX_AGE, DETAIL_TOKEN_SALT, LIBRARY_REVISION_HEADER,
+)
 from games.services.library_entries import add_igdb_recommendation
 
 from .test_catalog_identity import confirmed
@@ -57,12 +60,17 @@ class RecommendationViewTests(TestCase):
     def token(self, igdb_id, user=None, steam_app_ids=()):
         return signing.dumps([(user or self.user).pk, igdb_id, steam_app_ids], salt=ADD_TOKEN_SALT)
 
+    def details_url(self, igdb_id, ticket=None, *, steam_app_ids=()):
+        if ticket is None:
+            ticket = signing.dumps([self.user.pk, igdb_id, steam_app_ids], salt=DETAIL_TOKEN_SALT)
+        return reverse("recommended_igdb_details", args=[igdb_id], query={"ticket": ticket})
+
     def test_home_renders_the_section_without_loading_recommendations(self):
         with patch("games.recommendation_views.rank_recommendations") as rank:
             page = self.client.get(reverse("home"))
         rank.assert_not_called()
         self.assertContains(page, reverse("recommendation_data"))
-        self.assertContains(page, "recommendations.js")
+        self.assertContains(page, "recommendations.js?v=library-revalidation")
         self.assertContains(page, "Loading recommendations")
         guest = Client().get(reverse("home"))
         self.assertContains(guest, "Sign In for Recommendations")
@@ -78,13 +86,50 @@ class RecommendationViewTests(TestCase):
         self.assertEqual(self.client.get(add).status_code, 405)
         self.api.assert_not_called()
 
+    def test_recommendations_reject_a_restored_page_from_another_account(self):
+        url = reverse("recommendation_data")
+        with patch("games.recommendation_views.rank_recommendations") as rank:
+            response = self.client.get(url, headers={"X-GameHub-Account": str(self.other.pk)})
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("items", response.json())
+        rank.assert_not_called()
+        own = self.client.get(url, headers={"X-GameHub-Account": str(self.user.pk)})
+        self.assertEqual(own.status_code, 200)
+
+    def test_returning_home_revalidates_current_account_without_ranking_when_library_unchanged(self):
+        url = reverse("recommendation_data")
+        headers = {"X-GameHub-Account": str(self.user.pk)}
+        game = self.game("Catalog game", 201)
+        game_url = reverse("game_detail", args=[game.pk])
+        initial = self.client.get(url, headers=headers)
+        self.assertIn(game_url, [item["game_url"] for item in initial.json()["items"]])
+        headers[LIBRARY_REVISION_HEADER] = initial[LIBRARY_REVISION_HEADER]
+        LibraryEntry.objects.create(user=self.other, game=game)
+
+        with patch("games.recommendation_views.rank_recommendations") as rank:
+            response = self.client.get(url, headers=headers)
+            self.assertEqual(response.status_code, 204)
+            self.assertEqual(response.content, b"")
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(response[LIBRARY_REVISION_HEADER], initial[LIBRARY_REVISION_HEADER])
+            rank.assert_not_called()
+
+        add = self.client.post(reverse("add_to_library", args=[game.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertTrue(add.json()["created"])
+        refreshed = self.client.get(url, headers=headers)
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertNotEqual(refreshed[LIBRARY_REVISION_HEADER], initial[LIBRARY_REVISION_HEADER])
+        self.assertNotIn(game_url, [item["game_url"] for item in refreshed.json()["items"]])
+        self.api.assert_not_called()
+
     def test_personalized_results_use_names_match_scores_and_signed_external_targets(self):
         self.signals(similar=[203])
         local = self.game("Local Game", 201, genre="Adventure")
         IgdbGameMetadata.objects.create(igdb_id=201, genres=[31], themes=[41])
         self.api.side_effect = [
             [{"id": 202}],
-            [{"id": 202, "name": "External Game", "genres": [{"id": 31, "name": "Adventure"}],
+            [{"id": 202, "name": "External Game", "summary": "Cached game description.",
+              "genres": [{"id": 31, "name": "Adventure"}],
               "themes": [{"id": 41, "name": "Fantasy"}]},
              {"id": 203, "name": "Similar Game", "themes": [41]}],
         ]
@@ -113,6 +158,152 @@ class RecommendationViewTests(TestCase):
         self.assertFalse(Game.objects.filter(igdb_id__in=[202, 203]).exists())
         self.assertFalse(LibraryEntry.objects.exists())
         self.assertEqual(self.api.call_count, 2)
+
+        local_page = self.client.get(items["Local Game"]["game_url"])
+        self.assertContains(local_page, "<h1>Local Game</h1>")
+        with patch("games.services.igdb_recommendation_candidates.get_game_by_id", side_effect=Timeout()) as fetch:
+            with CaptureQueriesContext(connection) as queries:
+                details = self.client.get(items["External Game"]["game_url"])
+            fetch.assert_not_called()
+        self.assertContains(details, "<h1>External Game</h1>")
+        self.assertContains(details, "Cached game description.")
+        self.assertContains(details, "Back to Recommendations")
+        self.assertContains(details, 'id="addToLibraryForm"')
+        self.assertContains(details, 'class="add-library-btn"')
+        self.assertContains(details, reverse("add_recommended_igdb_game", args=[202]))
+        self.assertNotContains(details, "To save this game")
+        self.assertEqual(signing.loads(details.context["recommendation_add_token"], salt=ADD_TOKEN_SALT),
+                         [self.user.pk, 202, []])
+        self.assertTrue(all(query["sql"].lstrip().upper().startswith("SELECT") for query in queries))
+        self.assertFalse(Game.objects.filter(igdb_id=202).exists())
+        self.assertFalse(IgdbGameMetadata.objects.filter(igdb_id=202).exists())
+        self.assertFalse(LibraryEntry.objects.exists())
+
+    @patch("games.services.igdb_recommendation_candidates.get_game_by_id")
+    def test_details_reuse_existing_catalog_identity_without_writes_or_fetches(self, fetch):
+        direct = self.game("Already in catalog", 301)
+        alias = self.game("Confirmed Steam catalog game", steam_id=901)
+        confirmed(901, 302)
+        for igdb_id, game in ((301, direct), (302, alias)):
+            self.assertRedirects(self.client.get(self.details_url(igdb_id)), reverse("game_detail", args=[game.pk]))
+        fetch.assert_not_called()
+        alias.refresh_from_db()
+        self.assertIsNone(alias.igdb_id)
+        self.assertEqual(Game.objects.count(), 2)
+
+        self.game("Unverified Steam alias", steam_id=902)
+        confirmed(902, 303, full_game=False)
+        fetch.return_value = {"id": 303, "name": "IGDB preview"}
+        response = self.client.get(self.details_url(303))
+        self.assertContains(response, "<h1>IGDB preview</h1>")
+        self.assertFalse(Game.objects.filter(igdb_id=303).exists())
+        fetch.assert_called_once_with(303)
+
+    @patch("games.services.igdb_recommendation_candidates.get_game_by_id")
+    def test_cold_details_validate_identity_cache_metadata_and_allow_explicit_add(self, fetch):
+        fetch.return_value = {"id": 401, "name": "Fresh preview", "summary": "Details fetched once."}
+        url = self.details_url(401)
+        page = self.client.get(url)
+        self.assertContains(page, "Details fetched once.")
+        self.assertContains(self.client.get(url), "Details fetched once.")
+        fetch.assert_called_once_with(401)
+        self.assertFalse(Game.objects.exists())
+        self.assertFalse(IgdbGameMetadata.objects.exists())
+        add = page.context["recommendation_add_url"]
+        token = page.context["recommendation_add_token"]
+        with patch("games.services.game_import.get_game_by_id", return_value=fetch.return_value) as import_fetch:
+            result = self.client.post(add, {"token": token})
+            self.assertEqual(result.status_code, 200)
+            self.assertTrue(result.json()["created"])
+            entry = LibraryEntry.objects.get()
+            local = reverse("game_detail", args=[entry.game_id])
+            self.assertEqual(result.json()["details_url"], local)
+            self.assertEqual(entry.status, LibraryEntry._meta.get_field("status").get_default())
+            entry.status = "completed"
+            entry.save(update_fields=["status"])
+            reviewed = Review.objects.create(user=self.user, game=entry.game, rating=9)
+            repeated = self.client.post(add, {"token": token}).json()
+            self.assertFalse(repeated["created"])
+            self.assertEqual(repeated["details_url"], local)
+            import_fetch.assert_called_once_with(401)
+        self.assertEqual(LibraryEntry.objects.values_list("status", "added_at").get(), ("completed", entry.added_at))
+        reviewed.refresh_from_db()
+        self.assertEqual(reviewed.rating, 9)
+        self.assertEqual(Game.objects.filter(igdb_id=401).count(), 1)
+        self.assertEqual(LibraryEntry.objects.filter(user=self.user, game__igdb_id=401).count(), 1)
+        self.assertRedirects(self.client.get(url), local)
+        self.assertContains(self.client.get(local), "Added to Library")
+
+    @patch("games.services.igdb_recommendation_candidates.get_game_by_id")
+    def test_details_status_is_read_only_scoped_and_skips_provider(self, fetch):
+        url = self.details_url(410)
+        headers = {"Accept": "application/json"}
+        self.assertEqual(self.client.get(url, headers=headers).json(), {"saved": False, "details_url": None})
+        game = self.game("Catalog game saved meanwhile", 410)
+        LibraryEntry.objects.create(user=self.other, game=game)
+        self.assertEqual(self.client.get(url, headers=headers).json(), {"saved": False, "details_url": None})
+        LibraryEntry.objects.create(user=self.user, game=game)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(url, headers=headers)
+        self.assertEqual(response.json(), {"saved": True, "details_url": reverse("game_detail", args=[game.pk])})
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.assertIn("Accept", response.headers["Vary"])
+        self.assertTrue(all(query["sql"].lstrip().upper().startswith("SELECT") for query in queries))
+        self.assertEqual(self.client.get(self.details_url(410, "invalid"), headers=headers).status_code, 403)
+        fetch.assert_not_called()
+
+    @patch("games.services.igdb_recommendation_candidates.get_game_by_id", return_value={"id": 401, "name": "Preview"})
+    @patch("games.services.game_import.get_game_by_id")
+    def test_preview_add_keeps_signed_steam_hints_and_requires_csrf(self, import_fetch, _):
+        browser = Client(enforce_csrf_checks=True)
+        browser.force_login(self.user)
+        page = browser.get(self.details_url(401, steam_app_ids=(991,)))
+        data = {"token": page.context["recommendation_add_token"]}
+        self.assertEqual(signing.loads(data["token"], salt=ADD_TOKEN_SALT), [self.user.pk, 401, [991]])
+        action = page.context["recommendation_add_url"]
+        self.assertEqual(Client().post(action, data).status_code, 401)
+        self.assertEqual(browser.post(action, data).status_code, 403)
+        game = self.game("Unverified Steam game", steam_id=991)
+        csrf = browser.cookies["csrftoken"].value
+        self.assertEqual(browser.post(action, data, HTTP_X_CSRFTOKEN=csrf).status_code, 409)
+        confirmed(991, 401)
+        added = browser.post(action, data, HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(added.json()["details_url"], reverse("game_detail", args=[game.pk]))
+        self.assertEqual(LibraryEntry.objects.get().game_id, game.pk)
+        self.assertEqual(Game.objects.count(), 1)
+        import_fetch.assert_not_called()
+
+    @patch("games.services.igdb_recommendation_candidates.get_game_by_id")
+    def test_details_reject_invalid_expired_and_add_only_tickets(self, fetch):
+        other_user = signing.dumps([self.other.pk, 401, []], salt=DETAIL_TOKEN_SALT)
+        wrong_id = signing.dumps([self.user.pk, 402, []], salt=DETAIL_TOKEN_SALT)
+        for ticket in ("", "tampered", other_user, wrong_id, self.token(401)):
+            self.assertContains(self.client.get(self.details_url(401, ticket)), "Recommendation link unavailable",
+                                status_code=403)
+        with patch("django.core.signing.time.time", return_value=100):
+            old_url = self.details_url(401)
+        with patch("django.core.signing.time.time", return_value=100 + DETAIL_TOKEN_MAX_AGE + 1):
+            self.assertEqual(self.client.get(old_url).status_code, 403)
+        self.assertEqual(Client().get(self.details_url(401)).status_code, 302)
+        self.assertEqual(self.client.post(self.details_url(401)).status_code, 405)
+        fetch.assert_not_called()
+
+    @patch("games.services.igdb_recommendation_candidates.get_game_by_id")
+    def test_details_handle_missing_invalid_or_temporarily_unavailable_metadata(self, fetch):
+        limited = Response()
+        limited.status_code = 429
+        limited.headers["Retry-After"] = "90"
+        fetch.side_effect = [None, {"id": 499, "name": "Wrong game"}, HTTPError(response=limited)]
+        for igdb_id, code, message in (
+            (401, 404, "Game not found"),
+            (402, 503, "Game details temporarily unavailable"),
+            (403, 503, "Game details temporarily unavailable"),
+        ):
+            for _ in range(2):
+                self.assertContains(self.client.get(self.details_url(igdb_id)), message, status_code=code)
+        self.assertIn(self.client.get(self.details_url(403))["Retry-After"], {"89", "90"})
+        self.assertEqual(fetch.call_count, 3)
+        self.assertFalse(Game.objects.exists())
 
     def test_reason_uses_strongest_net_contribution_and_avoids_claims_from_one_match(self):
         for igdb_id, genre in ((101, 11), (102, 12), (103, 12)):
@@ -281,9 +472,13 @@ class RecommendationViewTests(TestCase):
         self.assertEqual(self.client.post(url, token).status_code, 503)
         limited = Response()
         limited.status_code = 429
+        limited.headers["Retry-After"] = "90"
         for error in (Timeout(), HTTPError(response=limited)):
             get_game.side_effect = error
-            self.assertEqual(self.client.post(url, token).status_code, 503)
+            response = self.client.post(url, token)
+            self.assertEqual(response.status_code, 503)
+            if isinstance(error, HTTPError):
+                self.assertEqual(response["Retry-After"], "90")
         self.assertFalse(Game.objects.exists())
         self.assertFalse(LibraryEntry.objects.exists())
 

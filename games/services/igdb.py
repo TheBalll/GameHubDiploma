@@ -1,14 +1,20 @@
 import re
 import time
 from datetime import UTC, datetime
+from math import ceil
 from threading import Lock
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
+
+from .retry_after import provider_retry_seconds
 
 
 IGDB_API_URL = "https://api.igdb.com/v4"
 TWITCH_TOKEN_URL = "https://id.twitch.tv/oauth2/token"
+HTTP_TIMEOUT = (3.05, 10)
+RATE_LIMIT_KEY = "gamehub:igdb:retry"
 ID_LIST_FIELDS = ("genres", "themes", "game_modes", "keywords", "similar_games")
 RATING_FIELDS = ("rating", "aggregated_rating", "total_rating")
 METADATA_FIELDS = (
@@ -60,43 +66,77 @@ def get_access_token():
             "client_secret": settings.IGDB_CLIENT_SECRET,
             "grant_type": "client_credentials",
         },
-        timeout=15,
+        timeout=HTTP_TIMEOUT,
+        allow_redirects=False,
     )
 
     response.raise_for_status()
     token_data = response.json()
 
-    _access_token = token_data["access_token"]
-    _token_expires_at = (
-        time.time() + token_data["expires_in"] - 60
-    )
+    token = token_data.get("access_token") if isinstance(token_data, dict) else None
+    lifetime = token_data.get("expires_in") if isinstance(token_data, dict) else None
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
+        raise ValueError("IGDB authentication returned an invalid token.")
+    if type(lifetime) is not int or not 0 < lifetime <= 2**31 - 1:
+        raise ValueError("IGDB authentication returned an invalid token lifetime.")
+    _access_token = token
+    _token_expires_at = time.time() + lifetime - min(60, lifetime / 2)
 
     return _access_token
 
 
-def query_igdb(endpoint, query):
-    """Send an authenticated query, with process-local pacing."""
+def _send_query(endpoint, query, token):
     global _next_query_at
 
-    with _query_lock:
-        token = get_access_token()
-        delay = _next_query_at - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
+    delay = _next_query_at - time.monotonic()
+    if delay > 0:
+        time.sleep(delay)
+    _next_query_at = time.monotonic() + _query_interval
+    return requests.post(
+        f"{IGDB_API_URL}/{endpoint}",
+        headers={"Client-ID": settings.IGDB_CLIENT_ID, "Authorization": f"Bearer {token}"},
+        data=query, timeout=HTTP_TIMEOUT, allow_redirects=False,
+    )
 
-        _next_query_at = time.monotonic() + _query_interval
-        response = requests.post(
-            f"{IGDB_API_URL}/{endpoint}",
-            headers={
-                "Client-ID": settings.IGDB_CLIENT_ID,
-                "Authorization": f"Bearer {token}",
-            },
-            data=query,
-            timeout=15,
-        )
 
-    response.raise_for_status()
-    return response.json()
+def query_igdb(endpoint, query):
+    """Run a read-only query, renewing a rejected token at most once."""
+    global _access_token, _token_expires_at
+
+    if not _query_lock.acquire(timeout=5):
+        raise requests.Timeout("IGDB is busy.")
+    try:
+        restriction = cache.get(RATE_LIMIT_KEY)
+        if restriction:
+            status, deadline = restriction
+            remaining = ceil(deadline - time.time())
+            if remaining > 0:
+                limited = requests.Response()
+                limited.status_code = status
+                limited.headers["Retry-After"] = str(remaining)
+                raise requests.HTTPError("IGDB is temporarily unavailable.", response=limited)
+        try:
+            response = _send_query(endpoint, query, get_access_token())
+            if response.status_code == 401:
+                _access_token = None
+                _token_expires_at = 0
+                response = _send_query(endpoint, query, get_access_token())
+                if response.status_code == 401:
+                    _access_token = None
+                    _token_expires_at = 0
+            response.raise_for_status()
+            rows = response.json()
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise ValueError("IGDB returned an invalid result list.")
+            return rows
+        except requests.HTTPError as error:
+            now = datetime.now(UTC)
+            delay = provider_retry_seconds(error, now)
+            if delay is not None:
+                cache.set(RATE_LIMIT_KEY, (error.response.status_code, now.timestamp() + delay), timeout=delay)
+            raise
+    finally:
+        _query_lock.release()
 
 
 def get_games(limit=10, offset=0):
@@ -146,6 +186,9 @@ def search_games(name, limit=5):
     """
 
     games = query_igdb("games", query)
+    if any(type(game.get("id")) is not int or not 0 < game["id"] <= 2**63 - 1
+           or not isinstance(game.get("name"), str) or not game["name"].strip() for game in games):
+        raise ValueError("IGDB returned an invalid search result.")
 
     # Normalize the searched title
     search_name = " ".join(

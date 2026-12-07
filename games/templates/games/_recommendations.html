@@ -1,5 +1,7 @@
 <section class="gh-section gh-recommendations" aria-labelledby="recommendations-title"
-    {% if user.is_authenticated %}data-recommendations data-url="{% url 'recommendation_data' %}"{% endif %}>
+    {% if user.is_authenticated %}
+        data-recommendations data-url="{% url 'recommendation_data' %}" data-library-account="{{ user.pk }}"
+    {% endif %}>
     <div class="gh-section-header">
         <div>
             <h2 id="recommendations-title">Recommended Games</h2>

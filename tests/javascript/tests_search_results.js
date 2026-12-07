@@ -22,7 +22,7 @@ class Element {
     insertAdjacentElement() {}
 }
 
-async function loadSearch(canImport, game, importStatus = 200) {
+async function loadSearch(canImport, game, importStatus = 200, externalUnavailable = false) {
     const elements = {};
     for (const suffix of ["app", "query", "genre", "sort", "grid", "count", "form"]) {
         elements[`search-page-${suffix}`] = new Element("div");
@@ -30,6 +30,7 @@ async function loadSearch(canImport, game, importStatus = 200) {
     elements["search-page-app"].dataset = {apiUrl: "/search/", loginUrl: "/login/", canImport: String(canImport)};
     const location = {href: "https://example.test/search/", search: ""};
     const calls = [];
+    let onIntersection;
     script.runInNewContext({
         document: {
             getElementById: id => elements[id],
@@ -42,19 +43,30 @@ async function loadSearch(canImport, game, importStatus = 200) {
             addEventListener: (name, callback) => callback(),
         },
         window: {location, history: {replaceState() {}}},
-        URL, URLSearchParams, AbortController,
-        IntersectionObserver: class { observe() {} },
+        URL, URLSearchParams, AbortController, AbortSignal,
+        IntersectionObserver: class {
+            constructor(callback) { onIntersection = callback; }
+            observe() {}
+        },
         fetch: async (url, options) => {
             calls.push({url, options});
             if (url.startsWith("/search/?")) {
-                return {ok: true, json: async () => ({games: [game], genres: [], page: 1, has_next: false, count: 1})};
+                const page = Number(new URL(url, location.href).searchParams.get("page"));
+                return {ok: true, json: async () => ({
+                    games: [game], genres: [], page, count: 1,
+                    has_next: externalUnavailable && page === 1,
+                    external_unavailable: externalUnavailable,
+                })};
             }
             return {ok: importStatus === 200, status: importStatus, json: async () => ({success: true, url: "/games/42/"})};
         },
     });
     await new Promise(resolve => setImmediate(resolve));
     const [fragment] = elements["search-page-grid"].children;
-    return {action: fragment.children[0].children[1].children.at(-1), calls, location};
+    return {
+        action: fragment.children[0].children[1].children.at(-1),
+        calls, location, onIntersection, count: elements["search-page-count"],
+    };
 }
 
 test("guest search opens an external provider or sign-in without an import request", async () => {
@@ -87,4 +99,13 @@ test("search import sends an expired session to sign-in", async () => {
     await action.events.click();
     assert.equal(calls[1].url, "/games/import-igdb/123/");
     assert.equal(location.href, "/login/");
+});
+
+test("a partial search reports the provider failure and still loads the next page", async () => {
+    const {calls, onIntersection, count} = await loadSearch(false, {source: "local", id: 123, title: "Fixture"}, 200, true);
+    assert.match(count.textContent, /Some search sources are temporarily unavailable/);
+    onIntersection([{isIntersecting: true}]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].url, /[?&]page=2/);
 });

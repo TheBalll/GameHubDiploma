@@ -12,7 +12,13 @@
     const feedback = section.querySelector("[data-recommendation-feedback]");
     const template = section.querySelector("[data-recommendation-card]");
     const csrfToken = section.querySelector("[name=csrfmiddlewaretoken]").value;
+    const {url, libraryAccount} = section.dataset;
+    const revisionHeader = "X-GameHub-Library-Revision";
     let loading = false;
+    let revision;
+    let adding = 0;
+    let refreshRequested = false;
+    let restored = false;
 
     function showState(text, action = "") {
         message.textContent = text;
@@ -22,16 +28,18 @@
     }
 
     async function addGame(game, card, button) {
-        if (button.disabled) return;
+        if (button.disabled || loading || refreshRequested) return;
         const errorMessage = card.querySelector("[data-card-error]");
         button.disabled = true;
         button.textContent = "Adding…";
         errorMessage.hidden = true;
+        adding += 1;
 
         try {
             const response = await fetch(game.add_url, {
                 method: "POST",
                 credentials: "same-origin",
+                signal: AbortSignal.timeout(35000),
                 headers: {
                     "Accept": "application/json",
                     "X-CSRFToken": csrfToken,
@@ -45,6 +53,10 @@
             }
 
             const result = await response.json().catch(() => null);
+            if (response.status === 403 && result?.code === "token_expired") {
+                showState("This recommendation expired. Refresh your recommendations and try again.", "retry");
+                return;
+            }
             if (!response.ok || result?.success !== true) {
                 errorMessage.textContent = result?.error || "Unable to add the game. Please try again.";
                 errorMessage.hidden = false;
@@ -70,6 +82,10 @@
         } finally {
             button.disabled = false;
             button.textContent = "Add to Library";
+            adding -= 1;
+            if (!adding && refreshRequested) {
+                void loadRecommendations(true);
+            }
         }
     }
 
@@ -77,13 +93,21 @@
         const card = template.content.firstElementChild.cloneNode(true);
         const link = card.querySelector("[data-card-link]");
         const name = card.querySelector("[data-card-title]");
-        if (game.game_url) {
-            link.href = game.game_url;
-            link.textContent = game.title;
-            link.hidden = false;
-            name.hidden = true;
-        } else {
-            name.textContent = game.title;
+        // Details are served by GameHub. The Add button remains a separate action.
+        name.textContent = game.title;
+        if (typeof game.game_url === "string" && game.game_url.startsWith("/")) {
+            try {
+                const page = new URL(window.location.href);
+                const details = new URL(game.game_url, page);
+                if (details.origin === page.origin) {
+                    link.href = details.href;
+                    link.textContent = game.title;
+                    link.hidden = false;
+                    name.hidden = true;
+                }
+            } catch {
+                // Keep the readable title when the URL is malformed.
+            }
         }
 
         const image = card.querySelector("[data-card-cover]");
@@ -127,23 +151,46 @@
         return card;
     }
 
-    async function loadRecommendations() {
-        if (loading) return;
+    function showCards() {
+        grid.hidden = !grid.children.length;
+        showState(grid.hidden ? "No eligible games to show right now." : "");
+    }
+
+    async function loadRecommendations(revalidate = false) {
+        if (revalidate) grid.hidden = true;
+        if (adding || loading) {
+            if (revalidate) refreshRequested = true;
+            return;
+        }
+        refreshRequested = false;
         loading = true;
         grid.setAttribute("aria-busy", "true");
         showState("Loading recommendations…");
 
         try {
-            const response = await fetch(section.dataset.url, {
+            const headers = {"Accept": "application/json", "X-GameHub-Account": libraryAccount};
+            if (revalidate && revision) headers[revisionHeader] = revision;
+            const response = await fetch(url, {
                 credentials: "same-origin",
-                headers: {"Accept": "application/json"},
+                cache: "no-store",
+                signal: AbortSignal.timeout(15000),
+                headers,
             });
+            if (refreshRequested) return;
             if (response.status === 401 || response.redirected) {
+                grid.replaceChildren();
+                grid.hidden = true;
+                revision = undefined;
                 showState("Sign in to see your recommendations.", "sign-in");
+                return;
+            }
+            if (response.status === 204) {
+                showCards();
                 return;
             }
             if (!response.ok) throw new Error("Unable to load recommendations.");
             const result = await response.json();
+            if (refreshRequested) return;
             const personalized = result.mode === "personalized";
             if ((!personalized && result.mode !== "general") || !Array.isArray(result.items)) {
                 throw new Error("Invalid recommendations response.");
@@ -154,16 +201,24 @@
                 : "General picks from the GameHub catalog.";
             description.hidden = false;
             grid.replaceChildren(...result.items.map(game => gameCard(game, personalized)));
-            grid.hidden = !result.items.length;
-            showState(result.items.length ? "" : "No eligible games to show right now.");
+            revision = response.headers.get(revisionHeader);
+            showCards();
         } catch {
             showState("Unable to load games. Please try again.", "retry");
         } finally {
             loading = false;
             grid.setAttribute("aria-busy", "false");
+            if (refreshRequested) void loadRecommendations(true);
         }
     }
 
-    retry.addEventListener("click", loadRecommendations);
-    loadRecommendations();
+    retry.addEventListener("click", () => loadRecommendations());
+    window.addEventListener("pagehide", () => { restored = false; });
+    window.addEventListener("pageshow", event => {
+        if (event.persisted && !restored) {
+            restored = true;
+            void loadRecommendations(true);
+        }
+    });
+    void loadRecommendations();
 })();

@@ -9,7 +9,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from requests import RequestException
 
-from .metadata_enrichment import _retry_after_seconds
+from .retry_after import provider_retry_seconds
 from .upcoming_games import (
     EXACT_FORMAT,
     LATER_GAME_LIMIT,
@@ -122,13 +122,8 @@ def _stale_or_unavailable(current, retry_after):
 
 def _back_off(key, error, delay):
     failed_at = timezone.now().astimezone(UTC)
-    response = error.response if isinstance(error, RequestException) else None
-    if response is not None and response.status_code == 429:
-        header = response.headers.get("Retry-After")
-        if header:
-            delay = max(1, _retry_after_seconds(header, failed_at))
-    # Keep an unrepresentably long upstream deadline from overflowing the cache timeout.
-    delay = min(delay, int((datetime.max.replace(tzinfo=UTC) - failed_at).total_seconds()) - 1)
+    if delay_from_provider := provider_retry_seconds(error, failed_at):
+        delay = delay_from_provider
     cache.set(key, failed_at.timestamp() + delay, timeout=delay)
 
 

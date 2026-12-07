@@ -20,6 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let enriching = false;
     let busy = false;
     let updatingSettings = false;
+    let syncNeedsVerification = false;
     let message = "";
     let autoTimer, retryTimer, statusTimer;
     let nextCheck = 0;
@@ -142,6 +143,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function applyState(value) {
+        if (typeof value?.connected !== "boolean" || !Number.isInteger(value.games_count)) {
+            throw new Error("Invalid Steam status");
+        }
         const changed = state && (value.last_synced_at !== state.last_synced_at || value.connection_id !== state.connection_id);
         if (state?.lease_expires_at !== value.lease_expires_at) polls = 0;
         state = value;
@@ -158,12 +162,18 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const response = await fetch(bootstrap.dataset.enrichUrl, {
                 method: "POST", headers, body: new FormData(bootstrap),
+                signal: AbortSignal.timeout(60000),
             });
-            if (response.ok && !response.redirected && (await response.json()).changed) {
-                void refreshLibrary();
+            if (!response.ok || response.redirected) throw new Error("Could not refresh game details");
+            const result = await response.json();
+            if (result.changed) void refreshLibrary();
+            if (result.outcome === "partial") {
+                message = "Steam library is available. Some game details could not be refreshed.";
+                render();
             }
         } catch {
-            // The saved Steam library is available even if enrichment fails.
+            message = "Steam library is available. Game details could not be refreshed.";
+            render();
         } finally {
             enriching = false;
         }
@@ -175,14 +185,30 @@ document.addEventListener("DOMContentLoaded", () => {
         message = "";
         render();
         try {
+            if (syncNeedsVerification) {
+                const status = await fetch(bootstrap.dataset.statusUrl, {headers, signal: AbortSignal.timeout(10000)});
+                if (status.redirected || status.status === 401) {
+                    message = "Your session ended. Sign in again to sync Steam.";
+                    return;
+                }
+                if (!status.ok) throw new Error("Could not verify Steam status");
+                const lastAttempt = state?.last_sync_attempt_at;
+                applyState(await status.json());
+                syncNeedsVerification = false;
+                if (!state.connected || timestamp(state.lease_expires_at) > now() ||
+                    timestamp(state.next_allowed_at) > now() || state.last_sync_attempt_at !== lastAttempt) return;
+            }
             const data = new FormData(bootstrap);
             data.set("mode", mode);
-            const response = await fetch(bootstrap.action, {method: "POST", headers, body: data});
-            if (response.redirected) {
+            const response = await fetch(bootstrap.action, {
+                method: "POST", headers, body: data, signal: AbortSignal.timeout(90000),
+            });
+            if (response.redirected || response.status === 401) {
                 message = "Your session ended. Sign in again to sync Steam.";
                 return;
             }
             const result = await response.json();
+            if (typeof result?.outcome !== "string") throw new Error("Invalid sync response");
             if (result.steam) applyState(result.steam);
             if (mode === "manual" || result.outcome === "success" || !response.ok) message = result.message;
             if (mode === "initial" && !["syncing", "busy", "cooldown"].includes(result.outcome)) initialCheck = false;
@@ -191,7 +217,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 enrichmentPending = Boolean(bootstrap.dataset.enrichUrl);
             }
         } catch {
-            message = "Could not reach GameHub to sync Steam. Please try again.";
+            syncNeedsVerification = true;
+            message = "Could not confirm the sync result. Try again to check the current status.";
         } finally {
             busy = false;
             resume();
@@ -202,7 +229,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (busy || updatingSettings || !isActive()) return;
         polls += 1;
         try {
-            const response = await fetch(bootstrap.dataset.statusUrl, {headers});
+            const response = await fetch(bootstrap.dataset.statusUrl, {headers, signal: AbortSignal.timeout(10000)});
             if (response.ok && !response.redirected && !busy && !updatingSettings) {
                 const value = await response.json();
                 if (!busy && !updatingSettings) {

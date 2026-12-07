@@ -15,6 +15,8 @@ urlpatterns = [
         name='add_upcoming_igdb_game',
     ),
     path('recommendations/data/', recommendation_views.recommendation_data, name='recommendation_data'),
+    path('recommendations/igdb/<int:igdb_id>/', recommendation_views.recommended_igdb_details,
+         name='recommended_igdb_details'),
     path(
         'recommendations/igdb/<int:igdb_id>/add/',
         recommendation_views.add_recommended_igdb_game,

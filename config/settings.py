@@ -36,6 +36,7 @@ def _environment_list(name):
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", *_environment_list("DJANGO_ALLOWED_HOSTS")]
 CSRF_TRUSTED_ORIGINS = _environment_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+CSRF_FAILURE_VIEW = "config.error_views.csrf_failure"
 
 # Codespaces forwards the default Django port through an exact HTTPS hostname.
 codespace_name = os.getenv("CODESPACE_NAME", "").strip().lower()

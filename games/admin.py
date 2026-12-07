@@ -1,9 +1,11 @@
 from django import forms
 from django.contrib import admin
+from django.db import OperationalError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 
 from .models import Game, Review, LibraryEntry, FriendRequest
+from .http_errors import database_busy_response
 from .services.catalog_identity import CatalogConflict, validate_admin_catalog_ids, write_catalog
 
 
@@ -44,7 +46,10 @@ class CatalogWriteAdmin(admin.ModelAdmin):
         changeform = super().changeform_view
         if request.method == "POST":
             # Lock before Django reloads the record and validates the bound form.
-            return write_catalog(lambda: changeform(request, object_id, form_url, extra_context))
+            try:
+                return write_catalog(lambda: changeform(request, object_id, form_url, extra_context))
+            except OperationalError as error:
+                return database_busy_response(error, message="The catalog is busy right now. Please try again.")
         return changeform(request, object_id, form_url, extra_context)
 
 

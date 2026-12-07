@@ -29,6 +29,8 @@
     let pending = null;
     let next = null;
     let retryNext = false;
+    let retryAt = 0;
+    let retryTimer;
     let timer;
 
     const observer = sentinel && typeof IntersectionObserver === "function"
@@ -281,9 +283,28 @@
     }
 
     function state(message = "", retry = false) {
+        clearTimeout(retryTimer);
         find("state").hidden = !message;
         find("message").textContent = message;
         find("retry").hidden = !retry;
+        if (retry) updateRetry();
+    }
+
+    function updateRetry() {
+        const button = find("retry");
+        const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+        button.disabled = remaining > 0;
+        button.textContent = remaining ? `Try again in ${remaining}s` : "Try Again";
+        if (remaining) retryTimer = setTimeout(updateRetry, 1000);
+    }
+
+    function rememberRetry(response) {
+        if (response.status !== 503 && response.status !== 429) return;
+        const header = response.headers?.get("Retry-After");
+        if (!header) return;
+        const now = Date.now();
+        const until = /^\d+$/.test(header) ? now + Number(header) * 1000 : Date.parse(header);
+        if (Number.isFinite(until) && until > now) retryAt = until;
     }
 
     function option(value, label) {
@@ -392,7 +413,14 @@
     }
 
     async function loadPage(cursor = null) {
-        if (pending) return;
+        if (pending || awaitingMonth()) return;
+        if (retryAt > Date.now()) {
+            retryNext = !!cursor;
+            state("Upcoming games are temporarily unavailable.", true);
+            grid.setAttribute("aria-busy", "false");
+            syncMore();
+            return;
+        }
         const controller = new AbortController();
         const selection = filters;
         pending = controller;
@@ -403,15 +431,17 @@
         try {
             const version = cursor?.version || catalogVersion;
             const response = await fetch(dataURL(selection, cursor, {version}), {
-                signal: controller.signal, credentials: "same-origin", headers: {"Accept": "application/json"},
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+                credentials: "same-origin", headers: {"Accept": "application/json"},
             });
             const result = await response.json().catch(() => null);
             if (pending !== controller) return;
+            rememberRetry(response);
             if (version && response.status === 409 && result?.restart === true) {
                 catalogVersion = null;
                 return resetResults();
             }
-            if (!response.ok || !Array.isArray(result?.items) || !Number.isInteger(result.total)) {
+            if (!response.ok || !Array.isArray(result?.items) || !Number.isInteger(result.total) || result.total < 0) {
                 throw new Error("Invalid catalog response");
             }
             if (version && result.catalog_version !== version) {
@@ -440,18 +470,25 @@
             }
 
             const cards = [];
+            const addedIds = new Set();
+            let validItems = 0;
             for (const game of result.items) {
-                if (!game || !Number.isInteger(game.igdb_id) || game.igdb_id < 1 || shown.has(game.igdb_id)
+                if (!game || !Number.isInteger(game.igdb_id) || game.igdb_id < 1
                     || typeof game.title !== "string" || !game.title.trim()
                     || game.release?.precision === "TBD"
                     || typeof game.release?.display_date !== "string" || !game.release.display_date.trim()) continue;
+                validItems += 1;
+                if (shown.has(game.igdb_id) || addedIds.has(game.igdb_id)) continue;
                 cards.push(makeCard(game, selection));
-                shown.add(game.igdb_id);
+                addedIds.add(game.igdb_id);
             }
+            if (result.items.length && !validItems) throw new Error("Invalid catalog cards");
             grid.append(...cards);
+            for (const id of addedIds) shown.add(id);
             next = following;
             if (form) showText(find("count"), result.total + (result.total === 1 ? " result" : " results"));
             const notes = [];
+            if (validItems !== result.items.length) notes.push("Some releases could not be displayed.");
             if (result.cache?.freshness === "stale") {
                 notes.push("Showing the last available release data.");
             }

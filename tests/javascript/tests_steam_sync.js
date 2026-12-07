@@ -68,7 +68,7 @@ function harness({ login = false, auto = false, periodic = true, focused = true,
     let refreshes = 0;
     document.addEventListener("gamehub:steam-library-changed", () => { refreshes++; });
     runInNewContext(script, {
-        document, window, Intl,
+        document, window, Intl, AbortSignal,
         Date: { parse: Date.parse, now: () => time + clockOffset },
         performance: { now: () => time - now },
         Event: class { constructor(type) { this.type = type; } },
@@ -186,6 +186,17 @@ test("another tab finishing a sync updates the visible library through the statu
     assert.deepEqual(app.calls, [["/steam/sync/status/", undefined]]);
     assert.equal(app.refreshes(), 1);
     assert.equal(app.fields["sync-now"].disabled, false);
+});
+
+test("checks server state after a lost sync response without repeating the POST", async () => {
+    const app = harness({periodic: false});
+    app.replies.push(null);
+    await app.submit();
+    assert.match(app.fields.message.textContent, /Could not confirm/);
+    app.replies.push({...app.state, last_sync_attempt_at: iso(now), last_synced_at: iso(now), games_count: 8});
+    await app.submit();
+    assert.deepEqual(app.calls, [["/steam/sync/", "manual"], ["/steam/sync/status/", undefined]]);
+    assert.equal(app.fields.count.textContent, "8");
 });
 
 test("toggle waits for the server and opening confirmation does not disconnect", async () => {

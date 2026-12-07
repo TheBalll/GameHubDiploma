@@ -17,7 +17,7 @@ class Element {
     }
 
     addEventListener(name, handler) { this.events[name] = handler; }
-    fire(name) { return this.events[name]?.(); }
+    fire(name, event) { return this.events[name]?.(event); }
     setAttribute(name, value) { this.attributes[name] = value; }
     focus() { this.focused = true; }
     querySelector(selector) { return this.nodes[selector]; }
@@ -34,7 +34,11 @@ class Element {
 }
 
 const nextTick = () => new Promise(resolve => setImmediate(resolve));
-const response = (payload, status = 200) => ({ok: status >= 200 && status < 300, status, json: async () => payload});
+const revisionHeader = "X-GameHub-Library-Revision";
+const response = (payload, status = 200, revision = "library-before") => ({
+    ok: status >= 200 && status < 300, status, json: async () => payload,
+    headers: new Headers({[revisionHeader]: revision}),
+});
 const localGame = (overrides = {}) => ({
     title: "Catalog Game", cover: null, genres: [], release_year: null, match_score: null, reason: null,
     game_url: "/games/1/", add_url: "/games/1/add-to-library/", add_token: null, ...overrides,
@@ -52,7 +56,7 @@ function makeCard() {
 
 function setup(...replies) {
     const section = new Element();
-    section.dataset = {url: "/recommendations/data/"};
+    section.dataset = {url: "/recommendations/data/", libraryAccount: "42"};
     section.nodes = {"h2": new Element(), "a[href]": new Element()};
     const get = name => section.nodes[`[data-recommendation-${name}]`];
     for (const name of ["description", "grid", "state", "message", "retry", "sign-in", "feedback", "card"]) {
@@ -64,8 +68,11 @@ function setup(...replies) {
     get("grid").nodes = {};
     const document = {querySelector: selector => selector === "[data-recommendations]" ? section : null};
     const calls = [];
+    const browser = new Element();
+    browser.location = {href: "http://localhost/"};
+    Object.defineProperty(browser, "sessionStorage", {get() { throw new Error("Storage blocked"); }});
     code.runInNewContext({
-        document, URL, URLSearchParams, window: {location: {href: "http://localhost/"}},
+        document, URL, URLSearchParams, AbortSignal, window: browser,
         fetch: async (url, options) => {
             calls.push({url, options});
             assert.ok(replies.length, "Unexpected request");
@@ -73,7 +80,9 @@ function setup(...replies) {
             return typeof reply === "function" ? reply() : reply;
         },
     });
-    return {calls, get, document, title: section.nodes.h2};
+    const restore = (persisted = true) => browser.fire("pageshow", {persisted});
+    const leave = () => browser.fire("pagehide", {persisted: true});
+    return {calls, get, document, title: section.nodes.h2, restore, leave};
 }
 
 test("shows asynchronous loading and renders personalized data as text", async () => {
@@ -83,6 +92,8 @@ test("shows asynchronous loading and renders personalized data as text", async (
     assert.equal(get("message").textContent, "Loading recommendations…");
     assert.equal(get("grid").attributes["aria-busy"], "true");
     assert.equal(calls[0].url, "/recommendations/data/");
+    assert.equal(calls[0].options.headers["X-GameHub-Account"], "42");
+    assert.equal(calls[0].options.cache, "no-store");
     finish(response({mode: "personalized", items: [localGame({
         title: "<strong>Real title</strong>", genres: ["Adventure"], release_year: 2020,
         cover: "https://example.test/cover.jpg", match_score: 95, reason: "Matches your preferred genres.",
@@ -91,6 +102,7 @@ test("shows asynchronous loading and renders personalized data as text", async (
 
     const card = get("grid").children[0];
     assert.equal(card.querySelector("[data-card-link]").textContent, "<strong>Real title</strong>");
+    assert.equal(card.querySelector("[data-card-link]").href, "http://localhost/games/1/");
     assert.equal(card.querySelector("[data-card-meta]").textContent, "Adventure · 2020");
     assert.equal(card.querySelector("[data-card-match]").textContent, "95% Match");
     assert.equal(card.querySelector("[data-card-reason]").textContent, "Matches your preferred genres.");
@@ -99,6 +111,120 @@ test("shows asynchronous loading and renders personalized data as text", async (
     card.querySelector("[data-card-cover]").fire("error");
     assert.equal(card.querySelector("[data-card-cover]").hidden, true);
     assert.equal(card.querySelector("[data-card-placeholder]").hidden, false);
+});
+
+test("refreshes a restored Home once after a confirmed library change and replaces its cards", async () => {
+    let update;
+    const catalog = localGame();
+    const external = localGame({title: "IGDB Game", game_url: "/recommendations/igdb/9/?ticket=preview"});
+    const app = setup(
+        response({mode: "personalized", items: [catalog, external]}),
+        new Promise(resolve => { update = resolve; }),
+    );
+    await nextTick();
+    app.leave();
+    app.restore();
+    app.restore();
+    assert.equal(app.get("grid").hidden, true);
+    assert.equal(app.calls.length, 2);
+    assert.equal(app.calls[1].options.headers[revisionHeader], "library-before");
+    const remaining = localGame({title: "Current game"});
+    update(response({mode: "personalized", items: [remaining]}, 200, "library-after"));
+    await nextTick();
+    const cards = app.get("grid").children;
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].querySelector("[data-card-link]").textContent, "Current game");
+    assert.equal(app.get("grid").hidden, false);
+    app.restore();
+    assert.equal(app.calls.length, 2);
+});
+
+test("checks once on Back and reuses the cards after a 204; initial pageshow makes no extra request", async () => {
+    const app = setup(response({mode: "general", items: [localGame()]}), response(null, 204));
+    await nextTick();
+    const before = app.get("grid").children[0];
+    app.restore(false);
+    assert.equal(app.calls.length, 1);
+    app.leave();
+    app.restore();
+    app.restore();
+    await nextTick();
+    assert.equal(app.calls.length, 2);
+    assert.equal(app.calls[1].options.headers[revisionHeader], "library-before");
+    assert.equal(app.get("grid").children.length, 1);
+    assert.equal(app.get("grid").children[0], before);
+    assert.equal(app.get("grid").hidden, false);
+});
+
+test("keeps stale recommendations hidden after a temporary failure and retries only on request", async () => {
+    const app = setup(
+        response({mode: "general", items: [localGame()]}),
+        response({}, 503),
+        response({mode: "general", items: []}),
+    );
+    await nextTick();
+    app.leave();
+    app.restore();
+    await nextTick();
+    assert.equal(app.get("grid").hidden, true);
+    assert.equal(app.get("retry").hidden, false);
+    app.restore();
+    assert.equal(app.calls.length, 2);
+    await app.get("retry").fire("click");
+    assert.equal(app.calls.length, 3);
+    assert.equal(app.get("grid").children.length, 0);
+    assert.equal(app.get("retry").hidden, true);
+});
+
+test("discards a response from an earlier visit and checks once after the next restoration", async () => {
+    let update;
+    const app = setup(
+        response({mode: "general", items: [localGame()]}),
+        new Promise(resolve => { update = resolve; }),
+        response({mode: "general", items: []}),
+    );
+    await nextTick();
+    app.leave();
+    app.restore();
+    app.leave();
+    app.restore();
+    assert.equal(app.calls.length, 2);
+    update(response({mode: "general", items: [localGame()]}));
+    await nextTick();
+    assert.equal(app.calls.length, 3);
+    assert.equal(app.get("grid").children.length, 0);
+    app.restore();
+    assert.equal(app.calls.length, 3);
+});
+
+test("a restored page refreshes safely when browser storage is blocked", async () => {
+    const app = setup(response({mode: "general", items: [localGame()]}), response({}, 401));
+    await nextTick();
+    app.leave();
+    app.restore();
+    await nextTick();
+    assert.equal(app.calls.length, 2);
+    assert.equal(app.get("grid").children.length, 0);
+    assert.equal(app.get("sign-in").hidden, false);
+});
+
+test("defers a refresh until an Add directly on Home has completed", async () => {
+    let finish;
+    const app = setup(
+        response({mode: "general", items: [localGame()]}),
+        new Promise(resolve => { finish = resolve; }),
+        response({mode: "general", items: []}),
+    );
+    await nextTick();
+    const add = app.get("grid").children[0].querySelector("[data-card-add]").fire("click");
+    app.leave();
+    app.restore();
+    assert.equal(app.calls.length, 2);
+    finish(response({success: true, created: true}));
+    await add;
+    await nextTick();
+    assert.equal(app.calls.length, 3);
+    assert.equal(app.get("grid").children.length, 0);
 });
 
 test("labels the general selection and hides absent or unavailable information", async () => {
@@ -134,17 +260,34 @@ test("shows a sign-in link for an expired session", async () => {
     assert.equal(get("retry").hidden, true);
 });
 
+test("refreshes recommendations on request after an action token expires", async () => {
+    const {get, calls} = setup(
+        response({mode: "personalized", items: [localGame({add_token: "expired"})]}),
+        response({code: "token_expired"}, 403),
+        response({mode: "general", items: []}),
+    );
+    await nextTick();
+    await get("grid").children[0].querySelector("[data-card-add]").fire("click");
+    assert.equal(get("retry").hidden, false);
+    assert.equal(calls.length, 2);
+    await get("retry").fire("click");
+    assert.equal(calls[2].url, "/recommendations/data/");
+});
+
 test("adds an external game once with its token and CSRF and keeps the other cards", async () => {
     let finish;
     const pending = new Promise(resolve => { finish = resolve; });
     const {get, calls} = setup(response({mode: "personalized", items: [
-        localGame({title: "External Game", game_url: null, add_url: "/recommendations/igdb/2/add/",
+        localGame({title: "External Game", game_url: "/recommendations/igdb/2/?ticket=preview", add_url: "/recommendations/igdb/2/add/",
                    add_token: "signed-ticket", match_score: null}),
         localGame(),
     ]}), pending);
     await nextTick();
     const [card, other] = get("grid").children;
-    assert.equal(card.querySelector("[data-card-link]").hidden, true);
+    const link = card.querySelector("[data-card-link]");
+    assert.equal(link.hidden, false);
+    assert.equal(link.href, "http://localhost/recommendations/igdb/2/?ticket=preview");
+    assert.equal(calls.length, 1);
     assert.equal(card.querySelector("[data-card-match]").hidden, true);
     const button = card.querySelector("[data-card-add]");
     const adding = button.fire("click");
@@ -159,6 +302,20 @@ test("adds an external game once with its token and CSRF and keeps the other car
     assert.deepEqual(get("grid").children, [other]);
     assert.match(get("feedback").textContent, /was added to My Library/);
     assert.equal(calls.length, 2);
+});
+
+test("keeps titles readable and separate from Add when an unsafe details URL is supplied", async () => {
+    const {get, calls} = setup(response({mode: "personalized", items: [
+        localGame({game_url: "//external.invalid/path"}),
+        localGame({game_url: "javascript:alert(1)"}),
+    ]}));
+    await nextTick();
+    for (const card of get("grid").children) {
+        assert.equal(card.querySelector("[data-card-link]").hidden, true);
+        assert.equal(card.querySelector("[data-card-title]").hidden, false);
+        assert.equal(card.querySelector("[data-card-add]").hidden, false);
+    }
+    assert.equal(calls.length, 1);
 });
 
 test("keeps a failed local card retryable and handles an already saved result", async () => {

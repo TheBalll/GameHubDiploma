@@ -51,6 +51,7 @@ document.addEventListener("DOMContentLoaded", function () {
     let hasNextPage = false;
     let isLoading = false;
     let searchVersion = 0;
+    let retryLoadMore = false;
 
     // INFINITE SCROLL TRIGGER
     const loadMoreTrigger = document.createElement("div");
@@ -77,6 +78,7 @@ document.addEventListener("DOMContentLoaded", function () {
     loadMoreTrigger.appendChild(retryButton);
 
     function setLoadingMessage(message) {
+        retryButton.style.display = "none";
         loadMoreTrigger.replaceChildren();
 
         if (message) {
@@ -84,11 +86,12 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    function showRetryButton() {
+    function showRetryButton(loadMore, text) {
+        retryLoadMore = loadMore;
         loadMoreTrigger.replaceChildren();
 
         const message = document.createElement("p");
-        message.textContent = "Could not load more games.";
+        message.textContent = text;
 
         retryButton.style.display = "inline-block";
 
@@ -362,7 +365,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const response = await fetch(
                 `${apiUrl}?${params.toString()}`,
                 {
-                    signal: controller.signal,
+                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
                     headers: {
                         "Accept": "application/json"
                     }
@@ -381,6 +384,9 @@ document.addEventListener("DOMContentLoaded", function () {
             if (version !== searchVersion) {
                 return;
             }
+            if (!Array.isArray(data?.games) || !Array.isArray(data.genres)) {
+                throw new Error("Invalid search response");
+            }
 
             populateGenres(data.genres);
 
@@ -390,8 +396,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (data.games.length === 0 && !loadMore) {
                 showMessage(
-                    "No games found",
-                    "Try another search or filter."
+                    data.external_unavailable ? "External search is temporarily unavailable" : "No games found",
+                    data.external_unavailable ? "Try again in a moment." : "Try another search or filter."
                 );
             } else {
                 const fragment = document.createDocumentFragment();
@@ -410,8 +416,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
             resultCount.textContent =
                 `${data.count} game${data.count === 1 ? "" : "s"} found`;
+            if (data.external_unavailable) {
+                resultCount.textContent += ". Some search sources are temporarily unavailable.";
+            }
 
             setLoadingMessage("");
+            if (data.external_unavailable && !loadMore && data.games.length === 0) {
+                showRetryButton(false, "Some search sources are temporarily unavailable.");
+            }
 
             if (!loadMore) {
                 updateBrowserUrl(query, genre, sort);
@@ -436,9 +448,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     "Please try again."
                 );
 
-                setLoadingMessage("");
+                showRetryButton(false, "Could not load games.");
             } else {
-                showRetryButton();
+                showRetryButton(true, "Could not load more games.");
             }
 
         } finally {
@@ -459,8 +471,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // RETRY FAILED PAGE
     retryButton.addEventListener("click", function () {
-        if (!isLoading && hasNextPage) {
-            loadGames(true);
+        if (!isLoading) {
+            loadGames(retryLoadMore);
         }
     });
 

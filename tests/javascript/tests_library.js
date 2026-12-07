@@ -95,7 +95,7 @@ function numberedGames(count, fields) {
     return Array.from({ length: count }, (_, index) => game(`Game ${index + 1}`, fields));
 }
 
-async function loadLibrary(games, writeGame, { failInitialLoad = false } = {}) {
+async function loadLibrary(games, writeGame, { failInitialLoad = false, path = "/library/" } = {}) {
     const elements = Object.fromEntries(
         [...template.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new TestElement()])
     );
@@ -148,15 +148,33 @@ async function loadLibrary(games, writeGame, { failInitialLoad = false } = {}) {
     }
 
     const restoredScrollPositions = [];
-    const window = {
+    const window = Object.assign(new TestElement(), {
         scrollX: 0,
         scrollY: 0,
-        location: { href: "https://example.test/library/" },
+        location: new URL(path, "https://example.test"),
         scrollTo({ left, top }) {
             restoredScrollPositions.push(top);
             this.scrollX = left;
             this.scrollY = top;
         }
+    });
+    const addresses = [window.location.href];
+    let historyIndex = 0;
+    window.history = {
+        state: null,
+        pushState(state, title, url) {
+            addresses.splice(++historyIndex, addresses.length, String(url));
+            window.location = new URL(addresses[historyIndex]);
+        },
+        replaceState(state, title, url) {
+            addresses[historyIndex] = String(url);
+            window.location = new URL(addresses[historyIndex]);
+        }
+    };
+    const travel = async step => {
+        historyIndex += step;
+        window.location = new URL(addresses[historyIndex]);
+        await window.dispatch("popstate");
     };
     const requests = [];
     const statusChoices = [
@@ -175,7 +193,7 @@ async function loadLibrary(games, writeGame, { failInitialLoad = false } = {}) {
     };
 
     libraryScript.runInNewContext({
-        document, window, IntersectionObserver, fetch, URLSearchParams,
+        document, window, IntersectionObserver, fetch, URL, URLSearchParams, AbortSignal,
         console: {
             error(error) {
                 if (!failInitialLoad || requests.length !== 1) throw error;
@@ -197,9 +215,49 @@ async function loadLibrary(games, writeGame, { failInitialLoad = false } = {}) {
     };
     return {
         elements, statusButtons, observer, cardTitles, highlightTitles, change,
-        window, restoredScrollPositions, requests,
+        window, restoredScrollPositions, requests, travel, addresses,
     };
 }
+
+test("restores every section from its URL and defaults safely for invalid or missing status", async () => {
+    const sections = [...template.matchAll(/<button\b[^>]*data-filter="([^"]+)"/g)]
+        .map(([, status]) => status).filter(status => status !== "all");
+    const games = sections.map(status => game(status, {status: status === "not_added" ? null : status}));
+    for (const status of [null, "unknown", ...sections]) {
+        const path = status === null ? "/library/" : "/library/?status=" + status;
+        const {window, statusButtons, cardTitles, requests} = await loadLibrary(games, undefined, {path});
+        const valid = sections.includes(status);
+        assert.deepEqual(cardTitles(), valid ? [status] : sections.toSorted());
+        assert.equal(window.location.searchParams.get("status"), valid ? status : null);
+        assert.deepEqual([...statusButtons].filter(([, button]) => button.attributes["aria-pressed"] === "true")
+            .map(([value]) => value), [valid ? status : "all"]);
+        assert.deepEqual(requests, [["GET", "/library/data/"]]);
+    }
+});
+
+test("history restores section and cards without a new fetch and preserves other URL parameters", async () => {
+    const library = await loadLibrary([
+        game("Planned"), game("Active", {status: "playing"}),
+    ], undefined, {path: "/library/?source=home#libraryApp"});
+    const {window, statusButtons, requests, cardTitles, travel, addresses} = library;
+    await statusButtons.get("plan_to_play").dispatch("click");
+    assert.equal(window.location.searchParams.get("status"), "plan_to_play");
+    const reopened = await loadLibrary([game("Planned")], undefined, {path: window.location.href});
+    assert.deepEqual(reopened.cardTitles(), ["Planned"]);
+    await statusButtons.get("playing").dispatch("click");
+    await statusButtons.get("playing").dispatch("click");
+    assert.equal(addresses.length, 3);
+    await travel(-1);
+    assert.deepEqual(cardTitles(), ["Planned"]);
+    assert.equal(statusButtons.get("plan_to_play").attributes["aria-pressed"], "true");
+    await travel(1);
+    assert.deepEqual(cardTitles(), ["Active"]);
+    assert.equal(statusButtons.get("playing").attributes["aria-pressed"], "true");
+    assert.equal(window.location.searchParams.get("status"), "playing");
+    assert.equal(window.location.searchParams.get("source"), "home");
+    assert.equal(window.location.hash, "#libraryApp");
+    assert.deepEqual(requests, [["GET", "/library/data/"]]);
+});
 
 test("labels known Steam products without adding requests or replacing library status", async () => {
     const { elements, requests } = await loadLibrary([
@@ -524,6 +582,7 @@ test("removing the last game of the active genre keeps that filter until it chan
 
 test("editing status preserves the filters, shown count and scroll without refetching", async () => {
     const games = numberedGames(51, { status: "playing", status_display: "Playing", genre: "RPG" });
+    games.forEach((entry, index) => { entry.id = index + 1; });
     games[50].edit_url = "/library/edit/";
     const library = await loadLibrary(games, (url, fields) => {
         assert.equal(url, "/library/edit/");
@@ -549,6 +608,7 @@ test("editing status preserves the filters, shown count and scroll without refet
     assert.equal(elements.librarySort.value, "title_desc");
     assert.equal(statusButtons.get("playing").attributes["aria-pressed"], "true");
     assert.equal(elements.libraryResultCount.textContent, "50 games found");
+    assert.equal(window.location.searchParams.get("status"), "playing");
     assert.equal(cardTitles().length, 48);
     assert.equal(cardTitles()[0], "Game 50");
     assert.equal(elements.playingGames.textContent, "50");
@@ -556,4 +616,19 @@ test("editing status preserves the filters, shown count and scroll without refet
     assert.equal(elements.libraryEditModal.hidden, true);
     assert.deepEqual(restoredScrollPositions, [1240]);
     assert.deepEqual(requests, [["GET", "/library/data/"], ["POST", "/library/edit/"]]);
+});
+
+test("checks the saved status after a lost response without submitting again", async () => {
+    const games = [game("Fixture", {id: 42, status: "playing", edit_url: "/library/edit/"})];
+    const {elements, requests} = await loadLibrary(games, () => {
+        games[0].status = "completed";
+        games[0].status_display = "Completed";
+        throw new Error("The response was lost");
+    });
+    await findElement(elements.libraryGrid, node => node.textContent === "Edit Status").dispatch("click");
+    elements.libraryStatusSelect.value = "completed";
+    await elements.libraryEditSave.dispatch("click");
+    assert.equal(elements.libraryEditModal.hidden, true);
+    assert.equal(elements.completedGames.textContent, "1");
+    assert.deepEqual(requests, [["GET", "/library/data/"], ["POST", "/library/edit/"], ["GET", "/library/data/"]]);
 });

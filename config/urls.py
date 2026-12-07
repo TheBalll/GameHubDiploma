@@ -19,6 +19,10 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 
+handler403 = 'config.error_views.forbidden'
+handler404 = 'config.error_views.not_found'
+handler500 = 'config.error_views.server_error'
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('games.urls')),

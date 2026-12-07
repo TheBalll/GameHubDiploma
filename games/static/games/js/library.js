@@ -9,6 +9,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const noResults = document.getElementById("libraryNoResults");
     const loadingState = document.getElementById("libraryLoading");
     const errorState = document.getElementById("libraryError");
+    const errorMessage = document.getElementById("libraryErrorMessage");
     const retry = document.getElementById("libraryRetry");
 
     const totalCount = document.getElementById("totalGames");
@@ -53,6 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let activeFilter = "all";
     let libraryLoaded = false;
     let libraryRequest = 0;
+    let writeNeedsVerification = false;
     let selectedGame = null;
     let busy = false;
 
@@ -357,6 +359,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // LOAD DATA FROM DJANGO
+    function signInAgain() {
+        const next = window.location.pathname + window.location.search;
+        const params = new URLSearchParams({next});
+        window.location.assign(app.dataset.loginUrl + "?" + params.toString());
+    }
+
     async function loadLibrary(preserveView = false) {
         const request = ++libraryRequest;
         loadingState.hidden = libraryLoaded;
@@ -366,14 +374,16 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
 
             const response = await fetch(app.dataset.apiUrl, {
+                signal: AbortSignal.timeout(15000),
                 headers: {
                     "Accept": "application/json"
                 }
             });
 
-            if (response.redirected) {
-                window.location.assign(response.url);
-                return;
+            if (request !== libraryRequest) return false;
+            if (response.redirected || response.status === 401) {
+                signInAgain();
+                return false;
             }
 
             if (!response.ok) {
@@ -381,7 +391,10 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             const data = await response.json();
-            if (request !== libraryRequest) return;
+            if (request !== libraryRequest) return false;
+            if (!Array.isArray(data?.games) || !Array.isArray(data.status_choices)) {
+                throw new Error("Invalid library data");
+            }
 
             games = data.games.map(game => ({
                 ...game,
@@ -397,13 +410,16 @@ document.addEventListener("DOMContentLoaded", () => {
             updateStats();
             updateHighlights();
             libraryLoaded = true;
+            writeNeedsVerification = false;
             renderGames(preserveView);
+            return true;
 
         } catch (error) {
-            if (request !== libraryRequest) return;
+            if (request !== libraryRequest) return false;
             if (preserveView && libraryLoaded) {
+                errorMessage.textContent = "Could not refresh your library. Showing the last loaded games.";
                 errorState.hidden = false;
-                return;
+                return false;
             }
             libraryLoaded = false;
             matchingGames = [];
@@ -412,9 +428,11 @@ document.addEventListener("DOMContentLoaded", () => {
             noResults.hidden = true;
             resultCount.textContent = "";
             grid.replaceChildren();
+            errorMessage.textContent = "Unable to load your library.";
             errorState.hidden = false;
 
             console.error(error);
+            return false;
 
         } finally {
             if (request === libraryRequest) {
@@ -426,32 +444,44 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // POST DATA TO DJANGO
-    async function sendPost(url, data = {}) {
-
-        const body = new URLSearchParams(data);
-
-        const response = await fetch(url, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-                "X-CSRFToken": csrfToken,
-                "X-Requested-With": "XMLHttpRequest",
-                "Accept": "application/json",
-                "Content-Type": "application/x-www-form-urlencoded"
-            },
-            body: body.toString()
-        });
-
-        if (response.redirected) {
-            window.location.assign(response.url);
-            throw new Error("Authentication required");
+    async function sendPost(url, data, isApplied) {
+        const unresolved = "Could not verify the change. Try again once your library can be refreshed.";
+        if (writeNeedsVerification) {
+            if (!await loadLibrary(true)) throw new Error(unresolved);
+            if (isApplied()) return {reconciled: true};
+        }
+        let response, result;
+        try {
+            response = await fetch(url, {
+                method: "POST",
+                credentials: "same-origin",
+                signal: AbortSignal.timeout(35000),
+                headers: {
+                    "X-CSRFToken": csrfToken,
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json",
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                body: new URLSearchParams(data).toString()
+            });
+            result = await response.json().catch(() => null);
+        } catch {
+            // A request interrupted before its response may have been committed.
         }
 
-        if (!response.ok) {
-            throw new Error("Request failed");
+        if (response?.redirected || response?.status === 401) {
+            signInAgain();
+            throw new Error("Sign in again to update your library.");
+        }
+        if (response?.ok && result?.success === true) return result;
+        if (result?.success === false || (response?.status >= 400 && response.status < 500)) {
+            throw new Error(result?.error || "Unable to update your library. Please try again.");
         }
 
-        return response.json();
+        writeNeedsVerification = true;
+        if (!await loadLibrary(true)) throw new Error(unresolved);
+        if (isApplied()) return {reconciled: true};
+        throw new Error("The change could not be confirmed. Please try again.");
     }
 
      // ADD STEAM GAME TO GAMEHUB
@@ -466,17 +496,11 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
 
         const result = await sendPost(
-            game.add_to_library_url
+            game.add_to_library_url, {},
+            () => games.some(item => item.steam_app_id === game.steam_app_id && item.status)
         );
 
-        if (!result.success) {
-            throw new Error(
-                result.error || "Unable to add game."
-            );
-        }
-
-        // Reload the library with updated backend data
-        await loadLibrary(true);
+        if (!result.reconciled) await loadLibrary(true);
 
     } catch (error) {
 
@@ -485,9 +509,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         console.error(error);
 
-        alert(
-            "Unable to add this game to GameHub. Please try again."
-        );
+        alert(error.message);
 
     } finally {
 
@@ -544,14 +566,18 @@ document.addEventListener("DOMContentLoaded", () => {
         editError.hidden = true;
 
         try {
-
+            const gameId = selectedGame.id;
+            const status = statusSelect.value;
             const result = await sendPost(
-                selectedGame.edit_url,
-                { status: statusSelect.value }
+                selectedGame.edit_url, {status},
+                () => games.some(game => game.id === gameId && game.status === status)
             );
 
-            selectedGame.status = result.status;
-            selectedGame.status_display = result.status_display;
+            const entry = games.find(game => game.id === gameId);
+            if (!result.reconciled && entry) {
+                entry.status = result.status;
+                entry.status_display = result.status_display;
+            }
 
             busy = false;
             closeModals();
@@ -560,8 +586,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         } catch (error) {
 
-            editError.textContent =
-                "Unable to save changes. Please try again.";
+            editError.textContent = error.message;
 
             editError.hidden = false;
             console.error(error);
@@ -603,16 +628,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
         try {
 
-            await sendPost(selectedGame.remove_url);
-            await loadLibrary(true);
+            const gameId = selectedGame.id;
+            const result = await sendPost(selectedGame.remove_url, {},
+                () => !games.some(game => game.id === gameId && game.status));
+            if (!result.reconciled) await loadLibrary(true);
 
             busy = false;
             closeModals();
 
         } catch (error) {
 
-            removeError.textContent =
-                "Unable to remove this game. Please try again.";
+            removeError.textContent = error.message;
 
             removeError.hidden = false;
             console.error(error);
@@ -662,13 +688,38 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    const availableFilters = new Set(Array.from(filterButtons, button => button.dataset.filter));
+
+    function restoreStatusFilter() {
+        const url = new URL(window.location.href);
+        const status = url.searchParams.get("status");
+        activeFilter = availableFilters.has(status) ? status : "all";
+        if (status !== null && activeFilter === "all") {
+            url.searchParams.delete("status");
+            window.history.replaceState(window.history.state, "", url);
+        }
+        updateStatusButtons();
+        renderGames();
+    }
+
+    function selectStatusFilter(status) {
+        if (status === activeFilter) return;
+        const url = new URL(window.location.href);
+        if (status === "all") url.searchParams.delete("status");
+        else url.searchParams.set("status", status);
+        window.history.pushState(window.history.state, "", url);
+        activeFilter = status;
+        updateStatusButtons();
+    }
+
     filterButtons.forEach(button => {
         button.addEventListener("click", () => {
-            activeFilter = button.dataset.filter;
-            updateStatusButtons();
+            if (button.dataset.filter === activeFilter) return;
+            selectStatusFilter(button.dataset.filter);
             renderGames();
         });
     });
+    window.addEventListener("popstate", restoreStatusFilter);
 
     searchInput.addEventListener("input", () => renderGames());
     sortSelect.addEventListener("change", () => renderGames());
@@ -680,14 +731,13 @@ document.addEventListener("DOMContentLoaded", () => {
     clearFilters.addEventListener("click", () => {
         searchInput.value = "";
         genreSelect.value = "";
-        activeFilter = "all";
+        selectStatusFilter("all");
         updateGenreOptions();
-        updateStatusButtons();
         renderGames();
         searchInput.focus();
     });
 
-    retry.addEventListener("click", () => loadLibrary());
+    retry.addEventListener("click", () => loadLibrary(libraryLoaded));
     document.addEventListener("gamehub:steam-library-changed", () => loadLibrary(true));
 
     document.addEventListener("click", event => {
@@ -696,6 +746,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    restoreStatusFilter();
     return loadLibrary();
 
 });

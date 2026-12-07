@@ -500,7 +500,7 @@
 </div>
 
 {% if user.is_authenticated %}
-    <script src="{% static 'games/js/recommendations.js' %}" defer></script>
+    <script src="{% static 'games/js/recommendations.js' %}?v=library-revalidation" defer></script>
 {% endif %}
 <script src="{% static 'games/js/upcoming.js' %}" defer></script>
 

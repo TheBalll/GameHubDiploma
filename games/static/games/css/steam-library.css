@@ -38,14 +38,7 @@
     font-size: 14px;
 }
 
-.sl-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.sl-primary-btn,
-.sl-secondary-btn {
+.sl-primary-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -63,14 +56,7 @@
     background: linear-gradient(135deg, #8b5cf6, #6366f1);
 }
 
-.sl-secondary-btn {
-    color: #d4dcf0;
-    background: #19243c;
-    border: 1px solid #34415c;
-}
-
-.sl-primary-btn:hover,
-.sl-secondary-btn:hover {
+.sl-primary-btn:hover {
     filter: brightness(1.15);
 }
 
@@ -78,8 +64,14 @@
 
 .sl-stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
+}
+
+.sl-last-played {
+    margin: 0 0 8px;
+    color: #c3bdd5;
+    font-size: .82rem;
 }
 
 .sl-stat-card {
@@ -103,10 +95,6 @@
     color: #f7f8ff;
     font-size: 32px;
     line-height: 1.2;
-}
-
-.sl-stat-card .sl-stat-date {
-    font-size: 25px;
 }
 
 .sl-stat-card p {

@@ -48,8 +48,8 @@ def _is_positive_id(value):
     return type(value) is int and 0 < value <= 2**63 - 1
 
 
-def _query_rows(endpoint, query):
-    rows = query_igdb(endpoint, query)
+def _query_rows(endpoint, query, *, query_api=None):
+    rows = (query_api or query_igdb)(endpoint, query)
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise IgdbMappingError("IGDB returned an invalid list of records.")
     return rows
@@ -58,11 +58,15 @@ def _query_rows(endpoint, query):
 class SteamIgdbMapper:
     """Resolve public Steam AppIDs without reading or writing any user data."""
 
+    def __init__(self, *, query_api=None):
+        self.query_api = query_api
+
     @cached_property
     def _steam_source_id(self):
         rows = _query_rows(
             "external_game_sources",
             'fields id, name; where name ~ "Steam"; limit 2;',
+            query_api=self.query_api,
         )
         ids = {
             row["id"]
@@ -88,6 +92,7 @@ class SteamIgdbMapper:
                     sort id asc;
                     limit {IGDB_PAGE_SIZE};
                 """,
+                query_api=self.query_api,
             )
             if len(rows) > IGDB_PAGE_SIZE:
                 raise IgdbMappingError("IGDB exceeded the requested mapping page size.")

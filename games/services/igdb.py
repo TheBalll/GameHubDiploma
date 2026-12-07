@@ -27,6 +27,10 @@ _next_query_at = 0.0
 _query_interval = 0.26
 
 
+class IgdbRequestBudgetExhausted(RuntimeError):
+    """The current enrichment run has reached its IGDB request limit."""
+
+
 def igdb_cover_url(image_id, *, retina=False):
     if isinstance(image_id, str) and re.fullmatch(r"[A-Za-z0-9_-]+", image_id):
         size = "t_cover_big_2x" if retina else "t_cover_big"

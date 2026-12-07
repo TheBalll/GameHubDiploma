@@ -163,7 +163,8 @@ class ProductEnrichment:
     retry_after: datetime | None = None
 
 
-def enrich_steam_products(app_ids, *, request_limit=10, force=False):
+def enrich_steam_products(app_ids, *, request_limit=10, force=False, check_active=None, write=None,
+                          app_limit=None, start_index=0):
     app_ids = set(app_ids)
     if any(not _is_positive_id(app_id) for app_id in app_ids):
         raise ValueError("Steam AppIDs must be positive integers.")
@@ -175,12 +176,22 @@ def enrich_steam_products(app_ids, *, request_limit=10, force=False):
     summary = ProductEnrichment(skipped=len(app_ids) - len(due))
     if not due:
         return summary
+    if app_limit is not None:
+        start = start_index % len(due)
+        selected = due[start:start + app_limit]
+        summary.deferred = len(due) - len(selected)
+        due = selected
     summary.retry_after = SteamProduct.objects.filter(retry_after__gt=now).aggregate(Max("retry_after"))["retry_after__max"]
     pages = {}
     unavailable_categories = set()
     catalog_checks = caches["steam_catalog_checks"] if settings.STEAM_API_KEY else None
 
+    def save(operation):
+        return write(operation) if write is not None else operation()
+
     def attempt(app_id, fetch, *args):
+        if check_active is not None:
+            check_active()
         summary.requests += 1
         try:
             return fetch(*args)
@@ -237,7 +248,7 @@ def enrich_steam_products(app_ids, *, request_limit=10, force=False):
         checked = previous.copy()
         category = catalog_type(app_id, checked)
         if category:
-            summary.updated += save_steam_product(app_id, category, Source.CATALOG, now)
+            summary.updated += save(lambda: save_steam_product(app_id, category, Source.CATALOG, now))
             if previous:
                 catalog_checks.delete(key)
             continue
@@ -246,7 +257,7 @@ def enrich_steam_products(app_ids, *, request_limit=10, force=False):
             payload = attempt(app_id, get_steam_game_by_id, app_id)
             if not summary.retry_after:
                 try:
-                    summary.updated += remember_store_product(app_id, payload, now)
+                    summary.updated += save(lambda: remember_store_product(app_id, payload, now))
                 except ValueError:
                     summary.failed += 1
                 else:

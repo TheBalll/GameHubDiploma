@@ -29,6 +29,7 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
+from games.services.steam_sync import sync_status
 from games.services.catalog_identity import CatalogConflict, write_catalog
 from games.services.steam_products import (
     load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
@@ -321,6 +322,7 @@ def login_view(request):
 
         if user is not None:
             login(request, user)
+            request.session["steam_login_sync_pending"] = True
             redirect_url = next_url or reverse("home")
 
             if is_ajax:
@@ -428,13 +430,15 @@ def edit_review(request, review_id):
 
 
 @login_required
+@never_cache
 def library(request):
     library_entries = LibraryEntry.objects.filter(
         user=request.user
     )
 
     return render(request, 'games/library.html', {
-        'library_entries': library_entries
+        'library_entries': library_entries,
+        'steam_sync': sync_status(SteamAccount.objects.filter(user=request.user).first()),
     })
 
 @login_required

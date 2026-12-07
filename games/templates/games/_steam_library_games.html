@@ -1,0 +1,136 @@
+<div data-steam-section="library-games">
+    <!-- GAMES GRID -->
+    {% if page_games %}
+
+        <div class="sl-games-grid">
+
+            {% for item in page_games %}
+
+                <article class="sl-game-card">
+
+                    <!-- GAME COVER -->
+                    <div class="sl-game-cover">
+
+                        <div class="sl-cover-placeholder">
+                            <span>GAMEHUB</span>
+                        </div>
+
+                        <img
+                            src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{{ item.entry.steam_app_id }}/library_600x900.jpg"
+                            data-fallback="{% if item.catalog_link %}{{ item.entry.game.background_image }}{% endif %}"
+                            alt="{{ item.entry.name }} cover"
+                            loading="lazy"
+                            class="sl-cover-image"
+                        >
+                        {% if item.product_type_label %}
+                            <span class="sl-product-type">{{ item.product_type_label }}</span>
+                        {% endif %}
+
+                    </div>
+
+                    <!-- GAME DETAILS -->
+                    <div class="sl-game-info">
+
+                        <h3 title="{{ item.entry.name }}">
+                            {{ item.entry.name }}
+                        </h3>
+
+                        <div class="sl-playtime">
+
+                            <span>PLAYTIME</span>
+
+                            <strong>
+                                {% if item.hours is None %}
+                                    Unavailable
+                                {% else %}
+                                    {{ item.hours }} hours
+                                {% endif %}
+                            </strong>
+
+                        </div>
+
+                        {% if item.entry.last_played_at %}
+                            <p class="sl-last-played">Last played <time datetime="{{ item.entry.last_played_at|date:'c' }}">{{ item.entry.last_played_at|date:"M j, Y" }}</time></p>
+                        {% endif %}
+
+                        {% if item.catalog_link %}
+
+                            <a
+                                href="{% url 'game_detail' item.entry.game_id %}"
+                                class="sl-game-link"
+                            >
+                                View in GameHub ↗
+                            </a>
+
+                        {% else %}
+
+                            <a
+                                href="https://store.steampowered.com/app/{{ item.entry.steam_app_id }}/"
+                                class="sl-game-link"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                View on Steam ↗
+                            </a>
+
+                        {% endif %}
+
+                    </div>
+
+                </article>
+
+            {% endfor %}
+
+        </div>
+
+        <!-- PAGINATION -->
+        {% if page_obj.has_other_pages %}
+
+            <div class="sl-pagination">
+
+                {% if page_obj.has_previous %}
+
+                    <a href="?q={{ search_query|urlencode }}&sort={{ sort }}&page={{ page_obj.previous_page_number }}">
+                        ← Previous
+                    </a>
+
+                {% endif %}
+
+                <span>
+                    Page {{ page_obj.number }}
+                    of {{ page_obj.paginator.num_pages }}
+                </span>
+
+                {% if page_obj.has_next %}
+
+                    <a href="?q={{ search_query|urlencode }}&sort={{ sort }}&page={{ page_obj.next_page_number }}">
+                        Next →
+                    </a>
+
+                {% endif %}
+
+            </div>
+
+        {% endif %}
+
+    {% else %}
+
+        <!-- EMPTY STATE -->
+        <div class="sl-empty">
+
+            <h2>No games found</h2>
+
+            <p>
+                {% if search_query %}
+                    Try another search term.
+                {% else %}
+                    Your Steam library is empty.
+                    Synchronize your Steam account to import games.
+                {% endif %}
+            </p>
+
+        </div>
+
+    {% endif %}
+
+</div>

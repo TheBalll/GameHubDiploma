@@ -1,0 +1,33 @@
+<div data-steam-section="library-stats">
+    <!-- LIBRARY STATISTICS -->
+    <div class="sl-stats">
+
+        <div class="sl-stat-card">
+            <span class="sl-stat-label">SYNCED STEAM GAMES</span>
+
+            <strong>{{ total_games }}</strong>
+
+        </div>
+
+        <div class="sl-stat-card">
+            <span class="sl-stat-label">TOTAL PLAYTIME</span>
+
+            <strong>
+                {% if total_hours is None %}
+                    Unavailable
+                {% else %}
+                    {{ total_hours }} h
+                {% endif %}
+            </strong>
+
+            <p>Hours across your Steam games</p>
+        </div>
+    </div>
+
+    <div class="sl-section-header">
+        <div>
+            <h2>All Steam Games</h2>
+            <p>{{ results_count }} games found</p>
+        </div>
+    </div>
+</div>

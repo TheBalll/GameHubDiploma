@@ -1,32 +1,29 @@
-
 import re
 import secrets
+from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from urllib.error import URLError
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError
+from django.core.paginator import Paginator
+from django.db import IntegrityError, OperationalError
+from django.db.models import Count, F, Sum
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import SteamAccount
-
-from datetime import timedelta
-from django.db import transaction
-
-from .models import Game, SteamOwnedGame
+from .models import SteamAccount, SteamOwnedGame
+from .services.catalog_identity import write_catalog
+from .services.steam_library_enrichment import enrich_synced_library
 from .services.steam_products import (
     load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
 )
-from .steam_service import SteamSyncError, get_owned_games
-from django.core.paginator import Paginator
-from django.db.models import F, Sum
-from .models import SteamOwnedGame
+from .services.steam_sync import SYNC_MESSAGES, sync_status, sync_steam_library
 
 
 OPENID_NAMESPACE = "http://specs.openid.net/auth/2.0"
@@ -45,6 +42,7 @@ MAX_AUTH_AGE_SECONDS = 900
 
 @login_required(login_url="login")
 @require_GET
+@never_cache
 def steam_settings_page(request):
     # Get the connected Steam account
     steam_account = SteamAccount.objects.filter(
@@ -72,15 +70,13 @@ def steam_settings_page(request):
             for game in owned_games
         ]
 
-    return render(
-        request,
-        "games/steam_settings.html",
-        {
-            "steam_account": steam_account,
-            "steam_games": steam_games,
-            "steam_games_count": steam_games_count,
-        }
-    )
+    context = {
+        "steam_account": steam_account,
+        "steam_games": steam_games,
+        "steam_sync": sync_status(steam_account, games_count=steam_games_count),
+    }
+    template = "games/_steam_settings_games.html" if request.GET.get("fragment") == "1" else "games/steam_settings.html"
+    return render(request, template, context)
 
 
 
@@ -114,6 +110,7 @@ def steam_connect(request):
         "user_id": request.user.pk,
         "return_to": return_to,
         "created_at": timezone.now().timestamp(),
+        "auto_sync_enabled": request.POST.get("auto_sync_enabled") == "true",
     }
 
     parameters = {
@@ -317,11 +314,12 @@ def steam_callback(request):
 
     # Save the verified Steam identity
     try:
-        SteamAccount.objects.create(
+        account = SteamAccount.objects.create(
             user=request.user,
-            steam_id=steam_id
+            steam_id=steam_id,
+            auto_sync_enabled=pending.get("auto_sync_enabled") is True,
         )
-    except IntegrityError:
+    except (IntegrityError, OperationalError):
         messages.error(
             request,
             "Steam account could not be linked."
@@ -332,117 +330,146 @@ def steam_callback(request):
         request,
         "Steam account connected successfully."
     )
+    try:
+        outcome = sync_steam_library(request.user.pk, mode="initial", initial_account_id=account.pk)
+    except OperationalError:
+        outcome = "busy"
+    if outcome in ("cooldown", "busy"):
+        request.session["steam_initial_sync_pending"] = account.pk
+    elif outcome == SteamAccount.SyncResult.SUCCESS:
+        request.session["steam_enrichment_pending"] = account.pk
+    _sync_message(request, outcome)
 
+    return redirect("steam_settings")
+
+
+def _current_account(request):
+    return SteamAccount.objects.filter(user=request.user).first()
+
+
+def _json_sync_result(request, outcome, *, status=200):
+    return JsonResponse({"outcome": outcome, "message": SYNC_MESSAGES[outcome],
+                         "steam": sync_status(_current_account(request))}, status=status)
+
+
+def _wants_json(request):
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+@login_required(login_url="login")
+@require_POST
+@never_cache
+def steam_sync_library(request):
+    mode = request.POST.get("mode", "manual")
+    if mode not in ("manual", "auto", "initial"):
+        return JsonResponse({"message": "Invalid sync mode."}, status=400)
+    initial_id = request.session.get("steam_initial_sync_pending") if mode == "initial" else None
+    if mode == "initial" and initial_id is None:
+        return _json_sync_result(request, "superseded", status=409)
+    try:
+        outcome = sync_steam_library(request.user.pk, mode=mode, initial_account_id=initial_id)
+    except OperationalError:
+        outcome = "busy"
+    if mode == "initial" and outcome not in ("cooldown", "syncing", "busy"):
+        request.session.pop("steam_initial_sync_pending", None)
+    if outcome == SteamAccount.SyncResult.SUCCESS:
+        request.session.pop("steam_initial_sync_pending", None)
+        account_id = SteamAccount.objects.filter(
+            user=request.user,
+        ).values_list("pk", flat=True).first()
+        if account_id is not None:
+            request.session["steam_enrichment_pending"] = account_id
+    if mode == "auto" or request.session.get("steam_login_sync_pending"):
+        request.session.pop("steam_login_sync_pending", None)
+    if mode != "manual" or _wants_json(request):
+        if outcome == "busy":
+            return JsonResponse({"outcome": outcome, "message": SYNC_MESSAGES[outcome]}, status=503)
+        return _json_sync_result(request, outcome)
+    _sync_message(request, outcome)
+    return redirect("steam_settings")
+
+
+def _sync_message(request, outcome):
+    if outcome == SteamAccount.SyncResult.SUCCESS:
+        messages.success(request, SYNC_MESSAGES[outcome])
+    elif outcome in ("fresh", "disabled", "syncing", "cooldown"):
+        messages.info(request, SYNC_MESSAGES[outcome])
+    else:
+        messages.error(request, SYNC_MESSAGES[outcome])
+
+
+@login_required(login_url="login")
+@require_GET
+@never_cache
+def steam_sync_status(request):
+    return JsonResponse(sync_status(_current_account(request)))
+
+
+@login_required(login_url="login")
+@require_POST
+@never_cache
+def steam_enrich_library(request):
+    account_id = request.session.get("steam_enrichment_pending")
+    if account_id is None:
+        return JsonResponse({"outcome": "skipped", "changed": False})
+    try:
+        outcome, changed = enrich_synced_library(request.user.pk, account_id)
+    except OperationalError:
+        return JsonResponse({"outcome": "busy", "changed": False}, status=503)
+    if outcome not in ("cooldown", "enriching"):
+        request.session.pop("steam_enrichment_pending", None)
+    return JsonResponse({"outcome": outcome, "changed": changed})
+
+
+def _connection_id(request):
+    value = request.POST.get("connection_id", "")
+    return int(value) if re.fullmatch(r"[1-9][0-9]{0,18}", value) and int(value) <= 2**63 - 1 else None
+
+
+@login_required(login_url="login")
+@require_POST
+@never_cache
+def steam_sync_settings(request):
+    account_id = _connection_id(request)
+    enabled = request.POST.get("enabled")
+    if account_id is None or enabled not in ("true", "false"):
+        return JsonResponse({"message": "Invalid Steam sync setting."}, status=400)
+    accounts = SteamAccount.objects.filter(user=request.user, pk=account_id)
+    try:
+        updated = write_catalog(lambda: accounts.update(auto_sync_enabled=enabled == "true"))
+    except OperationalError:
+        return JsonResponse({"message": SYNC_MESSAGES["busy"]}, status=503)
+    if not updated:
+        return _json_sync_result(request, "disconnected", status=409)
+    if _wants_json(request):
+        return JsonResponse(sync_status(_current_account(request)))
     return redirect("steam_settings")
 
 
 @login_required(login_url="login")
 @require_POST
-def steam_sync_library(request):
-    # Get the verified Steam account
-    steam_account = SteamAccount.objects.filter(
-        user=request.user
-    ).first()
-
-    if not steam_account:
-        messages.error(
-            request,
-            "Connect your Steam account first."
-        )
-        return redirect("steam_settings")
-
-    # Prevent excessive synchronization requests
-    if steam_account.last_synced_at:
-        elapsed = timezone.now() - steam_account.last_synced_at
-
-        if elapsed < timedelta(seconds=60):
-            messages.info(
-                request,
-                "Please wait before syncing again."
-            )
-            return redirect("steam_settings")
-
-    # Fetch games from the official Steam API
+@never_cache
+def steam_disconnect(request):
+    account_id = _connection_id(request)
+    accounts = SteamAccount.objects.filter(user=request.user, pk=account_id)
     try:
-        steam_games = get_owned_games(
-            steam_account.steam_id
-        )
-    except SteamSyncError as error:
-        messages.error(request, str(error))
-        return redirect("steam_settings")
-
-    # Collect valid Steam AppIDs
-    valid_games = {}
-
-    for item in steam_games:
-        if not isinstance(item, dict):
-            continue
-
-        app_id = item.get("appid")
-
-        if (
-            not isinstance(app_id, int)
-            or isinstance(app_id, bool)
-            or app_id <= 0
-        ):
-            continue
-
-        valid_games[app_id] = item
-
-    # Match Steam games with the existing GameHub catalog
-    matched_games = dict(
-        Game.objects.filter(
-            steam_id__in=valid_games.keys()
-        ).values_list("steam_id", "id")
-    )
-
-    # Save or update the imported Steam games
-    with transaction.atomic():
-
-        for app_id, item in valid_games.items():
-
-            raw_name = item.get("name")
-
-            if isinstance(raw_name, str) and raw_name.strip():
-                name = raw_name.strip()[:255]
-            else:
-                name = f"Steam App {app_id}"
-
-            playtime = item.get("playtime_forever")
-
-            if (
-                not isinstance(playtime, int)
-                or isinstance(playtime, bool)
-                or playtime < 0
-            ):
-                playtime = None
-
-            SteamOwnedGame.objects.update_or_create(
-                steam_account=steam_account,
-                steam_app_id=app_id,
-                defaults={
-                    "name": name,
-                    "playtime_minutes": playtime,
-                    "game_id": matched_games.get(app_id),
-                }
-            )
-
-        # Update the last successful synchronization time
-        steam_account.last_synced_at = timezone.now()
-        steam_account.save(
-            update_fields=["last_synced_at"]
-        )
-
-    messages.success(
-        request,
-        f"Steam library synced successfully! "
-        f"{len(valid_games)} games imported or updated."
-    )
-
+        deleted, _ = write_catalog(accounts.delete)
+    except OperationalError:
+        messages.error(request, "GameHub could not disconnect Steam right now. Please try again.")
+    else:
+        if deleted:
+            request.session.pop(SESSION_KEY, None)
+            request.session.pop("steam_initial_sync_pending", None)
+            request.session.pop("steam_enrichment_pending", None)
+            messages.success(request, "Steam account disconnected.")
+        else:
+            messages.info(request, "This Steam connection is no longer active.")
     return redirect("steam_settings")
+
 
 @login_required(login_url="login")
 @require_GET
+@never_cache
 def steam_library_page(request):
     # Get the connected Steam account
     steam_account = SteamAccount.objects.filter(
@@ -450,6 +477,8 @@ def steam_library_page(request):
     ).first()
 
     if not steam_account:
+        if request.GET.get("fragment") == "1":
+            return JsonResponse({"message": SYNC_MESSAGES["disconnected"]}, status=409)
         messages.info(
             request,
             "Connect your Steam account first."
@@ -462,9 +491,8 @@ def steam_library_page(request):
     ).select_related("game")
 
     # Calculate statistics from the complete library
-    total_games = all_games.count()
-
-    total_minutes = all_games.aggregate(total=Sum("playtime_minutes"))["total"]
+    stats = all_games.aggregate(games=Count("pk"), minutes=Sum("playtime_minutes"))
+    total_games, total_minutes = stats["games"], stats["minutes"]
     total_hours = None
     if total_minutes is not None or total_games == 0:
         total_hours = round((total_minutes or 0) / 60, 1)
@@ -490,8 +518,6 @@ def steam_library_page(request):
             name__icontains=search_query
         )
 
-    results_count = games.count()
-
     # Apply the selected sorting order
     games = games.order_by(*sort_options[sort])
 
@@ -516,17 +542,17 @@ def steam_library_page(request):
         for entry in page_entries
     ]
 
-    return render(
-        request,
-        "games/steam_library.html",
-        {
-            "steam_account": steam_account,
-            "total_games": total_games,
-            "total_hours": total_hours,
-            "results_count": results_count,
-            "search_query": search_query,
-            "sort": sort,
-            "page_obj": page_obj,
-            "page_games": page_games,
-        }
-    )
+    context = {
+        "steam_account": steam_account,
+        "total_games": total_games,
+        "total_hours": total_hours,
+        "results_count": paginator.count,
+        "search_query": search_query,
+        "sort": sort,
+        "page_obj": page_obj,
+        "page_games": page_games,
+    }
+    if request.GET.get("fragment") == "1":
+        return render(request, "games/_steam_library_results.html", context)
+    context["steam_sync"] = sync_status(steam_account, games_count=total_games)
+    return render(request, "games/steam_library.html", context)

@@ -1,0 +1,37 @@
+<section class="steam-integration" data-steam-panel {% if steam_periodic %}data-steam-periodic{% endif %}
+         data-status="{{ steam_sync.status }}" aria-label="Steam Integration">
+    {{ steam_sync|json_script:"steam-sync-state" }}
+    <div class="steam-integration-heading">
+        <h2>{{ steam_heading|default:"Steam Integration" }}</h2>
+        <span class="steam-integration-connection" data-steam-connection>
+            {% if steam_sync.connected %}Connected{% else %}Not Connected{% endif %}
+        </span>
+    </div>
+    <dl class="steam-integration-details" data-steam-connected {% if not steam_sync.connected %}hidden{% endif %}>
+        <div><dt>Synced Steam Games</dt><dd data-steam-count>{{ steam_sync.games_count }}</dd></div>
+        <div><dt>Last Synced</dt><dd><time data-steam-last-synced
+            {% if steam_sync.last_synced_at %}datetime="{{ steam_sync.last_synced_at|date:'c' }}"{% endif %}>{% if steam_sync.last_synced_at %}{{ steam_sync.last_synced_at|date:"M j, Y H:i" }}{% else %}Never{% endif %}</time></dd></div>
+        <div><dt>Auto Sync</dt><dd data-steam-auto>{% if steam_sync.auto_sync_enabled %}Enabled{% else %}Disabled{% endif %}</dd></div>
+    </dl>
+    <p class="steam-integration-note" data-steam-connected {% if not steam_sync.connected %}hidden{% endif %}>
+        Only titles shared through the Steam API can be synced.
+    </p>
+    <div class="steam-integration-feedback">
+        <span class="steam-integration-spinner" aria-hidden="true"></span>
+        <p role="status" data-steam-message>{{ steam_sync.message }}</p>
+        <span data-steam-retry hidden></span>
+    </div>
+    <div class="steam-integration-actions" data-steam-connected {% if not steam_sync.connected %}hidden{% endif %}>
+        <form method="post" action="{% url 'steam_sync_library' %}" data-steam-manual>
+            {% csrf_token %}
+            <button type="submit" class="steam-integration-button steam-integration-primary" data-steam-sync-now
+                    {% if steam_sync.status == "syncing" or steam_sync.status == "cooldown" %}disabled{% endif %}>Sync Now</button>
+        </form>
+        {% if not steam_on_library %}<a class="steam-integration-button" href="{% url 'steam_library' %}">Open Steam Library</a>{% endif %}
+        {% if not steam_managed_here %}<a class="steam-integration-button" href="{% url 'steam_settings' %}">Manage Connection</a>{% endif %}
+    </div>
+    {% if not steam_managed_here %}
+        <a class="steam-integration-button steam-integration-primary" data-steam-disconnected
+           {% if steam_sync.connected %}hidden{% endif %} href="{% url 'steam_settings' %}">Connect Steam</a>
+    {% endif %}
+</section>

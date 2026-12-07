@@ -176,6 +176,13 @@ class FriendRequest(models.Model):
 
 
 class SteamAccount(models.Model):
+    class SyncResult(models.TextChoices):
+        SUCCESS = "success", "Success"
+        UNAVAILABLE = "unavailable", "Library unavailable"
+        INVALID = "invalid", "Invalid response"
+        RATE_LIMITED = "rate_limited", "Rate limited"
+        TEMPORARY_ERROR = "temporary_error", "Temporary error"
+
     # Connect one GameHub user to one Steam account
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -197,6 +204,12 @@ class SteamAccount(models.Model):
         null=True,
         blank=True
     )
+    auto_sync_enabled = models.BooleanField(default=False)
+    last_sync_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_sync_result = models.CharField(max_length=15, choices=SyncResult.choices, blank=True, default="")
+    next_sync_allowed_at = models.DateTimeField(null=True, blank=True)
+    sync_lease_token = models.UUIDField(null=True, editable=False)
+    sync_lease_expires_at = models.DateTimeField(null=True, editable=False)
 
     def __str__(self):
         return f"{self.user.username} - Steam {self.steam_id}"
@@ -223,6 +236,7 @@ class SteamOwnedGame(models.Model):
         null=True,
         blank=True
     )
+    last_played_at = models.DateTimeField(null=True, blank=True)
 
     # Optional connection to the GameHub catalog
     game = models.ForeignKey(
@@ -253,6 +267,17 @@ class SteamOwnedGame(models.Model):
 
     def __str__(self):
         return f"{self.steam_account.user.username} - {self.name}"
+
+
+class SteamIntegrationGate(models.Model):
+    class Key(models.TextChoices):
+        OWNED_GAMES = "owned_games", "Steam owned games"
+        ENRICHMENT = "enrichment", "Steam library metadata"
+
+    key = models.CharField(max_length=12, primary_key=True, choices=Key.choices)
+    retry_after = models.DateTimeField(null=True, blank=True)
+    lease_token = models.UUIDField(null=True, editable=False)
+    lease_expires_at = models.DateTimeField(null=True, editable=False)
 
 
 def validate_igdb_id_list(value):

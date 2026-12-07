@@ -164,6 +164,10 @@ urlpatterns = [
     steam_views.steam_sync_library,
     name="steam_sync_library"
   ),
+  path("steam/sync/status/", steam_views.steam_sync_status, name="steam_sync_status"),
+  path("steam/sync/enrich/", steam_views.steam_enrich_library, name="steam_enrich_library"),
+  path("steam/sync/settings/", steam_views.steam_sync_settings, name="steam_sync_settings"),
+  path("steam/disconnect/", steam_views.steam_disconnect, name="steam_disconnect"),
 
   # STEAM LIBRARY PAGE
 

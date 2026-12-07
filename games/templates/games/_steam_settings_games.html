@@ -1,0 +1,15 @@
+<div data-steam-section="settings-games">
+    {% if steam_games %}
+        <div class="steam-library-summary">
+            <h2>Most Played on Steam</h2>
+            <div class="steam-imported-games">
+                {% for game in steam_games %}
+                    <div class="steam-imported-game">
+                        <span>{{ game.name }}</span>
+                        <strong>{% if game.hours is None %}Unavailable{% else %}{{ game.hours }} hours{% endif %}</strong>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+</div>

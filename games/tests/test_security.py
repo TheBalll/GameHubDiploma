@@ -333,7 +333,7 @@ class PhaseCRegressionTests(TestCase):
         self.assertEqual(pending.status, FriendRequest.Status.ACCEPTED)
         self.assertContains(self.client.get(reverse("my_friends")), self.user.username)
 
-    @patch("games.steam_views.get_owned_games", return_value=[
+    @patch("games.services.steam_sync.get_owned_games", return_value=[
         {"appid": 71, "name": "Known fixture", "playtime_forever": 0},
         {"appid": 72, "name": "Unlisted fixture"},
     ])

@@ -127,7 +127,7 @@ class MyLibraryTests(TestCase):
         self.assertEqual(games[shared_catalog.pk]["steam_app_id"], 100)
         self.assertEqual(games[separate_catalog.pk]["steam_app_id"], 101)
 
-    @patch("games.steam_views.get_owned_games")
+    @patch("games.services.steam_sync.get_owned_games")
     def test_sync_preserves_zero_and_stores_unavailable_playtime_as_null(self, get_owned_games):
         get_owned_games.return_value = [
             {"appid": 100, "name": "Missing Playtime"},

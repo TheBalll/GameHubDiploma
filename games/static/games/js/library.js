@@ -52,6 +52,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let statusChoices = [];
     let activeFilter = "all";
     let libraryLoaded = false;
+    let libraryRequest = 0;
     let selectedGame = null;
     let busy = false;
 
@@ -357,6 +358,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // LOAD DATA FROM DJANGO
     async function loadLibrary(preserveView = false) {
+        const request = ++libraryRequest;
         loadingState.hidden = libraryLoaded;
         errorState.hidden = true;
         grid.setAttribute("aria-busy", "true");
@@ -379,6 +381,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             const data = await response.json();
+            if (request !== libraryRequest) return;
 
             games = data.games.map(game => ({
                 ...game,
@@ -397,6 +400,11 @@ document.addEventListener("DOMContentLoaded", () => {
             renderGames(preserveView);
 
         } catch (error) {
+            if (request !== libraryRequest) return;
+            if (preserveView && libraryLoaded) {
+                errorState.hidden = false;
+                return;
+            }
             libraryLoaded = false;
             matchingGames = [];
             renderedCount = 0;
@@ -409,8 +417,10 @@ document.addEventListener("DOMContentLoaded", () => {
             console.error(error);
 
         } finally {
-            loadingState.hidden = true;
-            grid.setAttribute("aria-busy", "false");
+            if (request === libraryRequest) {
+                loadingState.hidden = true;
+                grid.setAttribute("aria-busy", "false");
+            }
         }
     }
 
@@ -678,6 +688,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     retry.addEventListener("click", () => loadLibrary());
+    document.addEventListener("gamehub:steam-library-changed", () => loadLibrary(true));
 
     document.addEventListener("click", event => {
         for (const menu of grid.querySelectorAll(".library-action-menu[open]")) {

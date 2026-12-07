@@ -13,7 +13,7 @@ from requests import ConnectionError, RequestException, Timeout
 from games.models import Game, IgdbGameMetadata, SteamIgdbIdentity, SteamOwnedGame, SteamProduct, validate_igdb_id_list
 
 from .catalog_identity import canonical_catalog_duplicates, write_catalog
-from .igdb import ID_LIST_FIELDS, METADATA_FIELDS, RATING_FIELDS, igdb_cover_url, query_igdb
+from .igdb import ID_LIST_FIELDS, METADATA_FIELDS, RATING_FIELDS, IgdbRequestBudgetExhausted, igdb_cover_url, query_igdb
 from .retry_after import retry_after_seconds as _retry_after_seconds
 from .steam_products import NON_GAME_TYPES, catalog_game_is_non_game, has_non_game_product
 from .steam_igdb_mapping import (
@@ -209,10 +209,10 @@ def _metadata_records(rows, requested, *, expanded_genres=False):
     return records, missing, issues
 
 
-def _fetch_metadata(igdb_ids):
+def _fetch_metadata(igdb_ids, *, query_api=None):
     id_list = ",".join(str(igdb_id) for igdb_id in igdb_ids)
     fields = ",".join(("id", *METADATA_FIELDS))
-    rows = query_igdb("games", f"fields {fields}; where id = ({id_list}); limit {len(igdb_ids)};")
+    rows = (query_api or query_igdb)("games", f"fields {fields}; where id = ({id_list}); limit {len(igdb_ids)};")
     if not isinstance(rows, list):
         raise ValueError("IGDB returned an invalid metadata response.")
     return _metadata_records(rows, set(igdb_ids))
@@ -222,7 +222,7 @@ def _direct_igdb_ids(app_ids):
     return dict(Game.objects.filter(steam_id__in=app_ids, igdb_id__gt=0).values_list("steam_id", "igdb_id"))
 
 
-def _save_identities(matches, started_at, *, checked_at=None, dry_run=False):
+def _save_identities(matches, started_at, *, checked_at=None, dry_run=False, write=None):
     checked_at = checked_at or timezone.now()
 
     def save():
@@ -264,7 +264,7 @@ def _save_identities(matches, started_at, *, checked_at=None, dry_run=False):
         SteamIgdbIdentity.objects.bulk_update(updated, ["metadata", "status", "last_checked", "candidate_igdb_ids"])
         return saved
 
-    return save() if dry_run else write_catalog(save)
+    return save() if dry_run else (write or write_catalog)(save)
 
 
 def _has_ids(value):
@@ -320,7 +320,7 @@ def _apply_metadata_fields(row, fields, started_at, fetched_at, *, fill_missing)
     return changed
 
 
-def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False):
+def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False, write=None):
     fetched_at = timezone.now()
 
     def save():
@@ -349,7 +349,7 @@ def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False):
             IgdbGameMetadata.objects.bulk_update(updated, sorted(updated_fields))
         return outcomes, incomplete
 
-    return save() if dry_run else write_catalog(save)
+    return save() if dry_run else (write or write_catalog)(save)
 
 
 def save_imported_metadata(rows, started_at):
@@ -366,14 +366,18 @@ def save_imported_metadata(rows, started_at):
             logger.warning("Could not save recommendation metadata from an IGDB import.")
 
 
-def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, separate_missing=False, fill_missing=False):
+def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, separate_missing=False,
+                             fill_missing=False, query_api=None, write=None):
     for batch in batched(counts_by_id, METADATA_BATCH_SIZE):
         affected = sum(counts_by_id[igdb_id] for igdb_id in batch)
         if summary.retry_after_seconds is not None:
             summary.deferred += affected
             continue
         try:
-            records, missing_ids, issues = _fetch_metadata(batch)
+            records, missing_ids, issues = _fetch_metadata(batch, query_api=query_api)
+        except IgdbRequestBudgetExhausted:
+            summary.deferred += affected
+            continue
         except API_ERRORS as error:
             if isinstance(error, (KeyError, TypeError, ValueError)):
                 summary.invalid += affected
@@ -389,7 +393,9 @@ def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, sepa
         outcomes = {}
         if records:
             try:
-                outcomes, incomplete = _save_metadata(records, started_at, fill_missing=fill_missing, dry_run=dry_run)
+                outcomes, incomplete = _save_metadata(
+                    records, started_at, fill_missing=fill_missing, dry_run=dry_run, write=write,
+                )
                 summary.incomplete.update(incomplete)
             except DatabaseError:
                 summary.issues.extend(
@@ -463,7 +469,7 @@ def _validate_limit(limit):
         raise ValueError("Limit must be a positive integer.")
 
 
-def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=False):
+def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=False, query_api=None, write=None):
     """Enrich the synchronized apps, optionally scoped to a SteamOwnedGame queryset."""
     _validate_limit(limit)
     if steam_games is None:
@@ -507,7 +513,7 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
         else:
             matched_apps[app_id] = identity.metadata_id
 
-    mapper = SteamIgdbMapper()
+    mapper = SteamIgdbMapper(query_api=query_api)
     newly_matched_igdb_ids = set()
     for batch in batched(to_map, APP_IDS_PER_QUERY):
         if summary.retry_after_seconds is not None:
@@ -516,10 +522,13 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
         known_in_batch = _direct_igdb_ids(batch)
         try:
             matches = mapper.resolve(batch, known_igdb_ids=known_in_batch)
+        except IgdbRequestBudgetExhausted:
+            summary.deferred += len(batch)
+            continue
         except API_ERRORS as error:
             _report_api_error(summary, error, steam_app_ids=batch, known_ids=known_in_batch)
             continue
-        saved = _save_identities(matches, started_at, dry_run=dry_run)
+        saved = _save_identities(matches, started_at, dry_run=dry_run, write=write)
         summary.skipped += len(matches) - len(saved)
         matches = saved
         if not dry_run:
@@ -555,5 +564,5 @@ def enrich_steam_metadata(*, steam_games=None, limit=None, force=False, dry_run=
         else:
             to_enrich[igdb_id] = len(apps)
 
-    _enrich_metadata_batches(to_enrich, summary, started_at, dry_run=dry_run)
+    _enrich_metadata_batches(to_enrich, summary, started_at, dry_run=dry_run, query_api=query_api, write=write)
     return summary

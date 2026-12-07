@@ -12,6 +12,9 @@
     <link rel="stylesheet" href="{% static 'games/css/style.css' %}">
     <link rel="stylesheet" href="{% static 'games/css/navbar-redesign.css' %}">
     {% block extra_css %}{% endblock %}
+    {% if steam_sync %}
+        <link rel="stylesheet" href="{% static 'games/css/steam-integration.css' %}">
+    {% endif %}
 </head>
 
 <body>
@@ -223,6 +226,10 @@
 
                         </a>
 
+                        <a href="{% url 'steam_settings' %}" class="profile-menu-link">
+                            <span>Connected Accounts</span>
+                        </a>
+
                         <div class="profile-menu-divider"></div>
 
                         <!-- LOGOUT -->
@@ -390,5 +397,16 @@
 
     </script>
 
+    {% if steam_sync or request.session.steam_login_sync_pending or request.session.steam_initial_sync_pending or request.session.steam_enrichment_pending %}
+        <form method="post" action="{% url 'steam_sync_library' %}" data-steam-bootstrap
+              data-status-url="{% url 'steam_sync_status' %}"
+              data-enrich-url="{% url 'steam_enrich_library' %}"
+              {% if request.session.steam_login_sync_pending %}data-login{% endif %}
+              {% if request.session.steam_initial_sync_pending %}data-initial{% endif %}
+              {% if request.session.steam_enrichment_pending %}data-enrich{% endif %} hidden>
+            {% csrf_token %}
+        </form>
+        <script src="{% static 'games/js/steam-sync.js' %}" defer></script>
+    {% endif %}
 </body>
 </html>

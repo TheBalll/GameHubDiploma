@@ -67,6 +67,8 @@
         </div>
     </header>
 
+    {% include "games/_steam_sync_panel.html" with steam_periodic=True %}
+
     <div class="library-stats" role="group" aria-label="Library statistics">
         <div class="library-stat-card" data-stat="total">
             <span class="library-stat-icon">
@@ -82,7 +84,7 @@
                 <svg class="library-icon" aria-hidden="true"><use href="#library-icon-steam"></use></svg>
             </span>
             <div class="library-stat-copy">
-                <p>Steam Games</p>
+                <p>Synced Steam Games</p>
                 <strong id="steamGames">—</strong>
             </div>
         </div>

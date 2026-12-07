@@ -1,96 +1,81 @@
-
 import json
+from datetime import UTC, datetime, timedelta
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
 
 from django.conf import settings
+from django.utils import timezone
+
+from .models import SteamAccount
+from .services.retry_after import retry_after_seconds
 
 
-STEAM_OWNED_GAMES_URL = (
-    "https://api.steampowered.com/"
-    "IPlayerService/GetOwnedGames/v1/"
-)
+STEAM_OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
+Result = SteamAccount.SyncResult
 
 
 class SteamSyncError(Exception):
-    pass
+    def __init__(self, result, *, retry_after=None):
+        super().__init__(result)
+        self.result = result
+        self.retry_after = retry_after
+
+
+def retry_deadline(seconds, now):
+    try:
+        return now + timedelta(seconds=seconds)
+    except OverflowError:
+        return datetime.max.replace(tzinfo=UTC)
 
 
 def get_owned_games(steam_id):
-    # Read the API key from server-side settings
     api_key = settings.STEAM_API_KEY
-
     if not api_key:
-        raise SteamSyncError(
-            "Steam API key is not configured."
-        )
+        raise SteamSyncError(Result.TEMPORARY_ERROR)
 
-    # Request the user's available Steam games
     parameters = {
         "steamid": steam_id,
         "include_appinfo": 1,
         "include_played_free_games": 1,
+        "include_free_sub": 1,
+        "include_all_free_games": 1,
         "format": "json",
     }
-
-    url = STEAM_OWNED_GAMES_URL + "?" + urlencode(parameters)
-
-    # Keep the API key outside the URL
-    request = Request(
-        url,
-        headers={
-            "x-webapi-key": api_key,
-            "Accept": "application/json",
-        },
-        method="GET",
-    )
+    request = Request(STEAM_OWNED_GAMES_URL + "?" + urlencode(parameters),
+                      headers={"Accept": "application/json"}, method="GET")
+    # Keep the Steam key outside the URL and do not forward it on redirects.
+    request.add_unredirected_header("x-webapi-key", api_key)
 
     try:
         with urlopen(request, timeout=15) as response:
             data = json.load(response)
-
-    except HTTPError:
-        raise SteamSyncError(
-            "Steam rejected the API request. "
-            "Check the Steam API key."
-        )
-
+    except HTTPError as error:
+        header = error.headers.get("Retry-After") if error.headers else None
+        if error.code == 429 or (error.code == 503 and header):
+            now = timezone.now()
+            delay = retry_after_seconds(header, now, default=settings.STEAM_MANUAL_SYNC_COOLDOWN_SECONDS)
+            raise SteamSyncError(Result.RATE_LIMITED, retry_after=retry_deadline(delay, now)) from None
+        raise SteamSyncError(Result.TEMPORARY_ERROR) from None
     except (URLError, TimeoutError, OSError):
-        raise SteamSyncError(
-            "Could not connect to Steam. Please try again."
-        )
+        raise SteamSyncError(Result.TEMPORARY_ERROR) from None
+    except (ValueError, RecursionError):
+        raise SteamSyncError(Result.INVALID) from None
 
-    except (ValueError, UnicodeError):
-        raise SteamSyncError(
-            "Steam returned an invalid response."
-        )
-
-    # Validate the API response before importing games
-    if not isinstance(data, dict):
-        raise SteamSyncError(
-            "Steam returned an unexpected response."
-        )
-
-    result = data.get("response")
-
+    result = data.get("response") if isinstance(data, dict) else None
     if not isinstance(result, dict):
-        raise SteamSyncError(
-            "Steam library data is unavailable."
-        )
+        raise SteamSyncError(Result.INVALID)
+    count = result.get("game_count")
+    games = result.get("games")
+    if not result or (type(count) is int and count == 0 and games in (None, [])):
+        raise SteamSyncError(Result.UNAVAILABLE)
+    if type(count) is not int or count < 1 or not isinstance(games, list) or len(games) != count:
+        raise SteamSyncError(Result.INVALID)
 
-    # An empty response may indicate private Game details
-    if "game_count" not in result:
-        raise SteamSyncError(
-            "Steam did not share your library. "
-            "Check your Steam Game details privacy settings."
-        )
-
-    games = result.get("games", [])
-
-    if not isinstance(games, list):
-        raise SteamSyncError(
-            "Steam returned an invalid games list."
-        )
-
+    seen = set()
+    for item in games:
+        app_id = item.get("appid") if isinstance(item, dict) else None
+        if type(app_id) is not int or not 0 < app_id <= 2**32 - 1 or app_id in seen:
+            raise SteamSyncError(Result.INVALID)
+        seen.add(app_id)
     return games

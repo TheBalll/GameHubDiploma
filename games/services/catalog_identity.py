@@ -1,13 +1,12 @@
 from collections import defaultdict
 from time import sleep
 
-from django.db import OperationalError, connection, transaction
 from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from games.models import Game, SteamIgdbIdentity
 
-from .database import is_sqlite_busy
+from .database import serialized_write
 from .steam_igdb_mapping import _is_positive_id, mapping_is_fresh
 from .steam_products import has_confirmed_full_game, has_non_game_product
 
@@ -21,17 +20,11 @@ MATCHED = SteamIgdbIdentity.Status.MATCHED
 
 
 def write_catalog(operation):
-    for attempt in range(4):
-        try:
-            with transaction.atomic():
-                if connection.vendor == "sqlite":
-                    # Acquire the SQLite write lock before reading any identity.
-                    Game.objects.filter(pk__isnull=True).update(steam_id=F("steam_id"))
-                return operation()
-        except OperationalError as error:
-            if not is_sqlite_busy(error) or attempt == 3:
-                raise
-            sleep(0.025 * (attempt + 1))
+    def lock():
+        # Acquire the SQLite write lock before reading any identity.
+        Game.objects.filter(pk__isnull=True).update(steam_id=F("steam_id"))
+
+    return serialized_write(operation, lock, wait=sleep)
 
 
 def _catalog_link_evidence(igdb_ids, *, now):

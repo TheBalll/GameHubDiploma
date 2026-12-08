@@ -38,6 +38,12 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", *_environment_list("DJANGO_A
 CSRF_TRUSTED_ORIGINS = _environment_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 CSRF_FAILURE_VIEW = "config.error_views.csrf_failure"
 
+# Opt in only with account IDs created for an isolated local demonstration.
+COMPATIBILITY_DEMO_USER_IDS = frozenset(
+    int(value) for value in _environment_list("GAMEHUB_COMPATIBILITY_DEMO_USER_IDS")
+    if re.fullmatch(r"[1-9][0-9]{0,18}", value) and int(value) <= 2**63 - 1
+)
+
 # Codespaces forwards the default Django port through an exact HTTPS hostname.
 codespace_name = os.getenv("CODESPACE_NAME", "").strip().lower()
 codespaces_domain = os.getenv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "app.github.dev").strip().lower()

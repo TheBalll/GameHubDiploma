@@ -1,0 +1,29 @@
+<section class="compatibility-panel" id="compatibility-settings" data-compatibility-settings>
+    <h2>Gaming Compatibility Sharing Settings</h2>
+    <form method="post" action="{% url 'compatibility_settings' %}" data-account="{{ user.pk }}">
+        {% csrf_token %}
+        <fieldset class="compatibility-mode-options">
+            <legend>Who can compare with you?</legend>
+            <label>
+                <input type="radio" name="mode" value="private" required
+                       {% if user_profile.compatibility_sharing_mode == 'private' %}checked{% endif %}>
+                <strong>Private</strong>
+                <span>Turn off all comparisons.</span>
+            </label>
+            <label>
+                <input type="radio" name="mode" value="friends" required
+                       {% if user_profile.compatibility_sharing_mode == 'friends' %}checked{% endif %}>
+                <strong>Friends Only</strong>
+                <span>Share with confirmed friends who also allow the comparison. A blocked or renewed friendship requires fresh permission.</span>
+            </label>
+            <label>
+                <input type="radio" name="mode" value="individual" required
+                       {% if user_profile.compatibility_sharing_mode == 'individual' %}checked{% endif %}>
+                <strong>Individual Permission</strong>
+                <span>Allow or withdraw permission separately for each confirmed friend.</span>
+            </label>
+        </fieldset>
+        <button type="submit" class="compatibility-button">Save Settings</button>
+        <p data-sharing-status role="status">{% for message in messages %}{% if "compatibility-settings" in message.tags %}{{ message }}{% endif %}{% endfor %}</p>
+    </form>
+</section>

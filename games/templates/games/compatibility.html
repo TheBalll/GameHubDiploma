@@ -1,0 +1,66 @@
+{% extends 'games/base.html' %}
+{% load static %}
+
+{% block title %}Gaming Compatibility | GameHub{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">
+{% endblock %}
+{% block steam_integration %}{% endblock %}
+
+{% block content %}
+<section class="compatibility-page" data-compatibility data-url="{% url 'compatibility_data' friend_id %}"
+         data-account="{{ request.user.pk }}">
+    <header class="compatibility-header">
+        <h1>Gaming Compatibility</h1>
+        <a href="{% url 'public_profile' friend_id %}#compatibility-sharing">Manage sharing</a>
+    </header>
+    <div data-compatibility-state class="compatibility-state">
+        <p data-compatibility-message role="status">Loading comparison…</p>
+        <button type="button" class="compatibility-button" data-compatibility-retry hidden>Try Again</button>
+    </div>
+    <div data-compatibility-results hidden>
+        <section class="compatibility-panel">
+            <div class="compatibility-summary">
+                {% for player in players %}
+                    <a class="compatibility-player" href="{% url 'public_profile' player.pk %}">
+                        <span class="compatibility-avatar">
+                            {% if player.profile.avatar %}
+                                <img src="{{ player.profile.avatar.url }}" alt="" referrerpolicy="no-referrer">
+                            {% else %}
+                                {{ player.profile.profile_name|default:player.username|first|upper }}
+                            {% endif %}
+                        </span>
+                        {{ player.profile.profile_name|default:player.username }}
+                    </a>
+                    {% if forloop.first %}
+                        <div class="compatibility-score" data-compatibility-ring>
+                            <strong data-compatibility-score>—</strong>
+                            <span>Overall Score</span>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            <p class="compatibility-insufficient" data-compatibility-insufficient hidden>Not enough gaming data to calculate compatibility yet.</p>
+            <dl class="compatibility-stats" data-compatibility-stats></dl>
+            <ul class="compatibility-explanations" data-compatibility-explanations></ul>
+        </section>
+        <section class="compatibility-panel">
+            <h2>Compatibility Breakdown</h2>
+            <div class="compatibility-breakdown" data-compatibility-breakdown></div>
+        </section>
+        <section class="compatibility-panel">
+            <h2>Shared Interests</h2>
+            <div class="compatibility-interests" data-compatibility-interests></div>
+        </section>
+        <section class="compatibility-panel">
+            <h2>Common Games</h2>
+            <p>Titles saved or confirmed owned by both players.</p>
+            <p data-compatibility-empty hidden>No common games to show.</p>
+            <div class="compatibility-games" data-compatibility-games></div>
+            <p data-compatibility-page-message role="status"></p>
+            <button type="button" class="compatibility-button" data-compatibility-more hidden>Load More</button>
+        </section>
+    </div>
+</section>
+<script src="{% static 'games/js/compatibility.js' %}" defer></script>
+{% endblock %}

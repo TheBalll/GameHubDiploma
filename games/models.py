@@ -101,6 +101,11 @@ class LibraryEntry(models.Model):
         return f"{self.user.username} - {self.game.title}"
 
 class UserProfile(models.Model):
+    class CompatibilitySharingMode(models.TextChoices):
+        PRIVATE = "private", "Private"
+        FRIENDS = "friends", "Friends Only"
+        INDIVIDUAL = "individual", "Individual Permission"
+
     user = models.OneToOneField(
         User,
         on_delete=models.CASCADE,
@@ -122,6 +127,20 @@ class UserProfile(models.Model):
         blank=True,
         null=True
     )
+
+    compatibility_sharing_mode = models.CharField(
+        max_length=10,
+        choices=CompatibilitySharingMode.choices,
+        default=CompatibilitySharingMode.PRIVATE,
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(compatibility_sharing_mode__in=("private", "friends", "individual")),
+                name="userprofile_valid_compatibility_mode",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.username}'s Profile"
@@ -173,6 +192,75 @@ class FriendRequest(models.Model):
             f"{self.sender} -> {self.receiver} "
             f"({self.status})"
         )
+
+
+class CompatibilityConsent(models.Model):
+    friendship = models.ForeignKey(FriendRequest, on_delete=models.CASCADE, related_name="compatibility_consents")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["friendship", "user"], name="unique_compatibility_consent"),
+        ]
+
+
+class CompatibilityBlock(models.Model):
+    blocker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    blocked = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["blocker", "blocked"], name="unique_compatibility_block"),
+            models.CheckConstraint(
+                condition=~models.Q(blocker=models.F("blocked")), name="compatibility_block_distinct_users",
+            ),
+        ]
+
+
+class CompatibilityReconsent(models.Model):
+    first_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    second_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["first_user", "second_user"], name="unique_compatibility_reconsent"),
+            models.CheckConstraint(
+                condition=models.Q(first_user_id__lt=models.F("second_user_id")),
+                name="compatibility_reconsent_ordered_pair",
+            ),
+        ]
+
+
+class CompatibilityReport(models.Model):
+    class Category(models.TextChoices):
+        UNWANTED_SHARING = "unwanted_sharing", "Unwanted sharing"
+        INAPPROPRIATE_USE = "inappropriate_use", "Inappropriate use"
+        OTHER = "other", "Other concern"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        REVIEWED = "reviewed", "Reviewed"
+
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    reported = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    category = models.CharField(max_length=20, choices=Category.choices)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["reporter", "reported", "category"], name="unique_compatibility_report"),
+            models.CheckConstraint(
+                condition=~models.Q(reporter=models.F("reported")), name="compatibility_report_distinct_users",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(category__in=("unwanted_sharing", "inappropriate_use", "other")),
+                name="compatibility_report_valid_category",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=("open", "reviewed")), name="compatibility_report_valid_status",
+            ),
+        ]
 
 
 class SteamAccount(models.Model):
@@ -322,6 +410,29 @@ class IgdbGameMetadata(models.Model):
 
     def __str__(self):
         return f"IGDB {self.igdb_id}"
+
+
+class IgdbFeatureName(models.Model):
+    class Kind(models.TextChoices):
+        GENRE = "genres", "Genre"
+        THEME = "themes", "Theme"
+        GAME_MODE = "game_modes", "Game mode"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    igdb_id = models.PositiveBigIntegerField(validators=[MinValueValidator(1)])
+    name = models.CharField(max_length=150)
+    observed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["kind", "igdb_id"], name="unique_igdb_feature_name"),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=("genres", "themes", "game_modes")), name="igdb_feature_name_valid_kind",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(igdb_id__gt=0) & ~models.Q(name=""), name="igdb_feature_name_has_identity",
+            ),
+        ]
 
 
 class SteamProduct(models.Model):

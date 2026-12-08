@@ -5,15 +5,20 @@ from itertools import batched
 from logging import getLogger
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from django.db.models import Exists, F, Max, OuterRef, Subquery
 from django.utils import timezone
 from requests import ConnectionError, RequestException, Timeout
 
-from games.models import Game, IgdbGameMetadata, SteamIgdbIdentity, SteamOwnedGame, SteamProduct, validate_igdb_id_list
+from games.models import (
+    Game, IgdbFeatureName, IgdbGameMetadata, SteamIgdbIdentity, SteamOwnedGame, SteamProduct, validate_igdb_id_list,
+)
 
 from .catalog_identity import canonical_catalog_duplicates, write_catalog
-from .igdb import ID_LIST_FIELDS, METADATA_FIELDS, RATING_FIELDS, IgdbRequestBudgetExhausted, igdb_cover_url, query_igdb
+from .igdb import (
+    ID_LIST_FIELDS, NAMED_FEATURES, NAMED_METADATA_FIELDS, RATING_FIELDS, IgdbRequestBudgetExhausted, igdb_cover_url,
+    query_igdb,
+)
 from .retry_after import retry_after_seconds as _retry_after_seconds
 from .steam_products import NON_GAME_TYPES, catalog_game_is_non_game, has_non_game_product
 from .steam_igdb_mapping import (
@@ -156,7 +161,25 @@ def _metadata_values(row, *, ignored_ratings=None):
     return values
 
 
-def _metadata_records(rows, requested, *, expanded_genres=False):
+def _named_feature_ids(row):
+    normalized, names = dict(row), []
+    for kind in NAMED_FEATURES:
+        values = row.get(kind)
+        if not isinstance(values, list) or not any(isinstance(value, dict) for value in values):
+            continue
+        ids = [value.get("id") if isinstance(value, dict) else value for value in values]
+        if not all(_is_positive_id(value) for value in ids):
+            normalized.pop(kind, None)
+            continue
+        normalized[kind] = ids
+        for value in values:
+            name = value.get("name") if isinstance(value, dict) else None
+            if isinstance(name, str) and 0 < len(name.strip()) <= 150 and name.strip().isprintable():
+                names.append((kind, value["id"], name.strip()))
+    return normalized, names
+
+
+def _metadata_records(rows, requested, *, imported=False):
     by_id = {}
     duplicates = set()
     unexpected = False
@@ -170,7 +193,7 @@ def _metadata_records(rows, requested, *, expanded_genres=False):
         else:
             by_id[igdb_id] = row
 
-    records, missing, issues = {}, set(), []
+    records, missing, issues, feature_names = {}, set(), [], {}
     for igdb_id in sorted(requested):
         if igdb_id in duplicates:
             issues.append(EnrichmentIssue("IGDB returned duplicate rows.", igdb_id, field_name="id"))
@@ -186,13 +209,10 @@ def _metadata_records(rows, requested, *, expanded_genres=False):
 
         ignored_ratings = []
         try:
-            if expanded_genres and isinstance(row.get("genres"), list):
-                genres = [genre.get("id") if isinstance(genre, dict) else genre for genre in row["genres"]]
+            row, names = _named_feature_ids(row)
+            if imported and isinstance(row.get("genres"), list) and not all(_is_positive_id(g) for g in row["genres"]):
                 row = dict(row)
-                if all(_is_positive_id(genre) for genre in genres):
-                    row["genres"] = genres
-                else:
-                    row.pop("genres")
+                row.pop("genres")
             values = _metadata_values(row, ignored_ratings=ignored_ratings)
         except MetadataFieldError as error:
             issues.append(EnrichmentIssue(str(error), igdb_id, field_name=error.field_name))
@@ -204,14 +224,16 @@ def _metadata_records(rows, requested, *, expanded_genres=False):
             ))
         if values:
             records[igdb_id] = values
+            if names:
+                feature_names[igdb_id] = names
         else:
             issues.append(EnrichmentIssue("IGDB returned no usable metadata fields.", igdb_id))
-    return records, missing, issues
+    return records, missing, issues, feature_names
 
 
 def _fetch_metadata(igdb_ids, *, query_api=None):
     id_list = ",".join(str(igdb_id) for igdb_id in igdb_ids)
-    fields = ",".join(("id", *METADATA_FIELDS))
+    fields = ",".join(("id", *NAMED_METADATA_FIELDS))
     rows = (query_api or query_igdb)("games", f"fields {fields}; where id = ({id_list}); limit {len(igdb_ids)};")
     if not isinstance(rows, list):
         raise ValueError("IGDB returned an invalid metadata response.")
@@ -320,7 +342,38 @@ def _apply_metadata_fields(row, fields, started_at, fetched_at, *, fill_missing)
     return changed
 
 
-def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False, write=None):
+def _save_feature_names(feature_names, outcomes, started_at):
+    candidates = defaultdict(set)
+    for game_id, observed in feature_names.items():
+        if outcomes.get(game_id) in {"enriched", "checked"}:
+            for kind, igdb_id, name in observed:
+                candidates[kind, igdb_id].add(name)
+    candidates = {key: next(iter(names)) for key, names in candidates.items() if len(names) == 1}
+    if not candidates or IgdbFeatureName._meta.db_table not in connection.introspection.table_names():
+        return
+
+    new, updated = [], []
+    for batch in batched(sorted({igdb_id for _, igdb_id in candidates}), 500):
+        stored = {
+            (row.kind, row.igdb_id): row for row in IgdbFeatureName.objects.filter(igdb_id__in=batch)
+        }
+        for igdb_id in batch:
+            for kind in NAMED_FEATURES:
+                key = kind, igdb_id
+                if key not in candidates:
+                    continue
+                row = stored.get(key)
+                if row is None:
+                    new.append(IgdbFeatureName(kind=kind, igdb_id=igdb_id, name=candidates[key], observed_at=started_at))
+                elif row.observed_at < started_at:
+                    row.name = candidates[key]
+                    row.observed_at = started_at
+                    updated.append(row)
+    IgdbFeatureName.objects.bulk_create(new)
+    IgdbFeatureName.objects.bulk_update(updated, ["name", "observed_at"])
+
+
+def _save_metadata(records, started_at, *, feature_names=None, fill_missing=False, dry_run=False, write=None):
     fetched_at = timezone.now()
 
     def save():
@@ -347,6 +400,8 @@ def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False, wr
             IgdbGameMetadata.objects.bulk_create(new)
         if not dry_run and updated:
             IgdbGameMetadata.objects.bulk_update(updated, sorted(updated_fields))
+        if not dry_run and feature_names:
+            _save_feature_names(feature_names, outcomes, started_at)
         return outcomes, incomplete
 
     return save() if dry_run else (write or write_catalog)(save)
@@ -355,13 +410,13 @@ def _save_metadata(records, started_at, *, fill_missing=False, dry_run=False, wr
 def save_imported_metadata(rows, started_at):
     """Reuse metadata included in an IGDB catalog response. Import can succeed without it."""
     requested = {row["id"] for row in rows}
-    records, _, issues = _metadata_records(rows, requested, expanded_genres=True)
+    records, _, issues, feature_names = _metadata_records(rows, requested, imported=True)
     for issue in issues:
         if issue.field_name:
             logger.warning("%s", issue.describe())
     if records:
         try:
-            _save_metadata(records, started_at)
+            _save_metadata(records, started_at, feature_names=feature_names)
         except DatabaseError:
             logger.warning("Could not save recommendation metadata from an IGDB import.")
 
@@ -374,7 +429,7 @@ def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, sepa
             summary.deferred += affected
             continue
         try:
-            records, missing_ids, issues = _fetch_metadata(batch, query_api=query_api)
+            records, missing_ids, issues, feature_names = _fetch_metadata(batch, query_api=query_api)
         except IgdbRequestBudgetExhausted:
             summary.deferred += affected
             continue
@@ -394,7 +449,8 @@ def _enrich_metadata_batches(counts_by_id, summary, started_at, *, dry_run, sepa
         if records:
             try:
                 outcomes, incomplete = _save_metadata(
-                    records, started_at, fill_missing=fill_missing, dry_run=dry_run, write=write,
+                    records, started_at, feature_names=feature_names, fill_missing=fill_missing, dry_run=dry_run,
+                    write=write,
                 )
                 summary.incomplete.update(incomplete)
             except DatabaseError:

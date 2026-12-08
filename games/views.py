@@ -18,7 +18,7 @@ from django.contrib.auth.decorators import login_required
 
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import Game, Review, LibraryEntry, UserProfile, SteamAccount, SteamOwnedGame
+from .models import CompatibilityReport, Game, Review, LibraryEntry, UserProfile, SteamAccount, SteamOwnedGame
 from .forms import ReviewForm, LibraryEntryForm, UserProfileForm, UserEditForm
 from .http_errors import LIBRARY_BUSY, database_busy_response
 from django.core.paginator import Paginator
@@ -30,6 +30,9 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
+from games.services.compatibility_access import (
+    accepted_friendship, demo_pair, demo_viewer, invalidate_changed_friendship, sharing_state, write_friendship,
+)
 from games.services.steam_sync import sync_status
 from games.services.retry_after import provider_retry_seconds
 from games.services.catalog_identity import CatalogConflict, confirmed_steam_igdb_links, write_catalog
@@ -1124,7 +1127,11 @@ def profile(request):
         "games_count": library_entries.count()
     }
 
-    return render(request, "games/profile.html", context)
+    context["compatibility_settings_available"] = demo_viewer(request)
+    response = render(request, "games/profile.html", context)
+    if context["compatibility_settings_available"]:
+        add_never_cache_headers(response)
+    return response
 
 @login_required
 def edit_profile(request):
@@ -1154,7 +1161,8 @@ def edit_profile(request):
 
         if user_valid and profile_valid:
             user_form.save()
-            profile_form.save()
+            edited_profile = profile_form.save(commit=False)
+            edited_profile.save(update_fields=profile_form._meta.fields)
 
             if is_ajax:
                 return JsonResponse({
@@ -1241,6 +1249,14 @@ def public_profile(request, user_id):
         "friendship_status": friendship_status,
     }
 
+    if friendship_status == "friends" and demo_pair(request, user_id):
+        accepted = accepted_friendship(request.user.pk, user_id)
+        if accepted:
+            context["compatibility_sharing"] = sharing_state(accepted, request.user.pk)
+            context["compatibility_report_categories"] = CompatibilityReport.Category.choices
+            response = render(request, "games/public_profile.html", context)
+            add_never_cache_headers(response)
+            return response
     return render(request, "games/public_profile.html", context)
 
 
@@ -1591,16 +1607,22 @@ def remove_friend(request, user_id):
 
     friend_user = get_object_or_404(User, pk=user_id)
 
-    # Find an accepted friendship in either direction
-    friendship = FriendRequest.objects.filter(
-        Q(sender=request.user, receiver=friend_user) |
-        Q(sender=friend_user, receiver=request.user),
-        status=FriendRequest.Status.ACCEPTED
-    ).first()
+    def remove():
+        friendship = FriendRequest.objects.filter(
+            Q(sender=request.user, receiver=friend_user) | Q(sender=friend_user, receiver=request.user),
+            status=FriendRequest.Status.ACCEPTED,
+        ).first()
+        if friendship:
+            invalidate_changed_friendship(friendship)
+            friendship.delete()
+        return friendship is not None
 
-    if friendship:
-        friendship.delete()
+    try:
+        removed = write_friendship(remove)
+    except OperationalError as error:
+        return database_busy_response(error, message="Friendship settings are busy. Please try again.")
 
+    if removed:
         messages.success(
             request,
             "Friend removed successfully."

@@ -397,6 +397,7 @@
 
     </script>
 
+    {% block steam_integration %}
     {% if steam_sync or request.session.steam_login_sync_pending or request.session.steam_initial_sync_pending or request.session.steam_enrichment_pending %}
         <form method="post" action="{% url 'steam_sync_library' %}" data-steam-bootstrap
               data-status-url="{% url 'steam_sync_status' %}"
@@ -408,5 +409,6 @@
         </form>
         <script src="{% static 'games/js/steam-sync.js' %}" defer></script>
     {% endif %}
+    {% endblock %}
 </body>
 </html>

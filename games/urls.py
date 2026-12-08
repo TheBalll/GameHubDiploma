@@ -3,6 +3,7 @@ from . import views
 from . import steam_views
 from . import recommendation_views
 from . import upcoming_views
+from . import compatibility_views
 
 
 urlpatterns = [
@@ -37,6 +38,7 @@ urlpatterns = [
     ),
 
     path('profile/', views.profile, name='profile'),
+    path('profile/compatibility-sharing/', compatibility_views.compatibility_settings, name='compatibility_settings'),
     path('profile/edit/', views.edit_profile, name='edit_profile'),
     
     path('library/', views.library, name='library'),
@@ -75,6 +77,12 @@ urlpatterns = [
     path('reviews/<int:review_id>/edit/', views.edit_review, name='edit_review'),
 
     path('users/<int:user_id>/', views.public_profile, name='public_profile'),
+    path('compatibility/<int:friend_id>/', compatibility_views.compatibility_details,
+         name='compatibility_details'),
+    path('compatibility/<int:friend_id>/data/', compatibility_views.compatibility_data,
+         name='compatibility_data'),
+    path('compatibility/<int:friend_id>/sharing/', compatibility_views.compatibility_change,
+         name='compatibility_change'),
    
     path('reviews/<int:review_id>/delete-from-profile/',views.delete_review_from_profile,name='delete_review_from_profile'),
     

@@ -21,9 +21,14 @@ METADATA_FIELDS = (
     *ID_LIST_FIELDS, *RATING_FIELDS, *(f"{field}_count" for field in RATING_FIELDS),
     "cover.image_id", "updated_at",
 )
+NAMED_FEATURES = ("genres", "themes", "game_modes")
+NAMED_METADATA_FIELDS = tuple(
+    path for field in METADATA_FIELDS
+    for path in ((field + ".id", field + ".name") if field in NAMED_FEATURES else (field,))
+)
 CATALOG_GAME_FIELDS = ", ".join((
     "id", "name", "summary", "first_release_date", "involved_companies.company.name",
-    "involved_companies.developer", *("genres.id, genres.name" if field == "genres" else field for field in METADATA_FIELDS),
+    "involved_companies.developer", *NAMED_METADATA_FIELDS,
 ))
 
 _access_token = None

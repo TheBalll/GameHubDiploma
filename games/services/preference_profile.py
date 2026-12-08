@@ -77,8 +77,11 @@ class _GameEvidence:
     non_game_product: bool = False
 
 
-def _game_score(evidence):
-    rating = evidence.rating
+def normalized_playtime(minutes):
+    return log1p(min(minutes or 0, PLAYTIME_CAP_MINUTES)) / log1p(PLAYTIME_CAP_MINUTES)
+
+
+def game_preference_score(rating, status, minutes):
     rating_signal = 0.0
     if rating is not None:
         if rating <= 4:
@@ -86,8 +89,8 @@ def _game_score(evidence):
         elif rating >= 7:
             rating_signal = (rating - 5) / 5
 
-    playtime_signal = log1p(min(evidence.playtime_minutes or 0, PLAYTIME_CAP_MINUTES)) / log1p(PLAYTIME_CAP_MINUTES)
-    status_signal = STATUS_SIGNALS.get(evidence.library_status, 0.0)
+    playtime_signal = normalized_playtime(minutes)
+    status_signal = STATUS_SIGNALS.get(status, 0.0)
     return RATING_WEIGHT * rating_signal + STATUS_WEIGHT * status_signal + PLAYTIME_WEIGHT * playtime_signal
 
 
@@ -202,7 +205,9 @@ def _build_games(evidence):
             library_status=item.library_status,
             has_review=item.has_review,
             rating=item.rating,
-            score=0.0 if item.non_game_product else _game_score(item),
+            score=0.0 if item.non_game_product else game_preference_score(
+                item.rating, item.library_status, item.playtime_minutes,
+            ),
             catalog_genres=fallback_genres,
             **features,
         )

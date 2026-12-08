@@ -4,9 +4,12 @@ from django.db import OperationalError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 
-from .models import Game, Review, LibraryEntry, FriendRequest
+from .models import CompatibilityReport, Game, Review, LibraryEntry, FriendRequest
 from .http_errors import database_busy_response
 from .services.catalog_identity import CatalogConflict, validate_admin_catalog_ids, write_catalog
+from .services.compatibility_access import (
+    demo_viewer, invalidate_changed_friendship, invalidate_deleted_friendships, write_friendship,
+)
 
 
 class GameAdminForm(forms.ModelForm):
@@ -84,3 +87,60 @@ class FriendRequestAdmin(admin.ModelAdmin):
     readonly_fields = (
         "created_at",
     )
+
+    @method_decorator(csrf_protect)
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        changeform = super().changeform_view
+        if request.method == "POST" and object_id:
+            try:
+                return write_friendship(lambda: changeform(request, object_id, form_url, extra_context))
+            except OperationalError as error:
+                return database_busy_response(error, message="Friendship settings are busy. Please try again.")
+        return changeform(request, object_id, form_url, extra_context)
+
+    def save_model(self, request, obj, form, change):
+        if change and {"sender", "receiver", "status"}.intersection(form.changed_data):
+            invalidate_changed_friendship(FriendRequest.objects.get(pk=obj.pk))
+        super().save_model(request, obj, form, change)
+
+    @method_decorator(csrf_protect)
+    def delete_view(self, request, object_id, extra_context=None):
+        delete = super().delete_view
+        if request.method == "POST":
+            try:
+                return write_friendship(lambda: delete(request, object_id, extra_context))
+            except OperationalError as error:
+                return database_busy_response(error, message="Friendship settings are busy. Please try again.")
+        return delete(request, object_id, extra_context)
+
+    def delete_model(self, request, obj):
+        invalidate_changed_friendship(obj)
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        delete_queryset = super().delete_queryset
+
+        def delete():
+            invalidate_deleted_friendships(queryset)
+            delete_queryset(request, queryset)
+
+        write_friendship(delete)
+
+
+@admin.register(CompatibilityReport)
+class CompatibilityReportAdmin(admin.ModelAdmin):
+    list_display = ("category", "status", "created_at")
+    list_filter = ("category", "status")
+    readonly_fields = ("reporter", "reported", "category", "created_at")
+
+    def has_view_permission(self, request, obj=None):
+        return demo_viewer(request) and super().has_view_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return demo_viewer(request) and super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

@@ -1,7 +1,14 @@
 
 {% extends 'games/base.html' %}
+{% load static %}
 
 {% block title %}My Profile | GameHub{% endblock %}
+
+{% block extra_css %}
+    {% if compatibility_settings_available %}
+        <link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">
+    {% endif %}
+{% endblock %}
 
 {% block content %}
 
@@ -74,6 +81,10 @@
 
     </div>
 
+    {% if compatibility_settings_available %}
+        {% include 'games/_compatibility_settings.html' %}
+        <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>
+    {% endif %}
 
     <!-- PROFILE STATISTICS -->
     <div class="profile-stats">

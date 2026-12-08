@@ -1,5 +1,12 @@
 
 {% extends 'games/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+    {% if compatibility_sharing %}
+        <link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">
+    {% endif %}
+{% endblock %}
 
 {% block title %}
     {{ user_profile.profile_name|default:profile_user.username }} | GameHub
@@ -80,6 +87,11 @@
                         Edit Profile
                     </a>
                     {% elif friendship_status == "friends" %}
+
+                     {% if compatibility_sharing %}
+                        {% include 'games/_compatibility_sharing.html' %}
+                        <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>
+                     {% endif %}
 
                      <!-- REMOVE FRIEND -->
 

@@ -1,0 +1,136 @@
+.compatibility-page {
+    width: min(1120px, calc(100% - 48px));
+    margin: 40px auto 64px;
+}
+
+.compatibility-header,
+.compatibility-summary,
+.compatibility-form {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.compatibility-header { justify-content: space-between; margin-bottom: 24px; }
+.compatibility-header a { color: #cbb8ff; }
+.compatibility-panel,
+.compatibility-state {
+    background: #171525;
+    border: 1px solid #342b4c;
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 16px;
+}
+
+.compatibility-summary { justify-content: center; gap: 48px; }
+.compatibility-player {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    color: #eee8ff;
+    text-align: center;
+    overflow-wrap: anywhere;
+    width: 180px;
+}
+
+.compatibility-avatar {
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: #3a2c5e;
+    font-weight: 700;
+    overflow: hidden;
+}
+
+.compatibility-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.compatibility-score {
+    --score: 0%;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    width: 156px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, #171525 88%, transparent 90%),
+        conic-gradient(#a687ff var(--score), #382f4c 0);
+    color: #f5efff;
+    flex-shrink: 0;
+}
+
+.compatibility-score strong { font-size: 38px; line-height: 1.1; }
+.compatibility-score span { font-size: 14px; }
+.compatibility-insufficient { text-align: center; color: #e4d7fd; }
+.compatibility-stats,
+.compatibility-breakdown,
+.compatibility-interests,
+.compatibility-games {
+    display: grid;
+    gap: 12px;
+}
+
+.compatibility-stats { grid-template-columns: repeat(5, 1fr); margin: 24px 0 16px; }
+.compatibility-breakdown,
+.compatibility-interests { grid-template-columns: repeat(3, 1fr); }
+.compatibility-stats div,
+.compatibility-component,
+.compatibility-interests > div {
+    background: #201b31;
+    border-radius: 9px;
+    padding: 12px;
+}
+
+.compatibility-stats dt,
+.compatibility-score span,
+.compatibility-component p { color: #c6b8dc; }
+.compatibility-stats dd { margin: 6px 0 0; font-size: 19px; font-weight: 700; }
+.compatibility-component h3,
+.compatibility-interests h3 { margin: 0; font-size: 1rem; }
+.compatibility-component p { margin: 6px 0; }
+.compatibility-component meter { width: 100%; height: 12px; }
+.compatibility-component meter::-webkit-meter-optimum-value { background: #a687ff; }
+.compatibility-explanations,
+.compatibility-interests ul { padding-inline-start: 20px; }
+.compatibility-explanations li + li { margin-top: 5px; }
+.compatibility-games { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.compatibility-game {
+    background: #201b31;
+    border-radius: 9px;
+    border: 1px solid #342b4c;
+    overflow: hidden;
+    color: #eee8ff;
+    text-decoration: none;
+}
+
+a.compatibility-game:hover { border-color: #9e83e6; }
+.compatibility-game h3 { margin: 10px 12px; font-size: 0.95rem; overflow-wrap: anywhere; }
+.compatibility-cover { aspect-ratio: 16 / 9; position: relative; display: grid; place-items: center; background: #2b2340; }
+.compatibility-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.compatibility-button,
+.compatibility-form select {
+    border: 1px solid #6b549d;
+    border-radius: 7px;
+    color: #f5efff;
+    background: #372855;
+    padding: 8px 13px;
+}
+
+.compatibility-button { cursor: pointer; }
+.compatibility-button:disabled { opacity: .7; cursor: default; }
+.compatibility-sharing { max-width: 660px; margin: 14px 0; }
+.compatibility-sharing summary { color: #d7c7ff; cursor: pointer; font-weight: 700; }
+.compatibility-sharing p { margin: 8px 0; }
+.compatibility-form { flex-wrap: wrap; margin-top: 10px; }
+.compatibility-page [hidden] { display: none; }
+
+.compatibility-mode-options {
+    display: grid;
+    gap: 12px;
+    border: 0;
+    padding: 12px 0;
+}
+.compatibility-mode-options label { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; }
+.compatibility-mode-options label span { grid-column: 2; color: #c6b8dc; }
+[data-compatibility-settings][hidden],
+[data-compatibility-sharing][hidden] { display: none; }

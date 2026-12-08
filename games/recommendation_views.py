@@ -14,7 +14,7 @@ from django.views.decorators.vary import vary_on_headers
 from requests import RequestException
 
 from .http_errors import LIBRARY_BUSY, database_busy_response
-from .models import Game, LibraryEntry, SteamIgdbIdentity, SteamOwnedGame
+from .models import Game, LibraryEntry, Review, SteamIgdbIdentity, SteamOwnedGame
 from .services.catalog_identity import CatalogConflict, igdb_catalog_candidates, resolve_igdb_catalog_game
 from .services.igdb_recommendation_candidates import RecommendationDetailsUnavailable, recommendation_game_details
 from .services.library_entries import add_igdb_recommendation
@@ -33,6 +33,16 @@ FEATURE_LABELS = {
     "preferred_game_modes": ("game mode", "game modes"),
     "preferred_keywords": ("keyword", "keywords"),
 }
+
+
+def _activity_revision(user):
+    entries = list(LibraryEntry.objects.filter(user=user).order_by("game_id").values_list("game_id", "status"))
+    ratings = list(Review.objects.filter(user=user).order_by("game_id").values_list("game_id", "rating"))
+    steam_games = list(
+        SteamOwnedGame.objects.filter(steam_account__user=user, steam_app_id__gt=0)
+        .order_by("steam_app_id").values_list("steam_app_id", "game_id", "playtime_minutes")
+    )
+    return sha256(repr((user.pk, entries, ratings, steam_games)).encode()).hexdigest()
 
 
 def _source_titles(user, items):
@@ -140,8 +150,7 @@ def recommendation_data(request):
 
     revision = None
     if page_account is not None:
-        entries = list(LibraryEntry.objects.filter(user=request.user).order_by("game_id").values_list("game_id", "status"))
-        revision = sha256(repr((request.user.pk, entries)).encode()).hexdigest()
+        revision = _activity_revision(request.user)
         if revision == request.headers.get(LIBRARY_REVISION_HEADER):
             return HttpResponse(status=204, headers={LIBRARY_REVISION_HEADER: revision})
 

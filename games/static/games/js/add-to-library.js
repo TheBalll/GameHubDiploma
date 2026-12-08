@@ -4,7 +4,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const message = document.getElementById("addToLibraryMessage");
     if (!form || !button || !message) return;
 
-    const {statusUrl} = form.dataset;
+    const preview = Boolean(form.dataset.statusUrl);
+    const statusUrl = form.dataset.statusUrl || window.location.href;
     const refresh = document.getElementById("libraryAddRefreshLink");
     const signIn = document.getElementById("libraryAddSignInLink");
     const headers = {"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"};
@@ -19,9 +20,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function requireNewLink(link, text) {
         show(text);
-        link.hidden = false;
+        if (link) link.hidden = false;
         button.textContent = "Add to Library";
         blocked = true;
+    }
+
+    function showSaved(text) {
+        blocked = true;
+        button.textContent = "Added to Library";
+        button.classList.add("added");
+        show(text);
     }
 
     function navigate(url, replace = false) {
@@ -68,7 +76,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 requireNewLink(signIn, "Your session ended. Sign in again to check your library.");
                 return false;
             }
-            if (response.status === 403) {
+            if (response.status === 403 && preview) {
                 requireNewLink(refresh, "This recommendation link expired or is no longer available.");
                 return false;
             }
@@ -78,7 +86,13 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             if (!response.ok) throw new Error("Library status unavailable");
             const result = await response.json();
-            if (result?.saved === true && navigate(result.details_url, true)) return false;
+            if (result?.saved === true) {
+                if (!preview) {
+                    showSaved("This game is in My Library.");
+                    return false;
+                }
+                if (navigate(result.details_url, true)) return false;
+            }
             if (result?.saved !== false) throw new Error("Invalid library status");
             needsVerification = false;
             return true;
@@ -102,31 +116,28 @@ document.addEventListener("DOMContentLoaded", () => {
                 method: "POST", credentials: "same-origin", body: new FormData(form),
                 headers, signal: AbortSignal.timeout(35000),
             });
-            if (statusUrl && (response.status === 401 || response.redirected)) {
+            if (preview && (response.status === 401 || response.redirected)) {
                 requireNewLink(signIn, "Your session ended. Sign in again to add this game.");
                 return;
             }
             if (response.redirected && navigate(response.url)) return;
             const result = await response.json().catch(() => null);
             if (response.ok && result?.success === true) {
-                if (statusUrl) {
+                if (preview) {
                     if (!navigate(result.details_url, true)) throw new Error("Missing game details URL");
                     return;
                 }
-                blocked = true;
-                button.textContent = "Added to Library";
-                button.classList.add("added");
-                show(result.message);
+                showSaved(result.message);
                 return;
             }
-            if (statusUrl && response.status === 403 && result?.code === "token_expired") {
+            if (preview && response.status === 403 && result?.code === "token_expired") {
                 requireNewLink(refresh, "This recommendation expired. Refresh your recommendations and open the game again.");
-            } else if (statusUrl && response.status === 403 && result?.code === "token_invalid") {
+            } else if (preview && response.status === 403 && result?.code === "token_invalid") {
                 requireNewLink(refresh, "This recommendation is unavailable. Refresh your recommendations to try again.");
-            } else if (statusUrl && response.status === 403) {
+            } else if (preview && response.status === 403) {
                 show("This request could not be verified. Reload the page before trying again.");
             } else if (response.status === 503 && typeof result?.error === "string"
-                && (!statusUrl || ["library_busy", "provider_unavailable"].includes(result.code))) {
+                && (!preview || ["library_busy", "provider_unavailable"].includes(result.code))) {
                 showRetry(response, result.error);
             } else if (response.status >= 400 && response.status < 500) {
                 show(result?.error || "Unable to add this game. Refresh the page before trying again.");
@@ -134,12 +145,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 throw new Error("Unconfirmed library change");
             }
         } catch {
-            if (statusUrl) {
-                needsVerification = true;
-                if (await checkSaved()) show("This game is not in your library yet. You can try adding it again.");
-            } else {
-                show("Unable to add game. Please try again.");
-            }
+            needsVerification = true;
+            if (await checkSaved()) show("This game is not in your library yet. You can try adding it again.");
         } finally {
             if (!blocked) {
                 button.textContent = "Add to Library";

@@ -93,6 +93,20 @@ test("keeps local Game Details in place and shows an inline confirmation", async
     assert.deepEqual(app.navigations, []);
 });
 
+test("verifies the local game after a lost response and keeps its details open", async () => {
+    const app = setup([
+        () => { throw new Error("Offline after save"); },
+        response({saved: true, details_url: canonical}),
+    ], false);
+    await app.submit();
+    assert.deepEqual(requests(app.calls), [
+        ["POST", "/games/27/add-to-library/"], ["GET", "https://example.test/games/27/"],
+    ]);
+    assert.equal(app.button.textContent, "Added to Library");
+    assert.equal(app.button.disabled, true);
+    assert.deepEqual(app.navigations, []);
+});
+
 test("an already saved game opens its canonical Details without repeating Add", async () => {
     const app = setup([response({success: true, created: false, details_url: canonical})]);
     await app.submit();

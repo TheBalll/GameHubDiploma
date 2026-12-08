@@ -69,7 +69,7 @@ function setup(...replies) {
     const document = {querySelector: selector => selector === "[data-recommendations]" ? section : null};
     const calls = [];
     const browser = new Element();
-    browser.location = {href: "http://localhost/"};
+    browser.location = new URL("http://localhost/");
     Object.defineProperty(browser, "sessionStorage", {get() { throw new Error("Storage blocked"); }});
     code.runInNewContext({
         document, URL, URLSearchParams, AbortSignal, window: browser,
@@ -339,4 +339,23 @@ test("keeps a failed local card retryable and handles an already saved result", 
     assert.match(get("feedback").textContent, /already in My Library/);
     assert.match(get("message").textContent, /No more recommendations/);
     assert.equal(calls.length, 3);
+});
+
+test("confirms a saved recommendation after a lost response without repeating the POST", async () => {
+    const game = localGame({
+        game_url: "/recommendations/igdb/20/?ticket=fixture",
+        add_url: "/recommendations/igdb/20/add/", add_token: "fixture",
+    });
+    const {calls, get} = setup(
+        response({mode: "personalized", items: [game]}),
+        () => { throw new Error("Connection closed after the save"); },
+        response({saved: true, details_url: "/games/20/"}),
+    );
+    await nextTick();
+    const card = get("grid").children[0];
+    await card.querySelector("[data-card-add]").fire("click");
+    assert.equal(get("grid").children.length, 0);
+    assert.match(get("feedback").textContent, /in My Library/);
+    assert.deepEqual(calls.map(call => call.options.method || "GET"), ["GET", "POST", "GET"]);
+    assert.equal(String(calls[2].url), "http://localhost" + game.game_url);
 });

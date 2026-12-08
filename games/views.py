@@ -7,6 +7,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponse, JsonResponse, HttpResponseForbidden, HttpResponseRedirect, Http404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.cache import add_never_cache_headers
 from django.db.models import Q, Avg, Count
 from django.core.exceptions import PermissionDenied
 
@@ -31,7 +32,7 @@ from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
 from games.services.steam_sync import sync_status
 from games.services.retry_after import provider_retry_seconds
-from games.services.catalog_identity import CatalogConflict, write_catalog
+from games.services.catalog_identity import CatalogConflict, confirmed_steam_igdb_links, write_catalog
 from games.services.steam_products import (
     load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
 )
@@ -42,6 +43,7 @@ from django.contrib import messages
 from .models import FriendRequest
 from django.db import OperationalError, transaction
 from django.views.decorators.cache import never_cache
+from django.views.decorators.vary import vary_on_headers
 from random import randrange
 
 
@@ -137,7 +139,17 @@ def _review_not_found(is_ajax):
     raise Http404(message)
 
 
+@vary_on_headers("Accept")
 def game_detail(request, game_id):
+    if request.method == "GET" and request.get_preferred_type(("text/html", "application/json")) == "application/json":
+        if request.user.is_authenticated:
+            saved = LibraryEntry.objects.filter(user=request.user, game_id=game_id).exists()
+            response = JsonResponse({"saved": saved, "details_url": request.path if saved else None})
+        else:
+            response = JsonResponse({"error": "Sign in to check My Library."}, status=401)
+        add_never_cache_headers(response)
+        return response
+
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     if request.method == "POST" and not request.user.is_authenticated:
         if is_ajax:
@@ -968,15 +980,12 @@ def search_results(request):
         )
 
     results = []
-    seen_igdb_ids = set()
+    seen_igdb = {}
     seen_steam_ids = set()
+    local_steam_aliases = set()
 
-    # Normalize titles for cautious duplicate detection
     def normalize_title(title):
         return " ".join((title or "").casefold().split())
-
-    # Keep track of local records
-    local_titles = set()
 
     # 1. SQLITE
     for game in games:
@@ -994,13 +1003,13 @@ def search_results(request):
             "source": "local",
         })
 
-        local_titles.add(normalize_title(game.title))
-
         if game.igdb_id:
-            seen_igdb_ids.add(game.igdb_id)
+            seen_igdb[game.igdb_id] = game.steam_id
 
         if game.steam_id:
             seen_steam_ids.add(game.steam_id)
+            if not game.igdb_id:
+                local_steam_aliases.add(game.steam_id)
 
     external_unavailable = False
     # Only search external APIs when there is a query
@@ -1015,34 +1024,30 @@ def search_results(request):
             else:
                 external_results.extend(cards)
 
-        # 4. MERGE RESULTS
-        # Prefer local games over external copies.
+        external_steam_ids = {item["id"] for item in external_results if item["source"] == "steam"}
+        aliases = confirmed_steam_igdb_links(local_steam_aliases | external_steam_ids) if external_results else {}
+        for app_id in local_steam_aliases & aliases.keys():
+            seen_igdb.setdefault(aliases[app_id], app_id)
+
+        # Prefer the local catalog when a provider result has the same confirmed identity.
         for item in external_results:
             source = item["source"]
-            title_key = normalize_title(item["title"])
+            external_id = item["id"]
 
             if source == "igdb":
-                if item["id"] in seen_igdb_ids:
+                if external_id in seen_igdb:
                     continue
+                seen_igdb[external_id] = None
 
             if source == "steam":
-                if item["id"] in seen_steam_ids:
+                if external_id in seen_steam_ids:
                     continue
-
-            # Conservative title deduplication:
-            # only suppress an external result when an
-            # identical title is already represented.
-            if title_key in local_titles:
-                continue
+                igdb_id = aliases.get(external_id)
+                if igdb_id in seen_igdb and seen_igdb[igdb_id] in (None, external_id):
+                    continue
+                seen_steam_ids.add(external_id)
 
             results.append(item)
-            local_titles.add(title_key)
-
-            if source == "igdb":
-                seen_igdb_ids.add(item["id"])
-
-            if source == "steam":
-                seen_steam_ids.add(item["id"])
 
     # 5. SORT RESULTS
     search_key = normalize_title(query)

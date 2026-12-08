@@ -639,6 +639,22 @@ test("uses the actual status returned by a retried local add", async () => {
     assert.equal(ui.cards()[0], card);
 });
 
+test("checks the catalog after an unknown Add result without sending another POST", async () => {
+    const saved = local(19, "playing");
+    const ui = setup([
+        catalog([external(19)]),
+        response(null),
+        catalog([saved]),
+    ]);
+    await tick();
+    const [card] = ui.cards();
+    await ui.field(card, "library-button").fire("click");
+    assert.equal(ui.field(card, "library-status").textContent, "Playing");
+    assert.equal(ui.field(card, "details-link").href, "http://testserver/games/29/");
+    assert.equal(ui.calls[2].url.searchParams.get("igdb_id"), "19");
+    assert.deepEqual(ui.calls.map(call => call.options.method || "GET"), ["GET", "POST", "GET"]);
+});
+
 test("renews an expired token by IGDB ID with current filters and retries once", async () => {
     const ui = setup([
         catalog([external(42)]), response({code: "token_expired"}, 403),

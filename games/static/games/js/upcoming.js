@@ -118,6 +118,7 @@
             method: "POST",
             credentials: "same-origin",
             redirect: "manual",
+            signal: AbortSignal.timeout(35000),
             headers: {"Accept": "application/json", "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest"},
             body,
         });
@@ -125,7 +126,7 @@
             return {signedOut: true};
         }
         const data = await response.json().catch(() => null);
-        return {data, ok: response.ok, expired: response.status === 403 && data?.code === "token_expired"};
+        return {data, ok: response.ok, status: response.status, expired: response.status === 403 && data?.code === "token_expired"};
     }
 
     function makeCard(game, selection) {
@@ -184,6 +185,7 @@
         const libraryButton = field("library-button");
         let working = "";
         let signedOut = false;
+        let needsVerification = false;
 
         function renderActions() {
             const label = libraryLabels.get(game.library_status);
@@ -213,6 +215,7 @@
         async function renewLibraryAction() {
             const response = await fetch(dataURL(selection, null, {igdbId: game.igdb_id}), {
                 credentials: "same-origin", headers: {"Accept": "application/json"},
+                signal: AbortSignal.timeout(10000),
             });
             if (response.status === 401 || response.redirected) {
                 sessionExpired();
@@ -238,6 +241,17 @@
             return true;
         }
 
+        async function verifyLibraryAdd() {
+            try {
+                const canAdd = await renewLibraryAction();
+                needsVerification = !canAdd && !libraryLabels.has(game.library_status);
+                return canAdd;
+            } catch {
+                feedback("Could not verify the result. Try again to check My Library.");
+                return false;
+            }
+        }
+
         async function runAction(kind) {
             if (working || signedOut) return;
             if (kind === "library" && libraryLabels.has(game.library_status)) return;
@@ -245,6 +259,7 @@
             feedback("");
             renderActions();
             try {
+                if (kind === "library" && needsVerification && !await verifyLibraryAdd()) return;
                 let result = await postAction(kind === "details" ? game.details_action : game.library_action);
                 if (kind === "library" && result.expired && game.library_action?.kind === "external") {
                     if (!await renewLibraryAction()) return;
@@ -254,7 +269,12 @@
                     sessionExpired();
                     return;
                 }
-                if (!result.ok || !result.data?.success) throw new Error("Action did not succeed");
+                if (!result.ok && (result.data || result.status < 500)) {
+                    feedback(kind === "details" ? "Could not open the game. Please try again."
+                        : "Could not add the game. Please try again.");
+                    return;
+                }
+                if (!result.ok || result.data?.success !== true) throw new Error("Unconfirmed action");
                 if (kind === "details") {
                     const destination = localURL(result.data.url);
                     if (!destination) throw new Error("Invalid details link");
@@ -268,8 +288,14 @@
                 if (destination) game.details_action = {kind: "local", method: "GET", url: destination.href};
                 feedback(result.data.created ? "Added to My Library." : "Already in My Library.");
             } catch {
-                feedback(kind === "details" ? "Could not open the game. Please try again."
-                    : "Could not add the game. Please try again.");
+                if (kind === "details") {
+                    feedback("Could not open the game. Please try again.");
+                } else {
+                    needsVerification = true;
+                    if (await verifyLibraryAdd()) {
+                        feedback("This game is not in My Library yet. You can try adding it again.");
+                    }
+                }
             } finally {
                 working = "";
                 renderActions();

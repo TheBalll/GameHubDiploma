@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from requests import HTTPError, Response, Timeout
 
-from games.models import Game, IgdbGameMetadata, LibraryEntry, Review
+from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount
 from games.recommendation_views import (
     ADD_TOKEN_MAX_AGE, ADD_TOKEN_SALT, DETAIL_TOKEN_MAX_AGE, DETAIL_TOKEN_SALT, LIBRARY_REVISION_HEADER,
 )
@@ -121,6 +121,49 @@ class RecommendationViewTests(TestCase):
         self.assertNotEqual(refreshed[LIBRARY_REVISION_HEADER], initial[LIBRARY_REVISION_HEADER])
         self.assertNotIn(game_url, [item["game_url"] for item in refreshed.json()["items"]])
         self.api.assert_not_called()
+
+    def test_returning_home_revalidates_after_review_and_steam_activity(self):
+        url = reverse("recommendation_data")
+        seed = self.game("Rated game", 201)
+        candidate = self.game("Steam candidate", 202, steam_id=902)
+        candidate_url = reverse("game_detail", args=[candidate.pk])
+        review = Review.objects.create(user=self.user, game=seed, rating=7)
+        self.addCleanup(self.api.assert_not_called)
+        headers = {"X-GameHub-Account": str(self.user.pk)}
+
+        def revalidate(expected_status):
+            response = self.client.get(url, headers=headers)
+            self.assertEqual(response.status_code, expected_status)
+            if expected_status == 200:
+                self.assertNotEqual(response[LIBRARY_REVISION_HEADER], headers.get(LIBRARY_REVISION_HEADER))
+                headers[LIBRARY_REVISION_HEADER] = response[LIBRARY_REVISION_HEADER]
+                return {item["game_url"] for item in response.json()["items"]}
+
+        self.assertIn(candidate_url, revalidate(200))
+        Review.objects.create(user=self.other, game=seed, rating=7)
+        revalidate(204)
+
+        edit = reverse("edit_review", args=[review.pk])
+        self.assertEqual(self.client.post(edit, {"rating": 9, "comment": "Improved rating"}).status_code, 302)
+        self.assertIn(candidate_url, revalidate(200))
+        self.assertEqual(self.client.post(edit, {"rating": 9, "comment": "Edited text only"}).status_code, 302)
+        revalidate(204)
+
+        account = SteamAccount.objects.create(user=self.user, steam_id="76561198000001009")
+        revalidate(204)
+        sync_url = reverse("steam_sync_library")
+        for playtime in (90, 180):
+            SteamAccount.objects.filter(pk=account.pk).update(next_sync_allowed_at=None)
+            with patch("games.services.steam_sync.get_owned_games", return_value=[
+                {"appid": 902, "name": candidate.title, "playtime_forever": playtime},
+            ]):
+                sync = self.client.post(sync_url, headers={"X-Requested-With": "XMLHttpRequest"})
+            self.assertEqual(sync.json()["outcome"], "success")
+            self.assertNotIn(candidate_url, revalidate(200))
+            revalidate(204)
+
+        self.assertEqual(self.client.post(reverse("steam_disconnect"), {"connection_id": account.pk}).status_code, 302)
+        self.assertIn(candidate_url, revalidate(200))
 
     def test_personalized_results_use_names_match_scores_and_signed_external_targets(self):
         self.signals(similar=[203])

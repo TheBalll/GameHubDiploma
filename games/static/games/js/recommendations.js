@@ -14,6 +14,7 @@
     const csrfToken = section.querySelector("[name=csrfmiddlewaretoken]").value;
     const {url, libraryAccount} = section.dataset;
     const revisionHeader = "X-GameHub-Library-Revision";
+    const unconfirmedAdds = new WeakSet();
     let loading = false;
     let revision;
     let adding = 0;
@@ -35,7 +36,52 @@
         errorMessage.hidden = true;
         adding += 1;
 
+        function finish(message) {
+            const focusWasOnButton = document.activeElement === button;
+            card.remove();
+            feedback.textContent = message;
+            feedback.hidden = false;
+            if (!grid.children.length) {
+                grid.hidden = true;
+                showState("No more recommendations to show.");
+            }
+            if (focusWasOnButton) {
+                const nextButton = grid.querySelector("[data-card-add]:enabled");
+                (nextButton || section.querySelector('a[href]')).focus({preventScroll: true});
+            }
+        }
+
+        async function verify() {
+            try {
+                const statusUrl = new URL(game.game_url, window.location.href);
+                if (statusUrl.origin !== window.location.origin) throw new Error("Invalid game URL");
+                const response = await fetch(statusUrl, {
+                    credentials: "same-origin", cache: "no-store",
+                    signal: AbortSignal.timeout(10000), headers: {"Accept": "application/json"},
+                });
+                if (response.status === 401 || response.redirected) {
+                    showState("Sign in again to check your library.", "sign-in");
+                    return false;
+                }
+                if (!response.ok) throw new Error("Library status unavailable");
+                const result = await response.json();
+                if (result?.saved === true) {
+                    unconfirmedAdds.delete(card);
+                    finish(`${game.title} is in My Library.`);
+                    return false;
+                }
+                if (result?.saved !== false) throw new Error("Invalid library status");
+                unconfirmedAdds.delete(card);
+                return true;
+            } catch {
+                errorMessage.textContent = "Could not verify the result. Try again to check My Library.";
+                errorMessage.hidden = false;
+                return false;
+            }
+        }
+
         try {
+            if (unconfirmedAdds.has(card) && !await verify()) return;
             const response = await fetch(game.add_url, {
                 method: "POST",
                 credentials: "same-origin",
@@ -57,28 +103,19 @@
                 showState("This recommendation expired. Refresh your recommendations and try again.", "retry");
                 return;
             }
-            if (!response.ok || result?.success !== true) {
+            if (!response.ok && (result || response.status < 500)) {
                 errorMessage.textContent = result?.error || "Unable to add the game. Please try again.";
                 errorMessage.hidden = false;
                 return;
             }
-
-            const focusWasOnButton = document.activeElement === button;
-            card.remove();
-            feedback.textContent = result.created ? `${game.title} was added to My Library.`
-                : `${game.title} is already in My Library.`;
-            feedback.hidden = false;
-            if (!grid.children.length) {
-                grid.hidden = true;
-                showState("No more recommendations to show.");
-            }
-            if (focusWasOnButton) {
-                const nextButton = grid.querySelector("[data-card-add]:enabled");
-                (nextButton || section.querySelector('a[href]')).focus({preventScroll: true});
-            }
+            if (!response.ok || result?.success !== true) throw new Error("Unconfirmed library change");
+            finish(result.created ? `${game.title} was added to My Library.` : `${game.title} is already in My Library.`);
         } catch {
-            errorMessage.textContent = "Unable to add the game. Please try again.";
-            errorMessage.hidden = false;
+            unconfirmedAdds.add(card);
+            if (await verify()) {
+                errorMessage.textContent = "This game is not in My Library yet. You can try adding it again.";
+                errorMessage.hidden = false;
+            }
         } finally {
             button.disabled = false;
             button.textContent = "Add to Library";

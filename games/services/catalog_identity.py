@@ -74,6 +74,24 @@ def require_catalog_link(igdb_id, app_id, *, now=None, evidence=None):
         raise CatalogConflict(f"Multiple possible Steam AppIDs for IGDB ID {igdb_id}.")
 
 
+def confirmed_steam_igdb_links(app_ids):
+    """Resolve a set of Steam products using the same evidence required for catalog imports."""
+    if not app_ids:
+        return {}
+    now = timezone.now()
+    matches = SteamIgdbIdentity.objects.filter(steam_app_id__in=app_ids, status=MATCHED)
+    candidates = dict(matches.values_list("steam_app_id", "metadata_id"))
+    evidence = _catalog_link_evidence(candidates.values(), now=now)
+    links = {}
+    for app_id, igdb_id in candidates.items():
+        try:
+            require_catalog_link(igdb_id, app_id, now=now, evidence=evidence)
+        except CatalogConflict:
+            continue
+        links[app_id] = igdb_id
+    return links
+
+
 def igdb_catalog_candidates(igdb_ids, *, steam_app_ids=(), exclude_pk=None, now=None):
     igdb_ids = set(igdb_ids)
     if not igdb_ids:

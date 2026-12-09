@@ -1,0 +1,20 @@
+<a href="{% url 'community:events' community.slug %}">Back to Events</a>
+<h1>{{ event.title }}</h1>
+<article class="community-panel">
+    {% if event.cover %}<img class="community-event-cover" src="{{ event.cover }}" alt="">{% endif %}
+    <p class="community-kicker">Demo event · {{ event.display_state }}</p>
+    <p class="community-prose">{{ event.description }}</p>
+    <dl class="community-facts">
+        <div><dt>Community</dt><dd><a href="{% url 'community:detail' community.slug %}">{{ community.name }}</a></dd></div>
+        <div><dt>Scheduled</dt><dd>{{ event.scheduled_at|date:"j M Y, H:i T" }}</dd></div>
+        <div><dt>Category</dt><dd>{{ event.get_category_display }}</dd></div>
+        <div><dt>Organizer</dt><dd>{{ event.alias }}</dd></div>
+        <div><dt>Age category</dt><dd>{{ event.get_age_category_display }}</dd></div>
+        <div><dt>Supervision</dt><dd>{{ event.get_supervision_display }}</dd></div>
+        {% if event.game %}<div><dt>Game</dt><dd><a href="{% url 'game_detail' event.game_id %}">{{ event.game.title }}</a></dd></div>{% endif %}
+    </dl>
+    {% if event.organizer_id != user.id %}
+        {% url 'community:report_event' community.slug event.id as report_url %}
+        {% include "games/community/_report.html" with action=report_url %}
+    {% endif %}
+</article>

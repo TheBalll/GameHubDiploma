@@ -2,11 +2,12 @@ from dataclasses import dataclass
 
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.db import transaction
+from django.db import DEFAULT_DB_ALIAS, transaction
 
-from games.models import Game, LibraryEntry, Review, SteamOwnedGame
+from games.models import CommunityEvent, CommunityGameInterest, CommunityPost, Game, LibraryEntry, Review, SteamOwnedGame
 
 from .catalog_identity import CatalogConflict, canonical_catalog_duplicates, require_catalog_link, write_catalog
+from .community_references import community_tables, has_community_table, has_discussion_game
 from .steam_igdb_mapping import _is_positive_id
 
 
@@ -25,9 +26,11 @@ class MergePlan:
     reviews: int = 0
     steam_entries: int = 0
     already_merged: bool = False
+    discussions: int | None = None
 
 
 DEPENDENCIES = (LibraryEntry, Review, SteamOwnedGame)
+PROTECTED_DEPENDENCIES = (CommunityGameInterest, CommunityEvent)
 
 
 def _plan(pair, *, apply):
@@ -45,9 +48,15 @@ def _plan(pair, *, apply):
     if set(duplicates.get(pair.igdb_id, ())) != {pair.source_id, pair.target_id}:
         raise CatalogConflict(f"IGDB ID {pair.igdb_id} has an unexpected set of catalog records.")
 
-    related = {(relation.related_model, relation.field.name) for relation in Game._meta.related_objects}
-    if related != {(model, "game") for model in DEPENDENCIES}:
+    related = {(relation.related_model, relation.field.name) for relation in Game._meta.get_fields(include_hidden=True)
+               if relation.auto_created and relation.is_relation}
+    if related != {(model, "game") for model in (*DEPENDENCIES, *PROTECTED_DEPENDENCIES, CommunityPost)}:
         raise CatalogConflict("The catalog has unhandled dependencies.")
+
+    tables = community_tables(DEFAULT_DB_ALIAS)
+    if any(has_community_table(model, DEFAULT_DB_ALIAS, tables) and model.objects.filter(game_id=source.pk).exists()
+           for model in PROTECTED_DEPENDENCIES):
+        raise CatalogConflict("The source game is referenced by Community data.")
 
     for model in (LibraryEntry, Review):
         target_users = model.objects.filter(game_id=target.pk).values("user_id")
@@ -59,7 +68,10 @@ def _plan(pair, *, apply):
     if LogEntry.objects.filter(content_type_id__in=game_content_type_id, object_id=str(source.pk)).exists():
         raise CatalogConflict(f"Game {source.pk} has admin history that needs review.")
 
-    return MergePlan(pair, *(model.objects.filter(game_id=source.pk).count() for model in DEPENDENCIES))
+    discussions = (CommunityPost.objects.filter(game_id=source.pk).count()
+                   if has_discussion_game(CommunityPost, DEFAULT_DB_ALIAS, tables) else None)
+    return MergePlan(pair, *(model.objects.filter(game_id=source.pk).count() for model in DEPENDENCIES),
+                     discussions=discussions)
 
 
 def _merge(plan):
@@ -69,6 +81,10 @@ def _merge(plan):
         records = model.objects.filter(game_id=pair.source_id)
         if records.update(game_id=pair.target_id) != expected or records.exists():
             raise CatalogConflict(f"{model.__name__} dependencies changed during the merge.")
+    if plan.discussions is not None:
+        posts = CommunityPost.objects.filter(game_id=pair.source_id)
+        if posts.update(game_id=pair.target_id) != plan.discussions or posts.exists():
+            raise CatalogConflict("Related discussions changed during the merge.")
 
     # Release the unique AppID before assigning it to the retained game.
     Game.objects.filter(pk=pair.source_id).update(steam_id=None)

@@ -1,0 +1,41 @@
+{% if community %}<a href="{% url 'community:detail' community.slug %}">{{ community.name }}</a>{% endif %}
+<h1>Events &amp; Tournaments</h1>
+<p class="community-subtle">Sample schedules for the local demonstration. Event times are shown in UTC.</p>
+<form method="get" class="community-filters" data-community-filter>
+    <label>Category <select name="category"><option value="">All categories</option>
+        {% for key, label in categories %}<option value="{{ key }}"{% if category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>Period <select name="period">
+        {% for key, label in periods %}<option value="{{ key }}"{% if period == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>Game <select name="game"><option value="">All games</option>
+        {% for game in filter_games %}<option value="{{ game.id }}"{% if game_filter == game.id %} selected{% endif %}>{{ game.title }}</option>{% endfor %}
+    </select></label>
+    <button type="submit">Filter Events</button>
+</form>
+<div class="community-grid">
+    {% for event in events %}
+    <article class="community-card">
+        {% if event.cover %}<img class="community-cover" src="{{ event.cover }}" alt="" loading="lazy">{% endif %}
+        <p class="community-kicker">Demo event · {{ event.display_state }}</p>
+        <h2><a href="{% url 'community:event_detail' event.community.slug event.id %}">{{ event.title }}</a></h2>
+        <p>{{ event.scheduled_at|date:"j M Y, H:i T" }} · {{ event.get_category_display }}</p>
+        <p>{{ event.community.name }}{% if event.game %} · {{ event.game.title }}{% endif %}</p>
+    </article>
+    {% empty %}<p class="community-empty">No demo events match this selection.</p>{% endfor %}
+</div>
+{% include "games/community/_pagination.html" with result=events %}
+{% if event_form %}
+<section class="community-panel">
+    <h2>Submit a Demo Event</h2>
+    <p>Use a sample schedule and gaming activities. The event appears after moderator approval.</p>
+    <form action="{% url 'community:community_action' community.slug 'event' %}" method="post" class="community-form" data-community-action>
+        {% csrf_token %}
+        {{ event_form.as_p }}
+        <datalist id="community-event-games">
+            {% for game in event_game_choices %}<option value="{{ game.id }}">{{ game.title }}</option>{% endfor %}
+        </datalist>
+        <button type="submit">Submit Demo Event</button>
+    </form>
+</section>
+{% endif %}

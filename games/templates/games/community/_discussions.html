@@ -1,0 +1,43 @@
+<a href="{% url 'community:detail' community.slug %}">{{ community.name }}</a>
+<h1>Discussions</h1>
+<form method="get" class="community-filters" data-community-filter>
+    <label>Search discussions <input type="search" name="q" value="{{ search }}" maxlength="100"></label>
+    <label>Category <select name="category"><option value="">All categories</option>
+        {% for value, label in categories %}<option value="{{ value }}"{% if value == category %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>Linked game <select name="game"><option value="">All games</option>
+        {% for game in filter_games %}<option value="{{ game.id }}"{% if game_filter == game.id %} selected{% endif %}>{{ game.title }}</option>{% endfor %}
+    </select></label>
+    <button type="submit">Search</button>
+</form>
+<section class="community-panel">
+    <h2>Published Discussions</h2>
+    <ul class="community-list">{% for post in posts %}
+        <li><a href="{% url 'community:discussion' community.slug post.id %}">{{ post.title }}</a>
+            <small>{{ post.get_category_display }} · {{ post.alias }}{% if post.game %} · {{ post.game.title }}{% endif %}</small></li>
+    {% empty %}<li>No published discussions match your selection.</li>{% endfor %}</ul>
+    {% include "games/community/_pagination.html" with result=posts %}
+</section>
+{% if post_form %}
+<section class="community-panel">
+    <h2>Start a Discussion</h2>
+    <p>Posts are reviewed before they appear in the community. Keep the discussion about games.</p>
+    <div class="community-starter">
+        <h3>Discussion Starter</h3>
+        <form method="get" class="community-filters" data-community-filter>
+            <label>Find a catalog game <input name="starter" type="search" value="{{ starter_search }}" maxlength="100" required></label>
+            <button type="submit">Find a game</button>
+        </form>
+        {% if starter_games %}
+            {{ starters|json_script:"community-starter-questions" }}
+            <p>Select a linked game below to draft a question.</p>
+            <button type="button" data-starter-insert disabled>Use suggested question</button>
+        {% elif starter_search %}<p>No matching catalog game.</p>{% endif %}
+    </div>
+    <form method="post" action="{% url 'community:community_action' community.slug 'post' %}" class="community-form" data-community-action>
+        {% csrf_token %}
+        {{ post_form.as_p }}
+        <button type="submit">Create Post</button>
+    </form>
+</section>
+{% endif %}

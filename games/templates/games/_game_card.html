@@ -1,13 +1,14 @@
-
+{% load community_display %}
 <a
     href="{% url 'game_detail' game.id %}"
     class="game-card"
     data-title="{{ game.title|lower }}"
 >
     <div class="game-card-image">
-        {% if game.background_image %}
+        {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+        {% if cover %}
             <img
-                src="{{ game.background_image }}"
+                src="{{ cover }}"
                 alt="{{ game.title }}"
                 loading="lazy"
             >
@@ -16,6 +17,7 @@
                 <span>No image available</span>
             </div>
         {% endif %}
+        {% endwith %}
     </div>
 
     <div class="game-card-content">

@@ -1,0 +1,34 @@
+<a href="{% url 'community:detail' community.slug %}">{{ community.name }}</a>
+<h1>My Gaming Interests</h1>
+<p>Choose games you want to contribute to this community's aggregate snapshot. Your selections are private.</p>
+<form method="get" class="community-filters" data-community-filter>
+    <label>Game title <input name="q" type="search" value="{{ search }}" maxlength="100" required></label>
+    <button type="submit">Find games</button>
+</form>
+{% if search %}
+<section class="community-panel">
+    <h2>Search Results</h2>
+    <ul class="community-list">
+    {% for game in games %}
+        <li><span>{{ game.title }}</span>
+            {% if game.selected %}<span class="community-tag">Selected</span>{% else %}
+                {% url 'community:game_action' community.slug game.id 'add' as action_url %}
+                {% include "games/community/_button.html" with action=action_url label="Add interest" %}
+            {% endif %}
+        </li>
+    {% empty %}<li>No games found in the local catalog.</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}
+<section class="community-panel">
+    <h2>My Selections</h2>
+    <ul class="community-list">
+    {% for interest in saved %}
+        <li><a href="{% url 'game_detail' interest.game_id %}">{{ interest.game.title }}</a>
+            {% url 'community:game_action' community.slug interest.game_id 'remove' as action_url %}
+            {% include "games/community/_button.html" with action=action_url label="Remove interest" %}
+        </li>
+    {% empty %}<li>You have not added any interests.</li>{% endfor %}
+    </ul>
+    {% include "games/community/_pagination.html" with result=saved %}
+</section>

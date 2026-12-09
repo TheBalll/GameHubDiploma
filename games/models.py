@@ -4,6 +4,11 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.conf import settings
 
+from .community_models import (
+    Community, CommunityComment, CommunityEvent, CommunityGameInterest, CommunityMembership,
+    CommunityPost, CommunityPostLike, CommunityReport,
+)
+
 class Game(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField()

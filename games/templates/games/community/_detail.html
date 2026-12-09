@@ -1,0 +1,77 @@
+<header class="community-hero">
+    {% if cover %}<img class="community-hero-cover" src="{{ cover }}" alt="">{% endif %}
+    <div>
+        <p class="community-kicker">{{ community.city_theme }} · {{ community.country_code }}</p>
+        <h1>{{ community.name }}</h1>
+        {% if membership %}
+            <p class="community-tag">Joined</p>
+            {% url 'community:community_action' community.slug 'leave' as leave_url %}
+            {% include "games/community/_button.html" with action=leave_url label="Leave Community" confirmation="Leave this community and remove your saved interests and likes here?" %}
+        {% else %}
+            {% url 'community:community_action' community.slug 'join' as join_url %}
+            {% include "games/community/_button.html" with action=join_url label="Join Community" %}
+        {% endif %}
+    </div>
+</header>
+<section class="community-panel">
+    <h2>About</h2>
+    <p class="community-prose">{{ community.description }}</p>
+    <p class="community-subtle">Membership expresses interest in the community theme.</p>
+</section>
+<section class="community-panel" data-genre-mosaic>
+    <h2>Community Gaming DNA</h2>
+    <h3>Gaming Interests</h3>
+    {% if membership %}<a href="{% url 'community:interests' community.slug %}">Manage my gaming interests</a>{% endif %}
+    <h3>Published Gaming Genres</h3>
+    {% if popular_genres %}
+        <p class="community-subtle">Published community snapshot. Each tile represents a genre. Select one to highlight related popular games.</p>
+        <div class="community-dna-map" aria-label="Published genre map">
+        {% for genre in popular_genres %}
+            <button type="button" class="community-dna-node" data-mosaic-genre="{{ genre.igdb_id }}" data-genre-name="{{ genre.name }}" aria-pressed="false">
+                <span class="community-dna-symbol" aria-hidden="true"></span>
+                <span>{{ genre.name }}</span>
+            </button>
+        {% endfor %}
+        </div>
+        <div class="community-genres">
+            <button type="button" data-mosaic-clear disabled>Clear Selection</button>
+            <p class="community-subtle" data-mosaic-status role="status">The snapshot includes {% for genre in popular_genres %}{{ genre.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+        </div>
+    {% else %}
+        <p class="community-empty">Not enough community data yet.</p>
+    {% endif %}
+    <h3>Popular Games</h3>
+    {% if popular_games %}
+        <p class="community-subtle">Published snapshot of voluntary interests. Personal changes appear in your own interests immediately.</p>
+        <div class="community-grid">
+        {% for card in popular_games %}
+            <article class="community-card community-game" data-mosaic-game="{{ card.genre_ids|join:' ' }}">
+                {% include "games/community/_game_artwork.html" %}
+                <h4 data-mosaic-title>{{ card.game.title }}</h4>
+                {% if card.genre_names %}<p>{{ card.genre_names|join:", " }}</p>{% elif card.catalog_genre %}<p>{{ card.catalog_genre }}</p>{% endif %}
+                <span class="community-tag">Community interest</span>
+                {% include "games/community/_game_links.html" with save_action="save" %}
+            </article>
+        {% endfor %}
+        </div>
+    {% else %}
+        <p class="community-empty">Not enough community data yet.</p>
+    {% endif %}
+</section>
+{% include "games/community/_recommendations.html" %}
+<div class="community-columns">
+    <section class="community-panel">
+        <h2>Discussions</h2>
+        <ul class="community-list">{% for post in posts %}
+            <li><a href="{% url 'community:discussion' community.slug post.pk %}">{{ post.title }}</a><small>{{ post.alias }}</small></li>
+        {% empty %}<li>No published discussions yet.</li>{% endfor %}</ul>
+        <a href="{% url 'community:discussions' community.slug %}">Browse discussions</a>
+    </section>
+    <section class="community-panel">
+        <h2>Events &amp; Tournaments</h2>
+        <ul class="community-list">{% for event in events %}
+            <li><a href="{% url 'community:event_detail' community.slug event.pk %}">{{ event.title }}</a><small>{{ event.scheduled_at|date:"j M Y, H:i T" }} · Demo event</small></li>
+        {% empty %}<li>No upcoming demo events.</li>{% endfor %}</ul>
+        <a href="{% url 'community:events' community.slug %}">Browse demo events</a>
+    </section>
+</div>

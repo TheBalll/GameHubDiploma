@@ -30,7 +30,8 @@ class Command(BaseCommand):
         for plan in plans:
             pair = plan.pair
             result = "Already merged" if plan.already_merged else ("Merged" if options["apply"] else "Ready")
+            discussions = f" Related discussions: {plan.discussions}." if plan.discussions is not None else ""
             self.stdout.write(
                 f"{result}: Game {pair.source_id} -> {pair.target_id}, IGDB {pair.igdb_id}, Steam {pair.app_id}. "
-                f"Library entries: {plan.library_entries}; reviews: {plan.reviews}; Steam entries: {plan.steam_entries}."
+                f"Library entries: {plan.library_entries}; reviews: {plan.reviews}; Steam entries: {plan.steam_entries}.{discussions}"
             )

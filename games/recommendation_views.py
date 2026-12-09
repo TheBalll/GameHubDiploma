@@ -16,6 +16,7 @@ from requests import RequestException
 from .http_errors import LIBRARY_BUSY, database_busy_response
 from .models import Game, LibraryEntry, Review, SteamIgdbIdentity, SteamOwnedGame
 from .services.catalog_identity import CatalogConflict, igdb_catalog_candidates, resolve_igdb_catalog_game
+from .services.community_access import demo_viewer, visible_game_cover
 from .services.igdb_recommendation_candidates import RecommendationDetailsUnavailable, recommendation_game_details
 from .services.library_entries import add_igdb_recommendation
 from .services.recommendation_ranking import rank_recommendations
@@ -117,7 +118,7 @@ def _reason_text(item, titles):
     return text
 
 
-def _card_data(item, user, titles, personalized):
+def _card_data(item, user, titles, personalized, demo_access=False):
     target = item.add_to_library
     local = target.kind == "gamehub"
     token_data = [user.pk, target.id, item.steam_app_ids]
@@ -128,7 +129,7 @@ def _card_data(item, user, titles, personalized):
         details_url = reverse("recommended_igdb_details", args=[target.id]) + "?" + urlencode({"ticket": ticket})
     return {
         "title": item.title,
-        "cover": item.cover,
+        "cover": visible_game_cover(item.cover, demo_access),
         "genres": item.genres,
         "release_year": item.release_year,
         "source": item.source,
@@ -157,9 +158,10 @@ def recommendation_data(request):
     result = rank_recommendations(request.user)
     personalized = result.mode == "personalized"
     titles = _source_titles(request.user, result.items) if personalized else {}
+    demo_access = demo_viewer(request)
     response = JsonResponse({
         "mode": result.mode,
-        "items": [_card_data(item, request.user, titles, personalized) for item in result.items],
+        "items": [_card_data(item, request.user, titles, personalized, demo_access) for item in result.items],
     })
     if revision is not None:
         response[LIBRARY_REVISION_HEADER] = revision

@@ -1,0 +1,54 @@
+<a href="{% url 'community:discussions' community.slug %}">Back to Discussions</a>
+<h1>{{ post.title }}</h1>
+<article class="community-panel">
+    {% if cover %}<img class="community-discussion-cover" src="{{ cover }}" alt="">{% endif %}
+    <p class="community-kicker">{{ post.get_category_display }} · {{ post.alias }}</p>
+    {% if post.game %}<p>Linked game · <a href="{% url 'game_detail' post.game_id %}">{{ post.game.title }}</a></p>{% endif %}
+    <p class="community-prose">{{ post.content }}</p>
+    <div class="community-actions">
+    {% if membership %}
+        {% if liked %}
+            {% url 'community:post_action' community.slug post.id 'unlike' as like_url %}
+            {% include "games/community/_button.html" with action=like_url label="Unlike" %}
+        {% else %}
+            {% url 'community:post_action' community.slug post.id 'like' as like_url %}
+            {% include "games/community/_button.html" with action=like_url label="Like" %}
+        {% endif %}
+    {% endif %}
+    {% if post.author_id == user.id %}
+        {% if membership %}<a href="{% url 'community:edit_post' community.slug post.id %}">Edit Post</a>{% endif %}
+        {% url 'community:remove_own' 'post' post.id as remove_url %}
+        {% include "games/community/_button.html" with action=remove_url label="Delete Post" confirmation="Remove your post from the community?" %}
+    {% else %}
+        {% url 'community:post_action' community.slug post.id 'report' as report_url %}
+        {% include "games/community/_report.html" with action=report_url %}
+    {% endif %}
+    </div>
+</article>
+<section class="community-panel">
+    <h2>Comments</h2>
+    {% for comment in comments %}
+    <article class="community-comment">
+        <p class="community-kicker">{{ comment.alias }}</p>
+        <p class="community-prose">{{ comment.content }}</p>
+        <div class="community-actions">
+            {% if comment.author_id == user.id %}
+                {% if membership %}<a href="{% url 'community:edit_comment' community.slug post.id comment.id %}">Edit Comment</a>{% endif %}
+                {% url 'community:remove_own' 'comment' comment.id as remove_url %}
+                {% include "games/community/_button.html" with action=remove_url label="Delete Comment" confirmation="Remove this comment?" %}
+            {% else %}
+                {% url 'community:comment_action' community.slug post.id comment.id 'report' as report_url %}
+                {% include "games/community/_report.html" with action=report_url %}
+            {% endif %}
+        </div>
+    </article>
+    {% empty %}<p>No published comments yet.</p>{% endfor %}
+    {% include "games/community/_pagination.html" with result=comments %}
+    {% if comment_form %}
+    <form method="post" action="{% url 'community:post_action' community.slug post.id 'comment' %}" class="community-form" data-community-action>
+        {% csrf_token %}
+        {{ comment_form.as_p }}
+        <button type="submit">Add Comment</button>
+    </form>
+    {% endif %}
+</section>

@@ -1,0 +1,7 @@
+<a href="{% url 'game_detail' card.game.id %}">Game Details</a>
+{% if card.library_status %}
+    <p class="community-subtle">My Library · {{ card.library_status }}</p>
+{% else %}
+    {% url 'community:game_action' community.slug card.game.id save_action as save_url %}
+    {% include "games/community/_button.html" with action=save_url label="Plan to Play" %}
+{% endif %}

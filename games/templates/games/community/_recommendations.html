@@ -1,0 +1,20 @@
+<section class="community-panel" aria-labelledby="community-recommendations-title">
+    <h2 id="community-recommendations-title">Recommended for This Community</h2>
+    {% if recommended_games %}
+        <p class="community-subtle">Explore other catalog games with genres shared by the published snapshot.</p>
+        <div class="community-grid" data-community-recommendations>
+        {% for card in recommended_games %}
+            <article class="community-card community-game">
+                {% include "games/community/_game_artwork.html" %}
+                <h3>{{ card.game.title }}</h3>
+                <p>Shares {{ card.genre_names|join:", " }} with the published genres.{% if card.related_title %} Catalog metadata also connects it to {{ card.related_title }}.{% endif %}</p>
+                {% include "games/community/_game_links.html" with save_action="save-recommended" %}
+            </article>
+        {% endfor %}
+        </div>
+    {% elif recommendations_need_data %}
+        <p class="community-empty">Not enough community data yet.</p>
+    {% else %}
+        <p class="community-empty">No other catalog games match the published genres yet.</p>
+    {% endif %}
+</section>

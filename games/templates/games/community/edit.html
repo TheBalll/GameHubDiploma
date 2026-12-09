@@ -1,0 +1,11 @@
+{% extends "games/community/layout.html" %}
+{% block community_content %}
+<h1>Edit contribution</h1>
+<p>Changes go back into the moderation queue.</p>
+<form action="{{ action }}" method="post" class="community-form" data-community-action>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Save changes</button>
+    <a href="{% url 'community:contributions' %}">Cancel</a>
+</form>
+{% endblock %}

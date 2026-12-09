@@ -1,0 +1,33 @@
+<h1>My Contributions</h1>
+<p>You can remove your own content after leaving a community.</p>
+<section class="community-panel">
+    <h2>My Posts</h2>
+    <ul class="community-list">{% for post in own_posts %}
+    <li><span>{{ post.title }}</span><small>{{ post.get_moderation_status_display }}</small>
+        {% if post.moderation_status == 'approved' and post.community.is_active %}<a href="{% url 'community:discussion' post.community.slug post.id %}">View</a>{% endif %}
+        {% url 'community:edit_post' post.community.slug post.id as edit_url %}
+        {% if post.can_edit %}<a href="{{ edit_url }}">Edit Post</a>{% endif %}
+        {% url 'community:remove_own' 'post' post.id as remove_url %}
+        {% include "games/community/_button.html" with action=remove_url label="Delete Post" confirmation="Remove your post from the community?" %}
+    </li>{% empty %}<li>No posts yet.</li>{% endfor %}</ul>
+    {% include "games/community/_pagination.html" with result=own_posts %}
+</section>
+<section class="community-panel">
+    <h2>My Comments</h2>
+    <ul class="community-list">{% for comment in own_comments %}
+    <li><span>{{ comment.content|truncatechars:80 }}</span><small>{{ comment.get_moderation_status_display }}</small>
+        {% if comment.can_edit and comment.post.moderation_status == 'approved' and not comment.post.removed_at %}<a href="{% url 'community:edit_comment' comment.post.community.slug comment.post_id comment.id %}">Edit Comment</a>{% endif %}
+        {% url 'community:remove_own' 'comment' comment.id as remove_url %}
+        {% include "games/community/_button.html" with action=remove_url label="Delete Comment" confirmation="Remove this comment?" %}
+    </li>{% empty %}<li>No comments yet.</li>{% endfor %}</ul>
+    {% include "games/community/_pagination.html" with result=own_comments %}
+</section>
+<section class="community-panel">
+    <h2>My Demo Events</h2>
+    <ul class="community-list">{% for event in own_events %}
+    <li><span>{{ event.title }}</span><small>{{ event.get_moderation_status_display }}</small>
+        {% url 'community:remove_own' 'event' event.id as remove_url %}
+        {% include "games/community/_button.html" with action=remove_url label="Withdraw Event" confirmation="Withdraw this demo event?" %}
+    </li>{% empty %}<li>No demo events submitted.</li>{% endfor %}</ul>
+    {% include "games/community/_pagination.html" with result=own_events %}
+</section>

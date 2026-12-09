@@ -1,8 +1,11 @@
 
 {% extends 'games/base.html' %}
 {% load static %}
+{% load community_display %}
 
 {% block title %}{{ game.title }} | GameHub{% endblock %}
+
+{% block extra_css %}{% if community_demo_available %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endif %}{% endblock %}
 
 {% block content %}
 
@@ -23,9 +26,10 @@
 
         <!-- GAME COVER -->
         <div class="game-detail-cover">
-            {% if game.background_image %}
+            {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+            {% if cover %}
                 <img
-                    src="{{ game.background_image }}"
+                    src="{{ cover }}"
                     alt="{{ game.title }} cover"
                 >
             {% else %}
@@ -33,6 +37,7 @@
                     No cover available
                 </div>
             {% endif %}
+            {% endwith %}
         </div>
 
         <!-- GAME DETAILS -->
@@ -308,6 +313,10 @@
 
     {% endif %}
 </section>
+
+{% if community_demo_available and not recommendation_preview %}
+    {% include "games/community/_related_discussions.html" %}
+{% endif %}
 
 {% if not recommendation_preview %}
 <!-- EDIT REVIEW MODAL -->

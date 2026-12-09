@@ -1,0 +1,11 @@
+<section class="community-module community-panel" aria-labelledby="related-discussions-title">
+    <h2 id="related-discussions-title">Related Discussions</h2>
+    <ul class="community-list">
+    {% for discussion in related_discussions %}
+        <li><a href="{% url 'community:discussion' discussion.community.slug discussion.pk %}">{{ discussion.title }}</a>
+            <small>{{ discussion.community.name }}</small></li>
+    {% empty %}
+        <li>No published community discussions are linked to this game yet.</li>
+    {% endfor %}
+    </ul>
+</section>

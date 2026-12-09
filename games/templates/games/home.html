@@ -1,6 +1,7 @@
 
 {% extends 'games/base.html' %}
 {% load static %}
+{% load community_display %}
 
 {% block title %}Discover Games | GameHub{% endblock %}
 
@@ -17,11 +18,12 @@
  <!-- DYNAMIC FEATURED GAME -->
  <section class="gh-hero">
 
-    {% if featured_game %}
+    {% with cover=featured_game.background_image|visible_game_cover:community_demo_available %}
+    {% if cover %}
 
         <!-- DYNAMIC BACKGROUND -->
         <img
-            src="{{ featured_game.background_image }}"
+            src="{{ cover }}"
             alt=""
             class="gh-hero-background"
         >
@@ -29,12 +31,13 @@
         <!-- FEATURED GAME POSTER -->
         <div class="gh-hero-poster">
             <img
-                src="{{ featured_game.background_image }}"
+                src="{{ cover }}"
                 alt="{{ featured_game.title }} cover"
             >
         </div>
 
     {% endif %}
+    {% endwith %}
 
     <!-- HERO CONTENT -->
     <div class="gh-hero-content">
@@ -283,10 +286,11 @@
                         <!-- GAME COVER -->
                         <div class="gh-game-cover">
 
-                            {% if game.background_image %}
+                            {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+                            {% if cover %}
 
                                 <img
-                                    src="{{ game.background_image }}"
+                                    src="{{ cover }}"
                                     alt="{{ game.title }} cover"
                                     loading="lazy"
                                 >
@@ -298,6 +302,7 @@
                                 </span>
 
                             {% endif %}
+                            {% endwith %}
 
                             <span class="gh-game-cover-arrow">
                                 ↗
@@ -398,10 +403,11 @@
                         <!-- GAME IMAGE -->
                         <div class="gh-pick-image">
 
-                            {% if game.background_image %}
+                            {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+                            {% if cover %}
 
                                 <img
-                                    src="{{ game.background_image }}"
+                                    src="{{ cover }}"
                                     alt="{{ game.title }} cover"
                                     loading="lazy"
                                 >
@@ -413,6 +419,7 @@
                                 </span>
 
                             {% endif %}
+                            {% endwith %}
 
                         </div>
 

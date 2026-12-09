@@ -1,0 +1,59 @@
+from django.db import connections
+from django.db.migrations.recorder import MigrationRecorder
+from django.db.models import ProtectedError, SET_NULL
+
+
+MIGRATION = "0022_city_gaming_communities"
+RELATED_DISCUSSIONS_MIGRATION = "0023_community_post_game"
+
+
+def community_tables(using):
+    connection = connections[using]
+    return frozenset(connection.introspection.table_names())
+
+
+def has_community_table(model, using, tables):
+    if model._meta.db_table in tables:
+        return True
+    if ("games", MIGRATION) in MigrationRecorder(connections[using]).applied_migrations():
+        raise RuntimeError("The installed Community schema is incomplete.")
+    return False
+
+
+def has_discussion_game(model, using, tables):
+    if not has_community_table(model, using, tables):
+        return False
+    connection = connections[using]
+    with connection.cursor() as cursor:
+        columns = connection.introspection.get_table_description(cursor, model._meta.db_table)
+    if any(column.name == "game_id" for column in columns):
+        return True
+    if ("games", RELATED_DISCUSSIONS_MIGRATION) in MigrationRecorder(connection).applied_migrations():
+        raise RuntimeError("The installed Related Discussions schema is incomplete.")
+    return False
+
+
+def protect_community_reference(collector, field, sub_objs, using):
+    """Protect existing parents on both the 0021 and 0022 schemas."""
+    if not hasattr(collector, "community_tables"):
+        collector.community_tables = community_tables(using)
+    if not has_community_table(field.model, using, collector.community_tables):
+        return
+    parent_ids = sub_objs.order_by().values_list(field.attname, flat=True).distinct()
+    parents = list(field.related_model._base_manager.using(using).filter(pk__in=parent_ids))
+    if parents:
+        raise ProtectedError("This record has protected dependencies.", parents)
+
+
+protect_community_reference.lazy_sub_objs = True
+
+
+def detach_discussion_game(collector, field, sub_objs, using):
+    """Keep discussions when their optional game is deleted."""
+    if not hasattr(collector, "community_tables"):
+        collector.community_tables = community_tables(using)
+    if has_discussion_game(field.model, using, collector.community_tables):
+        SET_NULL(collector, field, sub_objs, using)
+
+
+detach_discussion_game.lazy_sub_objs = True

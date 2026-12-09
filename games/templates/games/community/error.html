@@ -1,0 +1,6 @@
+{% extends "games/community/layout.html" %}
+{% block community_content %}
+<h1>Action unavailable</h1>
+<p>{{ error }}</p>
+<a href="{% url 'community:catalog' %}">Return to Communities</a>
+{% endblock %}

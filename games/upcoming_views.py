@@ -31,6 +31,7 @@ from .services.upcoming_catalog import (
     select_catalog,
 )
 from .services.upcoming_games import MAX_STEAM_APP_ID
+from .services.community_access import demo_runtime
 
 
 MAX_IGDB_ID = 2**63 - 1
@@ -181,6 +182,8 @@ def upcoming_data(request):
     form = UpcomingQuery(request.GET)
     if not form.is_valid():
         return JsonResponse({"status": "invalid_query", "errors": form.errors.get_json_data()}, status=400)
+    if demo_runtime(request):
+        return JsonResponse({"status": "offline_demo"})
     data = form.cleaned_data
     try:
         read = get_cached_catalog(version=data["version"] or None)

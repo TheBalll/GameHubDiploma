@@ -1,0 +1,13 @@
+<details class="community-report">
+    <summary>Report</summary>
+    <form class="community-form" method="post" action="{{ action }}" data-community-action>
+        {% csrf_token %}
+        <label>Reason
+            <select name="category" required>
+                <option value="">Select a reason</option>
+                {% for value, label in report_form.fields.category.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <button type="submit">Send report</button>
+    </form>
+</details>

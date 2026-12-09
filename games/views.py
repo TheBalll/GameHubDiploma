@@ -30,6 +30,8 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
+from games.services.community_access import demo_viewer as community_demo_viewer, visible_game_cover
+from games.services.community_discussions import related_discussions
 from games.services.compatibility_access import (
     accepted_friendship, demo_pair, demo_viewer, invalidate_changed_friendship, sharing_state, write_friendship,
 )
@@ -254,6 +256,7 @@ def game_detail(request, game_id):
         "form": form,
         "own_review": own_review,
         "review_conflict": review_conflict,
+        "related_discussions": related_discussions(game) if community_demo_viewer(request) else (),
         "is_in_library": is_in_library,
     }, status=409 if review_conflict else 200)
 
@@ -505,6 +508,7 @@ def library_data(request):
     gamehub_games_by_steam_id = {}
     gamehub_games_by_title = {}
     ambiguous_titles = set()
+    demo_access = community_demo_viewer(request)
 
     # Build the GameHub library
     for entry in library_entries:
@@ -516,7 +520,7 @@ def library_data(request):
             "id": entry.game_id,
             "title": entry.game.title,
             "genre": entry.game.genre or "Unknown",
-            "image": entry.game.background_image or "",
+            "image": visible_game_cover(entry.game.background_image, demo_access) or "",
 
             "status": entry.status,
             "status_display": entry.get_status_display(),
@@ -653,7 +657,7 @@ def library_data(request):
         if catalog_game:
             title = catalog_game.title
             genre = catalog_game.genre or "Unknown"
-            image = catalog_game.background_image or steam_image
+            image = visible_game_cover(catalog_game.background_image, demo_access) or steam_image
 
             details_url = reverse(
                 "game_detail",
@@ -986,6 +990,7 @@ def search_results(request):
     seen_igdb = {}
     seen_steam_ids = set()
     local_steam_aliases = set()
+    demo_access = community_demo_viewer(request)
 
     def normalize_title(title):
         return " ".join((title or "").casefold().split())
@@ -998,7 +1003,7 @@ def search_results(request):
             "genre": game.genre,
             "developer": game.developer,
             "release_year": game.release_year,
-            "image": game.background_image,
+            "image": visible_game_cover(game.background_image, demo_access),
             "url": reverse(
                 "game_detail",
                 kwargs={"game_id": game.id}

@@ -1,0 +1,4 @@
+<form class="community-inline" method="post" action="{{ action }}" data-community-action{% if confirmation %} data-confirm="{{ confirmation }}"{% endif %}>
+    {% csrf_token %}
+    <button type="submit">{{ label }}</button>
+</form>

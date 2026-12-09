@@ -1,0 +1,5 @@
+{% if card.cover %}
+    <img class="community-game-cover" src="{{ card.cover }}" alt="" loading="lazy">
+{% else %}
+    <div class="community-game-cover community-cover-fallback" aria-hidden="true">{{ card.game.title|first }}</div>
+{% endif %}

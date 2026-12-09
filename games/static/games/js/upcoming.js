@@ -463,6 +463,11 @@
             const result = await response.json().catch(() => null);
             if (pending !== controller) return;
             rememberRetry(response);
+            if (response.ok && result?.status === "offline_demo") {
+                next = catalogVersion = null;
+                state("Live release information is unavailable in the offline demo.");
+                return;
+            }
             if (version && response.status === 409 && result?.restart === true) {
                 catalogVersion = null;
                 return resetResults();

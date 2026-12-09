@@ -101,9 +101,9 @@
 
             {% endif %}
 
-            <a href="#" class="nav-community">
-                Community
-            </a>
+            {% if community_demo_available %}
+                <a href="{% url 'community:catalog' %}" class="nav-community{% if request.resolver_match.namespace == 'community' %} active{% endif %}">Communities</a>
+            {% endif %}
 
             <a href="{% url 'library' %}"
                class="{% if request.resolver_match.url_name == 'library' %}active{% endif %}">
@@ -304,7 +304,7 @@
 
                 <a href="{% url 'home' %}">Home</a>
                 <a href="{% url 'games_list' %}">Games</a>
-                <a href="#">Community</a>
+                {% if community_demo_available %}<a href="{% url 'community:catalog' %}">Communities</a>{% endif %}
                 <a href="#">About</a>
 
             </div>

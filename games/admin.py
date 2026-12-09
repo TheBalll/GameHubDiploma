@@ -10,6 +10,7 @@ from .services.catalog_identity import CatalogConflict, validate_admin_catalog_i
 from .services.compatibility_access import (
     demo_viewer, invalidate_changed_friendship, invalidate_deleted_friendships, write_friendship,
 )
+from . import community_admin
 
 
 class GameAdminForm(forms.ModelForm):

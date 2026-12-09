@@ -1,0 +1,26 @@
+{% extends "games/base.html" %}
+{% load static %}
+{% block title %}Communities | GameHub{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endblock %}
+{% block content %}
+<main class="community-module" data-community-root>
+    <nav class="community-nav" aria-label="Communities">
+        <a href="{% url 'community:catalog' %}">Discover Communities</a>
+        <a href="{% url 'community:catalog' %}?scope=mine">My Communities</a>
+        <a href="{% url 'community:all_events' %}">Events &amp; Tournaments</a>
+        <a href="{% url 'community:contributions' %}">My Contributions</a>
+    </nav>
+    <p class="community-demo-note">Local demo with synthetic accounts and sample events.</p>
+    <div class="community-messages" data-community-status role="status" aria-live="polite">
+        {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+    </div>
+    <div class="community-error" data-community-error role="alert" hidden>
+        <span data-community-error-text></span>
+        <button type="button" data-community-retry hidden>Retry</button>
+    </div>
+    <div data-community-fragment aria-busy="false">
+        {% block community_content %}{% endblock %}
+    </div>
+</main>
+<script src="{% static 'games/js/community.js' %}" defer></script>
+{% endblock %}

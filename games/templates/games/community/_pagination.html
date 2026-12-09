@@ -1,0 +1,7 @@
+{% if result.has_other_pages %}
+<nav class="community-pagination" aria-label="Pagination">
+    {% if result.previous_url %}<a href="{{ result.previous_url }}" data-community-load>Previous</a>{% endif %}
+    <span>Page {{ result.number }} of {{ result.paginator.num_pages }}</span>
+    {% if result.next_url %}<a href="{{ result.next_url }}" data-community-load>Next</a>{% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,36 @@
+<h1>{% if mine %}My Communities{% else %}All Communities{% endif %}</h1>
+<form action="{% url 'community:catalog' %}" method="get" class="community-filters" data-community-filter>
+    {% if mine %}<input type="hidden" name="scope" value="mine">{% endif %}
+    <label>Community search <input name="q" type="search" value="{{ search }}" maxlength="100"></label>
+    <label>City theme
+        <select name="city"><option value="">All city themes</option>
+            {% for option in cities %}<option value="{{ option }}"{% if city == option %} selected{% endif %}>{{ option }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Popular game
+        <select name="game"><option value="">All published games</option>
+            {% for game in filter_games %}<option value="{{ game.id }}"{% if game_filter == game.id %} selected{% endif %}>{{ game.title }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Popular genre
+        <select name="genre"><option value="">All published genres</option>
+            {% for genre in filter_genres %}<option value="{{ genre.igdb_id }}"{% if genre_filter == genre.igdb_id %} selected{% endif %}>{{ genre.name }}</option>{% endfor %}
+        </select>
+    </label>
+    <button type="submit">Search</button>
+    <a href="{% url 'community:catalog' %}{% if mine %}?scope=mine{% endif %}" data-community-load>Clear filters</a>
+</form>
+<div class="community-grid">
+{% for community in communities %}
+    <article class="community-card">
+        {% if community.cover %}<img class="community-cover" src="{{ community.cover }}" alt="" loading="lazy">{% endif %}
+        <p class="community-kicker">{{ community.city_theme }} · {{ community.country_code }}</p>
+        <h2><a href="{% url 'community:detail' community.slug %}">{{ community.name }}</a></h2>
+        <p>{{ community.description|truncatechars:145 }}</p>
+        {% if community.joined %}<span class="community-tag">Joined</span>{% endif %}
+    </article>
+{% empty %}
+    <p class="community-empty">{% if mine and not search and not city and not game_filter and not genre_filter %}You have not joined any communities yet.{% else %}No communities match these filters.{% endif %}</p>
+{% endfor %}
+</div>
+{% include "games/community/_pagination.html" with result=communities %}

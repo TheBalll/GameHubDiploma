@@ -21,6 +21,7 @@
                 <button class="teammates-button" type="submit">Apply filters</button>
                 <a class="teammates-clear" href="{{ base_url }}" data-team-nav>Clear filters</a>
             </div>
+            {% include 'games/teammates/_preferences.html' %}
         </form>
         <section class="teammates-results" aria-labelledby="team-results-heading">
             <div class="teammates-results-bar">

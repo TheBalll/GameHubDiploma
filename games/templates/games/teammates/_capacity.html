@@ -1,0 +1,7 @@
+<div class="teammates-occupancy">
+    <div class="teammates-card-capacity">
+        <span>{% if not card.available %}All places taken{% elif card.accepting %}{{ card.available }} open place{{ card.available|pluralize }}{% else %}Requests paused{% endif %}</span>
+        <span>{{ card.occupied }} of {{ card.capacity }} filled</span>
+    </div>
+    <progress class="teammates-capacity" value="{{ card.occupied }}" max="{{ card.capacity }}" aria-label="Places filled for {{ card.team.title }}"></progress>
+</div>

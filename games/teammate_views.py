@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -26,11 +26,12 @@ from .services.community_catalog import related_game_ids
 from .services.teammate_access import active_demo_ids, teammates_demo
 from .services.teammate_actions import (
     change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
-    takes_requests,
 )
+from .services.teammate_builder import builder_catalog, builder_templates
 from .services.teammate_discovery import card_data, discovery_results, library_game_map, visible_listings, with_cards
-from .services.teammate_participation import available_roles, participation_row, waiting_requests
-from .teammate_forms import ListingRevisionForm, ParticipationRequestForm, PositionForms, TeamEditorForm
+from .services.teammate_fit import playstyle_fit
+from .services.teammate_participation import participation_row, waiting_requests
+from .teammate_forms import FitPreferences, ListingRevisionForm, ParticipationRequestForm, PositionForms, TeamEditorForm
 from .teammate_models import ACTIVE_PARTICIPATION, ListingState, ParticipationState, TeamListing, TeamParticipation
 from .teammate_options import MAX_TEAM_SIZE, ROLE_CHOICES, ROLES, GameMode, Playstyle, RoleCategory, TeamObjective
 
@@ -44,8 +45,20 @@ def optional(choices, label):
     return forms.ChoiceField(choices=[("", "Any"), *choices], label=label, required=False)
 
 
-class DiscoveryFilters(forms.Form):
+class GameScope(forms.Form):
     game = forms.IntegerField(label="Game", min_value=1, max_value=2**63 - 1, required=False)
+
+    def clean_game(self):
+        game_id = self.cleaned_data["game"]
+        if game_id is None:
+            return None
+        game = Game.objects.filter(pk=game_id).first()
+        if game is None:
+            raise ValidationError("This game is no longer in the demo catalog.")
+        return game
+
+
+class DiscoveryFilters(GameScope):
     q = forms.CharField(label="Game or team name", max_length=100, required=False,
                         widget=forms.TextInput(attrs={"placeholder": "Search game or team name", "type": "search"}))
     mode = optional(GameMode.choices, "Game mode")
@@ -69,15 +82,6 @@ class DiscoveryFilters(forms.Form):
         self.fields["community"].choices += list(communities.values_list("pk", "name"))
         self.fields["role"].widget.attrs["data-role-select"] = ""
 
-    def clean_game(self):
-        game_id = self.cleaned_data["game"]
-        if game_id is None:
-            return None
-        game = Game.objects.filter(pk=game_id).first()
-        if game is None:
-            raise ValidationError("This game is no longer in the demo catalog.")
-        return game
-
 
 def protected(view):
     @wraps(view)
@@ -98,16 +102,17 @@ def protected(view):
     return wrapped
 
 
-def filter_links(base_url, form):
+def filter_links(base_url, form, preferences):
     query = QueryDict(mutable=True)
     selected_game = form.cleaned_data.get("game")
     for key, value in form.cleaned_data.items():
         if value and not (key == "sort" and value == "newest"):
             query[key] = value.pk if key == "game" else value
     chips = []
-    for key, value in query.items():
-        if key == "sort":
-            continue
+    filter_keys = [key for key in query if key != "sort"]
+    query.update(preferences)
+    for key in filter_keys:
+        value = query[key]
         rest = query.copy()
         rest.pop(key)
         field = form.fields[key]
@@ -118,6 +123,11 @@ def filter_links(base_url, form):
         else:
             label = value
         chips.append((field.label, label, base_url + ("?" + rest.urlencode() if rest else "")))
+    if preferences:
+        rest = query.copy()
+        for key in preferences:
+            rest.pop(key)
+        chips.append(("Playstyle Fit", "My preferences", base_url + ("?" + rest.urlencode() if rest else "")))
     return query, chips
 
 
@@ -129,18 +139,29 @@ def discover(request, *, demo, mine=False):
     valid_filters = form.is_valid()
     games = library_game_map(request.user, listings) if mine else None
     selected_game = form.cleaned_data.get("game")
+    game_ids = None
     invalid_scope = "game" in form.errors or "community" in form.errors
     if invalid_scope:
         listings = listings.none()
     elif selected_game:
-        listings = listings.filter(game_id__in=related_game_ids(selected_game))
+        game_ids = related_game_ids(selected_game)
+        listings = listings.filter(game_id__in=game_ids)
     results = discovery_results(listings, form.cleaned_data, games)
     page = Paginator(with_cards(results), PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
     cards = [card_data(team, games[team.game_id] if mine else None) for team in page]
+    fit_form = FitPreferences(request.GET)
+    preferences = fit_form.parameters()
+    if preferences:
+        for card in cards:
+            card["fit"] = playstyle_fit(card, fit_form.cleaned_data, game_ids)
     groups = [(game, list(group)) for game, group in groupby(cards, key=lambda card: card["game"])] if mine else []
     base_url = reverse("teammates:my_games" if mine else "teammates:discover")
-    query, chips = filter_links(base_url, form)
-    suggested_roles = configured_positions().filter(team__in=listings, occupied=False).values("role").annotate(
+    query, chips = filter_links(base_url, form, preferences)
+    detail_params = QueryDict(mutable=True)
+    detail_params.update(preferences)
+    if selected_game:
+        detail_params["game"] = selected_game.pk
+    suggested_roles = configured_positions().filter(team__in=results, occupied=False).values("role").annotate(
         total=Count("pk"),
     ).order_by("-total", "role").values_list("role", flat=True)[:4]
 
@@ -151,6 +172,7 @@ def discover(request, *, demo, mine=False):
 
     context = {
         "form": form, "invalid_filters": not valid_filters, "mine": mine, "base_url": base_url,
+        "fit_form": fit_form, "fit_active": bool(preferences), "detail_params": detail_params.urlencode(),
         "selected_game": selected_game, "invalid_scope": invalid_scope, "has_library_games": bool(games),
         "advanced_open": any(request.GET.get(key) for key in ADVANCED_FILTERS), "chips": chips,
         "page": page, "cards": cards, "groups": groups, "role_definitions": ROLES, "role_categories": RoleCategory.choices,
@@ -181,32 +203,40 @@ def related_cards(request, object_id, *, demo, scope):
 def detail(request, team_id, *, demo):
     team = owner_listing(request.user, team_id)
     if team is None:
-        team = get_object_or_404(with_cards(visible_listings(demo)).select_related("community"), pk=team_id)
+        team = get_object_or_404(with_cards(visible_listings(demo)), pk=team_id)
     card = card_data(team)
     owner = team.owner_id == request.user.pk
-    open_roles = available_roles(team)
-    context = {"card": card, "owner": owner, "status_text": listing_status(team), "open_roles": open_roles}
+    context = {"card": card, "owner": owner, "status_text": listing_status(team)}
     if owner:
         waiting = waiting_requests(active_demo_ids(demo)).filter(team=team).order_by("created_at", "pk")
         page = Paginator(waiting, PAGE_SIZE).get_page(request.GET.get("requests_page", "1")[:10])
-        open_role_ids = {role for role, _, _ in open_roles}
+        open_role_ids = {group["role"] for group in card["open_roles"]}
         context.update(
             actions=listing_actions(team, card["available"]), waiting_page=page,
-            requests_open=takes_requests(team),
+            requests_open=card["accepting"],
             waiting_rows=[(entry, demo.accounts[entry.user_id].label, entry.requested_role in open_role_ids) for entry in page],
         )
     else:
         latest = team.participations.filter(user=request.user).order_by("-created_at", "-pk").first()
+        scope = GameScope(request.GET)
+        fit_form = FitPreferences(request.GET)
+        preferences = fit_form.parameters()
+        selected_game = scope.cleaned_data["game"] if scope.is_valid() else None
+        if not scope.errors and not fit_form.errors and (preferences or selected_game):
+            card["fit"] = playstyle_fit(card, fit_form.cleaned_data, related_game_ids(selected_game) if selected_game else None)
         context.update(
-            participation=participation_row(latest) if latest else None,
-            can_request=bool(open_roles and (latest is None or latest.status not in ACTIVE_PARTICIPATION)),
+            fit_form=fit_form, fit_active=bool(preferences), selected_game=selected_game, invalid_scope=bool(scope.errors),
+            role_categories=RoleCategory.choices, role_definitions=ROLES,
+            suggested_roles=[(group["role"], group["name"]) for group in card["open_roles"][:4]],
+            participation=participation_row(latest, card) if latest else None,
+            can_request=bool(card["open_roles"] and (latest is None or latest.status not in ACTIVE_PARTICIPATION)),
             submission_id=uuid4(),
         )
     return render(request, "games/teammates/detail.html", context)
 
 
 def owner_listing(user, team_id):
-    return with_cards(TeamListing.objects.filter(pk=team_id, owner=user)).select_related("community").first()
+    return with_cards(TeamListing.objects.filter(pk=team_id, owner=user)).first()
 
 
 LISTING_TABS = {
@@ -302,12 +332,15 @@ def editor(request, team_id=None, *, demo):
                 else:
                     messages.success(request, "Your listing was sent for review.")
                 return redirect("teammates:detail", team_id=result.pk)
+    profiles = builder_catalog(form.games)
     return render(request, "games/teammates/editor.html", {
         "form": form, "positions": positions, "team": team, "game_locked": game_locked,
-        "games": {pk: {"title": game.title, "cover": asset_path(game.background_image),
+        "games": {pk: {**profiles[pk], "title": game.title, "cover": asset_path(game.background_image),
                        "genre": "" if game.genre in {"Unknown", "Steam Game"} else game.genre}
                   for pk, game in form.games.items()},
         "roles": ROLES, "role_categories": RoleCategory.choices,
+        "builder": {"templates": builder_templates(),
+                    "occupied": Counter(slot.role for slot in team.team_positions if slot.occupied) if team else {}},
         "suggested_roles": [(role, ROLES[role][0]) for role in ("general_player", "flex", "support")],
         "max_team_size": MAX_TEAM_SIZE,
     }, status=status)
@@ -365,12 +398,13 @@ def my_teams(request, *, demo):
         activity = activity.filter(status=ParticipationState.PENDING)
     elif scope == "history":
         activity = activity.exclude(status__in=ACTIVE_PARTICIPATION)
-    visible = visible_listings(demo).filter(pk=OuterRef("team_id"))
-    activity = activity.select_related("team__game").annotate(listing_visible=Exists(visible)).order_by("-updated_at", "-pk")
+    activity = activity.prefetch_related(Prefetch(
+        "team", queryset=with_cards(visible_listings(demo)), to_attr="visible_team",
+    )).order_by("-updated_at", "-pk")
     page = Paginator(activity, PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
     return render(request, "games/teammates/my_teams.html", {
         "scope": scope, "tabs": PARTICIPATION_TABS.items(), "page": page,
-        "rows": [participation_row(entry) for entry in page],
+        "rows": [participation_row(entry, card_data(entry.visible_team) if entry.visible_team else None) for entry in page],
     })
 
 

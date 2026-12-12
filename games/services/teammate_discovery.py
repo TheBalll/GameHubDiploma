@@ -10,6 +10,7 @@ from .community_access import asset_path
 from .community_catalog import canonical_games, eligible_games
 from .teammate_actions import configured_positions
 from .teammate_access import active_demo_ids
+from .teammate_participation import team_composition
 
 
 SORTING = {
@@ -85,19 +86,15 @@ def discovery_results(listings, filters, library_games=None):
 
 
 def with_cards(query):
-    return query.select_related("game").prefetch_related(Prefetch(
+    return query.select_related("game", "community").prefetch_related(Prefetch(
         "positions", queryset=configured_positions().order_by("number"), to_attr="team_positions",
     ))
 
 
 def card_data(team, library_game=None):
-    available = [place for place in team.team_positions if not place.occupied]
-    required = dict.fromkeys(place.role for place in team.team_positions)
     game = library_game or team.game
     return {
         "team": team, "game": game, "cover": asset_path(game.background_image),
-        "capacity": 1 + len(team.team_positions), "available": len(available),
-        "occupied": 1 + len(team.team_positions) - len(available),
-        "roles": [ROLES[role][0] for role in required],
+        **team_composition(team),
         "library_game": library_game,
     }

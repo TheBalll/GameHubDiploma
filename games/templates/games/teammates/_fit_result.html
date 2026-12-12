@@ -1,0 +1,7 @@
+<div class="teammates-fit-result">
+    <details {% if expanded %}open{% endif %}>
+        <summary>{{ card.fit.label }}</summary>
+        <ul>{% for explanation in card.fit.reasons %}<li>{{ explanation }}</li>{% endfor %}</ul>
+    </details>
+    {% if card.fit.availability %}<p class="teammates-role-note">{{ card.fit.availability }}</p>{% endif %}
+</div>

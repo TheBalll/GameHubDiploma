@@ -16,12 +16,17 @@
         {% for row in rows %}
             <article class="teammates-listing-row teammates-participation-row">
                 <div>
-                    <p class="teammates-card-game">{{ row.entry.team.game.title }}</p>
-                    {% if row.entry.listing_visible %}<h2>{{ row.entry.team.title }}</h2>{% else %}<h2>Listing unavailable</h2>{% endif %}
+                    {% if row.card %}
+                        <p class="teammates-card-game">{{ row.card.game.title }}</p>
+                        <h2>{{ row.card.team.title }}</h2>
+                    {% else %}<h2>Listing unavailable</h2>{% endif %}
                     <p>{{ row.entry.get_requested_role_display }}</p>
+                    {% if row.card and row.active %}
+                        {% include 'games/teammates/_capacity.html' with card=row.card %}
+                    {% endif %}
                 </div>
                 {% include 'games/teammates/_participation_status.html' %}
-                {% if row.entry.listing_visible %}<a href="{% url 'teammates:detail' row.entry.team_id %}">View team details</a>{% endif %}
+                {% if row.card %}<a href="{% url 'teammates:detail' row.entry.team_id %}">View team details</a>{% endif %}
             </article>
         {% endfor %}
     </div>

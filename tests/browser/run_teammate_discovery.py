@@ -25,6 +25,7 @@ def main():
     from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 
     django.setup()
+    from games.community_models import Moderation
     from games.services.teammate_actions import active_positions
     from games.services.community_demo import provision_demo
     from games.services.teammate_demo_data import seed_team_discovery
@@ -52,6 +53,11 @@ def main():
             assert revised.lifecycle == ListingState.ARCHIVED
             assert list(revised.positions.order_by("number").values_list("role", flat=True)) == ["support", "support", "builder"]
             print("PASS H.4 persisted listing state and positions", flush=True)
+            built = TeamListing.objects.get(title="Builder Demo Workshop")
+            assert built.moderation_status == Moderation.PENDING
+            assert built.owner_role == "strategist" and built.playstyle == "learning"
+            assert sorted(built.positions.values_list("role", flat=True)) == ["builder", "practice_partner", "resource_manager"]
+            print("PASS H.7.4 edited suggestion persisted under moderation", flush=True)
             team = TeamListing.objects.get(title="First Shift")
             assert sorted(team.participations.values_list("status", flat=True)) == sorted((
                 ParticipationState.CANCELLED, ParticipationState.REJECTED, ParticipationState.LEFT,

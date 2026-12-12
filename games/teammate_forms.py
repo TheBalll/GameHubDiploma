@@ -11,6 +11,36 @@ from .teammate_options import MAX_TEAM_SIZE, ROLE_CHOICES, GameMode, Playstyle, 
 SORTED_ROLES = sorted(ROLE_CHOICES, key=lambda role: role[1])
 
 
+def preference(label, choices):
+    return forms.ChoiceField(label=label, required=False, choices=[("", "No preference"), *choices],
+                             error_messages={"invalid_choice": "Choose an option from the list or skip this question."})
+
+
+class FitPreferences(forms.Form):
+    playstyle = preference("How do you like to play?", [
+        (Playstyle.CASUAL, "Casual games for fun"), (Playstyle.COMPETITIVE, "Competitive matches"),
+        (Playstyle.STRATEGIC, "Planning and strategy"), (Playstyle.CREATIVE, "Building and creating"),
+        (Playstyle.EXPLORATION, "Exploration and discovery"), (Playstyle.COOPERATIVE, "Working together"),
+        (Playstyle.COMPLETIONIST, "Finishing every task"), (Playstyle.RELAXED, "At a relaxed pace"),
+        (Playstyle.EXPERIMENTAL, "Trying new approaches"), (Playstyle.LEARNING, "Learning as I play"),
+    ])
+    mode = preference("What type of game session do you prefer?", GameMode.choices)
+    role = preference("What do you enjoy doing?", SORTED_ROLES)
+    role.widget.attrs["data-role-select"] = ""
+    objective = preference("What would you like to achieve?", TeamObjective.choices)
+
+    def __init__(self, data):
+        super().__init__(data, prefix="fit")
+
+    def parameters(self):
+        if not self.is_valid():
+            return {}
+        answers = {self.add_prefix(key): value for key, value in self.cleaned_data.items() if value}
+        if not answers and self.data.get("compare") == "1":
+            return {"compare": "1"}
+        return answers
+
+
 class TeamEditorForm(forms.Form):
     game_id = forms.TypedChoiceField(label="Game", coerce=int)
     objective = forms.ChoiceField(label="Team goal", choices=[("", "Choose a goal"), *TeamObjective.choices])

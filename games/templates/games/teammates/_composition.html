@@ -1,0 +1,36 @@
+<section class="teammates-panel teammates-composition" aria-labelledby="team-composition-title">
+    <div class="teammates-results-bar">
+        <h2 id="team-composition-title">Places on this team</h2>
+        <strong class="teammates-completion">{% if not card.available %}Team full{% else %}{% widthratio card.occupied card.capacity 100 %}% filled{% endif %}</strong>
+    </div>
+    {% include 'games/teammates/_capacity.html' %}
+    <p class="teammates-field-help">The organizer is included. Waiting requests do not reserve places.</p>
+    <div class="teammates-role-groups">
+        {% for role in card.groups.values %}
+            <article class="teammates-role-group" data-team-role="{{ role.role }}"{% if role.role == card.fit.preferred_role %} data-preferred{% endif %}>
+                <h3>{{ role.name }}</h3>
+                {% if role.role == card.fit.preferred_role %}
+                    <strong class="teammates-preferred">{% if role.available and card.accepting %}Your preferred role{% else %}Preferred role unavailable{% endif %}</strong>
+                {% endif %}
+                <span class="teammates-role-count">{{ role.occupied }} of {{ role.capacity }} filled</span>
+                <ul class="teammates-seats" aria-label="{{ role.name }} places">
+                    {% for place in role.places %}
+                        <li data-place="{% if place == 'empty' and not card.accepting %}paused{% else %}{{ place }}{% endif %}">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                                {% if place == 'organizer' %}<path d="M3 6l5 5 4-7 4 7 5-5-2 12H5zM6 21h12"/>
+                                {% elif place == 'occupied' %}<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>
+                                {% elif card.accepting %}<circle cx="12" cy="12" r="9"/><path d="M7 12h10M12 7v10"/>
+                                {% else %}<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>{% endif %}
+                            </svg>
+                            {% if place == 'organizer' %}Organizer · Occupied{% elif place == 'occupied' %}Occupied{% elif card.accepting %}Available{% else %}Unfilled · On hold{% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+                <details><summary>About this role</summary><p>{{ role.description }}</p></details>
+                {% if can_request and role.available %}
+                    <button class="teammates-button teammates-button-secondary" type="button" data-choose-role="{{ role.role }}" hidden>Choose {{ role.name }}</button>
+                {% endif %}
+            </article>
+        {% endfor %}
+    </div>
+</section>

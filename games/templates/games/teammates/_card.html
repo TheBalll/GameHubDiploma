@@ -9,12 +9,14 @@
         <h3>{{ card.team.title }}</h3>
         <p class="teammates-card-goal">{{ card.team.get_objective_display }}</p>
         <div class="teammates-tags"><span>{{ card.team.get_mode_display }}</span><span>{{ card.team.get_playstyle_display }}</span></div>
-        <p class="teammates-card-roles"><strong>Team roles</strong> {{ card.roles|join:', ' }}</p>
-        <div class="teammates-card-capacity">
-            <span>{% if card.available %}{{ card.available }} open place{{ card.available|pluralize }}{% else %}All places taken{% endif %}</span>
-            <span>{{ card.occupied }} / {{ card.capacity }}</span>
-        </div>
-        <progress value="{{ card.occupied }}" max="{{ card.capacity }}" aria-label="Places filled"></progress>
-        <a class="teammates-button teammates-card-link" href="{% url 'teammates:detail' card.team.pk %}" aria-label="View Team Details for {{ card.team.title }}">View Team Details</a>
+        <details class="teammates-card-roles">
+            <summary>{% if card.open_roles %}Open roles · {% for role in card.open_roles %}{{ role.name }}{% if role.available > 1 %} × {{ role.available }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}View team roles{% endif %}</summary>
+            {% for role in card.groups.values %}
+                <p><strong>{{ role.name }}</strong> · {{ role.occupied }}/{{ role.capacity }} filled{% if role.role == card.team.owner_role %} · Organizer included{% endif %}</p>
+            {% endfor %}
+        </details>
+        {% if card.fit %}{% include 'games/teammates/_fit_result.html' %}{% endif %}
+        {% include 'games/teammates/_capacity.html' %}
+        <a class="teammates-button teammates-card-link" href="{% url 'teammates:detail' card.team.pk %}{% if detail_params %}?{{ detail_params }}{% endif %}" aria-label="View Team Details for {{ card.team.title }}">View Team Details</a>
     </div>
 </article>

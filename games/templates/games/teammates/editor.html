@@ -39,12 +39,23 @@
             </section>
             <section data-editor-step aria-labelledby="teammates-goal-step">
                 <h2 id="teammates-goal-step" tabindex="-1">Choose Your Goal</h2>
+                <p class="teammates-field-help" data-goal-hint hidden></p>
                 {% include 'games/teammates/_filter.html' with field=form.objective %}
                 {% include 'games/teammates/_filter.html' with field=form.title %}
                 {% include 'games/teammates/_filter.html' with field=form.description %}
             </section>
             <section data-editor-step aria-labelledby="teammates-build-step">
                 <h2 id="teammates-build-step" tabindex="-1">Build Your Team</h2>
+                <div class="teammates-builder" data-builder hidden>
+                    <h3>Smart Team Builder</h3>
+                    <p data-template-source></p>
+                    <strong data-template-summary></strong>
+                    <p data-template-roles></p>
+                    <p class="teammates-field-help" data-template-mode></p>
+                    <p class="teammates-field-help">These are editable demo suggestions. Official game rules and team sizes may differ.</p>
+                    <button class="teammates-button" type="button" data-review-setup>Review suggested setup</button>
+                    <p role="status" data-setup-status></p>
+                </div>
                 <p>Add the roles you want teammates to fill. Your organizer place is already included.</p>
                 {{ positions.management_form }}
                 {{ positions.non_form_errors }}
@@ -87,8 +98,20 @@
         </aside>
     </div>
 </form>
+<dialog class="teammates-panel teammates-confirm" data-setup-dialog aria-labelledby="team-setup-title">
+    <h2 id="team-setup-title">Replace your current setup?</h2>
+    <p data-setup-description></p>
+    <p>Applying this suggestion replaces the organizer role, teammate places and playstyle. Your game, goal, text and community stay the same.</p>
+    <p data-setup-mode></p>
+    <div class="teammates-editor-actions">
+        <button type="button" class="teammates-button teammates-button-secondary" data-keep-setup>Keep my setup</button>
+        <button type="button" class="teammates-button" data-apply-setup>Apply suggestion</button>
+    </div>
+</dialog>
+{{ builder|json_script:'teammate-builder-data' }}
 {{ games|json_script:'teammate-editor-games' }}
 {{ roles|json_script:'teammate-role-data' }}
 <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
+<script src="{% static 'games/js/teammates-builder.js' %}" defer></script>
 <script src="{% static 'games/js/teammates-editor.js' %}" defer></script>
 {% endblock %}

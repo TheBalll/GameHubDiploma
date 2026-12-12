@@ -15,7 +15,7 @@
         {% for card, status in cards %}
             <article class="teammates-listing-row">
                 <div><p class="teammates-card-game">{{ card.game.title }}</p><h2>{{ card.team.title }}</h2></div>
-                <div><strong>{{ status }}</strong><p>{{ card.occupied }} of {{ card.capacity }} places filled</p></div>
+                <div><strong>{{ status }}</strong>{% include 'games/teammates/_capacity.html' %}</div>
                 <div class="teammates-editor-actions">
                     <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:detail' card.team.pk %}">View listing</a>
                     {% if card.team.waiting_count %}

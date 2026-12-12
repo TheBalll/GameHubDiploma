@@ -145,7 +145,7 @@
 
     addButton.hidden = false;
     for (const row of positionRows()) enableRow(row);
-    addButton.addEventListener("click", () => {
+    function addRow() {
         let row = positionRows().find(item => item.hidden);
         if (row) {
             deleteField(row).checked = false;
@@ -159,9 +159,16 @@
             countField.value = String(index + 1);
             row = rows.lastElementChild;
             window.teammateRoles.setup(row);
+            suggestRoles?.(row);
         }
         placesField(row).value = "1";
         enableRow(row);
+        return row;
+    }
+
+    addButton.addEventListener("click", () => {
+        const row = addRow();
+        if (!row) return;
         updatePreview();
         row.querySelector("[data-role-finder] summary").focus();
     });
@@ -195,6 +202,25 @@
     progress.hidden = false;
     find("team-preview").hidden = false;
     window.teammateRoles.setup(form);
+    const suggestRoles = window.teammateBuilder?.setup(form, gameCatalog, applySetup);
+
+    function applySetup(setup) {
+        for (const row of positionRows()) {
+            deleteField(row).checked = true;
+            row.hidden = true;
+        }
+        for (const [role, count] of Object.entries(setup.roles)) {
+            const row = addRow();
+            roleField(row).value = role;
+            placesField(row).value = String(count);
+            roleField(row).dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        field("owner_role").value = setup.owner;
+        field("owner_role").dispatchEvent(new Event("change", { bubbles: true }));
+        field("playstyle").value = setup.playstyle;
+        if (setup.mode) field("mode").value = setup.mode;
+        updatePreview();
+    }
     for (const image of form.querySelectorAll("img")) image.addEventListener("error", () => { image.hidden = true; });
     const invalidStep = steps.findIndex(step => step.querySelector(".errorlist"));
     const firstStep = invalidStep >= 0 ? invalidStep : (find("editor-server-errors") ? steps.length - 1 : 0);

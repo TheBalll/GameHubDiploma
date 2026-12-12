@@ -4,6 +4,7 @@ const { createInterface } = require("node:readline");
 const checkEditor = require("./teammate_editor_checks.js");
 const checkParticipation = require("./teammate_participation_checks.js");
 const checkIntegration = require("./teammate_integration_checks.js");
+const checkInnovation = require("./teammate_innovation_checks.js");
 
 const input = createInterface({ input: process.stdin });
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -171,6 +172,7 @@ async function main({ origin, accounts, password }) {
     assert.deepEqual(exceptions, []);
     pass("five desktop sizes, keyboard focus and clean JavaScript console");
     await checkEditor({ call, evaluate, until, navigate, click, heading, progress: message => send({ progress: message }) });
+    await checkInnovation({ call, evaluate, until, navigate, click, heading, progress: message => send({ progress: message }) });
     await checkParticipation({ evaluate, until, navigate, click, heading, signIn, progress: message => send({ progress: message }) });
     await checkIntegration({
         call, evaluate, until, navigate, click, heading, submit,

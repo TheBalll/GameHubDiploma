@@ -4,6 +4,28 @@
     const roles = JSON.parse(data.textContent);
     const initialized = new WeakSet();
 
+    function roleButton(id, label) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.pickRole = id;
+        button.textContent = label;
+        return button;
+    }
+
+    function suggest(root, choices) {
+        for (const widget of root.querySelectorAll("[data-role-picker]")) {
+            widget.querySelector("[data-role-summary]").textContent = "Suggested roles for this demo setup";
+            const buttons = widget.querySelector("[data-role-suggestions]");
+            const selected = widget.querySelector("[data-role-select]").value;
+            buttons.replaceChildren();
+            for (const id of choices) {
+                const button = roleButton(id, roles[id][0]);
+                button.setAttribute("aria-pressed", String(selected === id));
+                buttons.append(button);
+            }
+        }
+    }
+
     function setup(root) {
         for (const widget of root.querySelectorAll("[data-role-picker]")) {
             if (initialized.has(widget)) continue;
@@ -42,11 +64,7 @@
                         const definition = roles[option.value];
                         if (!definition || (category.value && !definition[2].includes(category.value))) continue;
                         if (!`${option.text} ${definition[1]}`.toLowerCase().includes(term)) continue;
-                        const button = document.createElement("button");
-                        button.type = "button";
-                        button.dataset.pickRole = option.value;
-                        button.textContent = option.text;
-                        results.append(button);
+                        results.append(roleButton(option.value, option.text));
                     }
                     if (!results.children.length) results.textContent = "No roles found. Try a different name or category.";
                 }
@@ -78,5 +96,5 @@
         }
     }
 
-    window.teammateRoles = { setup };
+    window.teammateRoles = { setup, suggest };
 })();

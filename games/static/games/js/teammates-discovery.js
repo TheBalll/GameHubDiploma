@@ -73,7 +73,7 @@
         if (!event.target.matches("[data-team-filters]")) return;
         event.preventDefault();
         const url = new URL(event.target.action);
-        for (const [name, value] of new FormData(event.target)) {
+        for (const [name, value] of new FormData(event.target, event.submitter)) {
             const selection = value.trim();
             if (selection && !(name === "sort" && selection === "newest")) url.searchParams.set(name, selection);
         }

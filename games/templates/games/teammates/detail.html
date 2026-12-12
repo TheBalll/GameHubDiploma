@@ -21,19 +21,17 @@
         <p class="teammates-description">{{ card.team.description }}</p>
         <a href="{% url 'game_detail' card.game.pk %}">View game details</a>
         {% if card.team.community.is_active %}<p><a href="{% url 'community:detail' card.team.community.slug %}">{{ card.team.community.name }}</a></p>{% endif %}
+        {% if not owner %}
+            <form method="get" id="team-fit" action="#team-fit">
+                {% if card.fit %}{% include 'games/teammates/_fit_result.html' with expanded=True %}{% endif %}
+                {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}"><p>Selected game · {{ selected_game.title }}</p>{% endif %}
+                {% if invalid_scope %}<p class="teammates-feedback">The selected game is no longer available. Check fit again without it.</p>{% endif %}
+                {% include 'games/teammates/_preferences.html' with compact=True %}
+                {% if fit_active or fit_form.errors or selected_game %}<a href="{% url 'teammates:detail' card.team.pk %}#team-fit">Clear preferences</a>{% endif %}
+            </form>
+        {% endif %}
     </section>
-    <section class="teammates-panel">
-        <h2>Places on this team</h2>
-        <p>{{ card.occupied }} of {{ card.capacity }} filled · {% if card.available %}{{ card.available }} open{% else %}<strong>Team full</strong>{% endif %}</p>
-        <progress class="teammates-capacity" value="{{ card.occupied }}" max="{{ card.capacity }}" aria-label="Team places filled"></progress>
-        <ul class="teammates-positions">
-            <li>{{ card.team.get_owner_role_display }} <span>Organizer</span></li>
-            {% for position in card.team.team_positions %}
-                <li>{{ position.get_role_display }} <span>{% if position.occupied %}Occupied{% else %}Available{% endif %}</span></li>
-            {% endfor %}
-        </ul>
-    </section>
-</div>
+    {% include 'games/teammates/_composition.html' %}
 {% if owner %}
     {% include 'games/teammates/_team_requests.html' %}
     <section class="teammates-panel teammates-management">
@@ -80,13 +78,18 @@
                     <label for="team-request-role">Available role</label>
                     <select id="team-request-role" name="role" required>
                         <option value="">Choose a role</option>
-                        {% for role, name, count in open_roles %}<option value="{{ role }}">{{ name }} · {{ count }} open</option>{% endfor %}
+                        {% for role in card.open_roles %}<option value="{{ role.role }}">{{ role.name }} · {{ role.available }} open</option>{% endfor %}
                     </select>
                 </div>
                 <button class="teammates-button" type="submit">Request to join</button>
             </form>
         {% elif not card.available and not participation %}<p>All places are filled. <a href="{% url 'teammates:discover' %}">Browse other teams</a>.</p>{% endif %}
     </section>
+{% endif %}
+</div>
+{% if not owner %}
+    {{ role_definitions|json_script:'teammate-role-data' }}
+    <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
 {% endif %}
 <script src="{% static 'games/js/teammates-participation.js' %}" defer></script>
 {% endblock %}

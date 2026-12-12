@@ -14,6 +14,13 @@ module.exports = async function checkParticipation({ evaluate, until, navigate, 
     await heading("Your participation");
     const teamPath = await evaluate("location.pathname");
     assert.match(teamPath, /^\/teammates\/\d+\/$/);
+    await heading("25% filled");
+    assert.equal(await evaluate("document.querySelectorAll('[data-team-role=builder] li').length"), 2);
+    await click("[data-team-role=builder] summary");
+    await heading("Put together structures");
+    await click("[data-choose-role=builder]");
+    await until("document.activeElement.id === 'team-request-role' && document.activeElement.value === 'builder'");
+    progress("PASS H.7.1 grouped roles, descriptions and explicit role selection");
     await submitRole("builder");
     await click(action("withdraw"));
     await until("document.querySelector('.teammates-participation-pill[data-state=cancelled]') !== null");
@@ -26,6 +33,7 @@ module.exports = async function checkParticipation({ evaluate, until, navigate, 
 
     await signIn("Demo Organizer", teamPath);
     await heading("Participation requests");
+    await heading("25% filled");
     await until("document.querySelectorAll('#team-requests form[action$=\"/accept/\"]').length === 2");
     const stale = await evaluate(`(() => {
         const form = document.querySelector('[aria-label="Accept request from Demo Observer"]').form;
@@ -34,6 +42,8 @@ module.exports = async function checkParticipation({ evaluate, until, navigate, 
     await click('[aria-label="Accept request from Demo Player 01"]');
     await heading("The request was accepted and the place is confirmed");
     await heading("This role is full");
+    await heading("50% filled");
+    assert.equal(await evaluate("document.querySelectorAll('[data-team-role=resource_manager] [data-place=occupied]').length"), 1);
     await until("!document.querySelector('[aria-label=\"Accept request from Demo Observer\"]')");
     const conflict = await evaluate(`(async () => {
         const response = await fetch(${JSON.stringify(stale.url)}, {method: 'POST', headers: {'X-CSRFToken': ${JSON.stringify(stale.csrf)}}});
@@ -56,6 +66,8 @@ module.exports = async function checkParticipation({ evaluate, until, navigate, 
     await heading("You left the team and released your place");
     await until("document.querySelector('.teammates-participation-pill[data-state=left]') !== null");
     await navigate(teamPath);
+    await heading("25% filled");
+    progress("PASS H.7.1 pending requests, occupied position and released place");
     await until("[...document.querySelector('#team-request-role').options].some(option => option.value === 'resource_manager')");
     assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
     progress("PASS H.5 leave confirmation, history and released place");

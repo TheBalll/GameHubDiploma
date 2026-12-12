@@ -18,7 +18,7 @@
             {% for code, name in suggested_roles %}<button type="button" data-pick-role="{{ code }}">{{ name }}</button>{% empty %}<p>Try searching all roles.</p>{% endfor %}
         </div>
         <button type="button" data-all-roles aria-expanded="false" aria-controls="{{ field.auto_id }}-results">All roles</button>
-        {% if not field.field.required %}<button type="button" data-pick-role="">Clear role</button>{% endif %}
+        {% if not field.field.required %}<button type="button" data-pick-role="">{{ clear_label|default:"Clear role" }}</button>{% endif %}
         <div id="{{ field.auto_id }}-results" data-role-results hidden></div>
         <p data-role-description aria-live="polite" hidden></p>
     </details>

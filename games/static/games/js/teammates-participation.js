@@ -1,5 +1,15 @@
 (() => {
     const panel = document.querySelector(".teammates-module");
+    window.teammateRoles?.setup(panel);
+    const role = panel.querySelector("#team-request-role");
+    for (const button of panel.querySelectorAll("[data-choose-role]")) {
+        button.hidden = false;
+        button.addEventListener("click", () => {
+            role.value = button.dataset.chooseRole;
+            role.focus();
+            role.form.scrollIntoView({ block: "center" });
+        });
+    }
     for (const form of panel.querySelectorAll("[data-participation-form]")) {
         form.addEventListener("submit", event => {
             if (form.getAttribute("aria-busy") === "true") {

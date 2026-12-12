@@ -157,3 +157,19 @@ dialog.teammates-confirm { margin: auto; }
 .teammates-listing-row + .teammates-listing-row { border-top: 1px solid var(--team-border); }
 .teammates-listing-row h2 { font-size: 1.1rem; overflow-wrap: anywhere; }
 .teammates-listing-row .teammates-editor-actions { margin-top: 0; }
+.teammates-capacity { display: block; width: 100%; height: 10px; margin: 8px 0; accent-color: #087c6e; }
+.teammates-participation-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 12px; }
+.teammates-participation-form .teammates-field { flex: 0 1 270px; margin: 0; }
+.teammates-request-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.teammates-request-list > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-block: 10px; border-bottom: 1px solid var(--team-border); }
+.teammates-request-list p, .teammates-participation-status p { color: var(--team-muted); }
+.teammates-request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.teammates-participation-status p { margin: 4px 0 8px; }
+.teammates-requested-role { color: var(--team-muted); margin: 3px 0 8px; }
+.teammates-participation-row { align-items: start; }
+.teammates-participation-row h2 { margin: 3px 0; }
+.teammates-participation-pill, .teammates-role-unavailable { display: inline-block; border-radius: 18px; padding: 3px 9px; font-size: .86rem; background: #e8edf5; color: #34425e; }
+.teammates-participation-pill[data-state="pending"], .teammates-role-unavailable { background: #fff0d6; color: #7d4117; }
+.teammates-participation-pill[data-state="accepted"] { background: #d7f4ed; color: #10584d; }
+.teammates-leave { margin-top: 8px; }
+.teammates-module [data-participation-form] button:disabled { opacity: .8; cursor: wait; }

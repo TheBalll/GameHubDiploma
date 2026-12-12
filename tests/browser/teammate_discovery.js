@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { setTimeout: delay } = require("node:timers/promises");
 const { createInterface } = require("node:readline");
 const checkEditor = require("./teammate_editor_checks.js");
+const checkParticipation = require("./teammate_participation_checks.js");
 
 const input = createInterface({ input: process.stdin });
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -81,17 +82,21 @@ async function main({ origin, accounts, password }) {
     const submit = text => evaluate(`document.querySelector('#id_q').value = ${JSON.stringify(text)}; document.querySelector('[data-team-filters]').requestSubmit(); true`);
     const heading = text => until(`document.body.innerText.includes(${JSON.stringify(text)})`);
     const pass = label => send({ progress: "PASS H.3 " + label });
+    async function signIn(alias, destination) {
+        await call("Network.clearBrowserCookies");
+        await navigate("/login/?next=" + destination);
+        await evaluate(`document.querySelector('#username').value = ${JSON.stringify(accounts[alias])};
+            document.querySelector('#password').value = ${JSON.stringify(password)}; true`);
+        await click("#loginButton");
+        await until(`location.pathname === ${JSON.stringify(destination)} && document.readyState === 'complete'`);
+    }
 
     await call("Page.enable");
     await call("Network.enable");
     await call("Runtime.enable");
     await navigate("/teammates/", 404);
     await navigate("/teammates/my-games/", 404);
-    await navigate("/login/?next=/teammates/");
-    await evaluate(`document.querySelector('#username').value = ${JSON.stringify(accounts["Demo Player 01"])};
-        document.querySelector('#password').value = ${JSON.stringify(password)}; true`);
-    await click("#loginButton");
-    await until("location.pathname === '/teammates/' && document.readyState === 'complete'");
+    await signIn("Demo Player 01", "/teammates/");
     await heading("15 teams found");
     await until("Array.from(document.querySelectorAll('[data-team-art]')).some(image => image.naturalWidth > 0)");
     assert.ok(responses.some(([url, status]) => url.includes("/games-demo-assets/") && status === 200));
@@ -165,6 +170,7 @@ async function main({ origin, accounts, password }) {
     assert.deepEqual(exceptions, []);
     pass("five desktop sizes, keyboard focus and clean JavaScript console");
     await checkEditor({ call, evaluate, until, navigate, click, heading, progress: message => send({ progress: message }) });
+    await checkParticipation({ evaluate, until, navigate, click, heading, signIn, progress: message => send({ progress: message }) });
     assert.deepEqual(exceptions, []);
     send({ id: ++id, method: "Browser.close" });
 }

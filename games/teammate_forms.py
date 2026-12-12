@@ -88,3 +88,8 @@ PositionForms = formset_factory(PositionForm, formset=BasePositionFormSet, extra
 
 class ListingRevisionForm(forms.Form):
     revision = forms.DateTimeField(widget=forms.HiddenInput)
+
+
+class ParticipationRequestForm(ListingRevisionForm):
+    role = forms.ChoiceField(label="Available role", choices=SORTED_ROLES)
+    submission_id = forms.UUIDField(widget=forms.HiddenInput)

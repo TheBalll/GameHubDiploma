@@ -6,11 +6,7 @@
     </div>
     <a class="teammates-button" href="{% url 'teammates:create' %}">Create Team</a>
 </header>
-<nav class="teammates-tabs" aria-label="Teammates">
-    <a href="{% url 'teammates:discover' %}">Discover Teams</a>
-    <a href="{% url 'teammates:my_games' %}">Teams for My Games</a>
-    <a href="{% url 'teammates:my_listings' %}" aria-current="page">My Listings</a>
-</nav>
+{% include 'games/teammates/_tabs.html' %}
 <nav class="teammates-chips" aria-label="Listing status">
     {% for key, label in tabs %}<a href="?status={{ key }}"{% if scope == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
@@ -22,6 +18,9 @@
                 <div><strong>{{ status }}</strong><p>{{ card.occupied }} of {{ card.capacity }} places filled</p></div>
                 <div class="teammates-editor-actions">
                     <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:detail' card.team.pk %}">View listing</a>
+                    {% if card.team.waiting_count %}
+                        <a href="{% url 'teammates:detail' card.team.pk %}#team-requests">{{ card.team.waiting_count }} waiting request{{ card.team.waiting_count|pluralize }}</a>
+                    {% endif %}
                     {% if card.team.lifecycle != 'archived' %}<a href="{% url 'teammates:edit' card.team.pk %}">Edit Team</a>{% endif %}
                 </div>
             </article>

@@ -167,6 +167,8 @@ def change_listing_state(user, team_id, target_state, revision):
         if target_state not in ListingState.values or team.lifecycle == ListingState.ARCHIVED:
             raise InvalidInput("This listing cannot be reopened or changed from its current status.")
         if target_state == ListingState.OPEN:
+            if team.community_id is not None and not team.community.is_active:
+                raise InvalidInput("Choose an active community topic before reopening this listing.")
             if team.moderation_status != Moderation.APPROVED or not active_positions(team).filter(occupied=False).exists():
                 raise InvalidInput("Reopen this team after the listing is approved and at least one place is free.")
         else:
@@ -182,8 +184,9 @@ def change_listing_state(user, team_id, target_state, revision):
     return write_team(user, change)
 
 
-def _is_open(team):
-    return team.lifecycle == ListingState.OPEN and team.moderation_status == Moderation.APPROVED
+def takes_requests(team):
+    return (team.lifecycle == ListingState.OPEN and team.moderation_status == Moderation.APPROVED
+            and (team.community_id is None or team.community.is_active))
 
 
 def submit_request(user, team_id, role, submission_id, revision):
@@ -194,8 +197,8 @@ def submit_request(user, team_id, role, submission_id, revision):
             if existing.user_id != user.pk or existing.team_id != team_id:
                 raise Http404
             return existing
-        team = TeamListing.objects.select_related("owner").filter(pk=team_id, owner_id__in=demo.accounts).first()
-        if team is None or not _is_open(team) or not approved_account(team.owner, demo):
+        team = TeamListing.objects.select_related("owner", "community").filter(pk=team_id, owner_id__in=demo.accounts).first()
+        if team is None or not takes_requests(team) or not approved_account(team.owner, demo):
             raise Http404
         _check_revision(team, revision)
         if team.owner_id == user.pk:
@@ -219,19 +222,21 @@ PARTICIPATION_TRANSITIONS = {
 
 def change_participation(user, team_id, participation_id, target_state):
     def change(demo):
-        entry = TeamParticipation.objects.select_related("team", "user").filter(pk=participation_id, team_id=team_id).first()
+        entry = TeamParticipation.objects.select_related("team__community", "user").filter(pk=participation_id, team_id=team_id).first()
         if entry is None or target_state not in PARTICIPATION_TRANSITIONS:
             raise Http404
         owner_action = target_state in (ParticipationState.ACCEPTED, ParticipationState.REJECTED)
         authorized_id = entry.team.owner_id if owner_action else entry.user_id
         if user.pk != authorized_id:
             raise Http404
+        if owner_action and not approved_account(entry.user, demo):
+            raise InvalidInput("This demo participant is no longer available. Refresh the list of requests.")
         if entry.status == target_state:
             return entry
         if entry.status != PARTICIPATION_TRANSITIONS[target_state]:
             raise StaleSubmission("This request has already changed. Reload to see its current status.")
         if target_state == ParticipationState.ACCEPTED:
-            if not _is_open(entry.team) or entry.user_id == user.pk or not approved_account(entry.user, demo):
+            if not takes_requests(entry.team) or entry.user_id == user.pk:
                 raise InvalidInput("This request can no longer be accepted. Review the listing and the request.")
             position = active_positions(entry.team).filter(role=entry.requested_role, occupied=False).order_by("number").first()
             if position is None:

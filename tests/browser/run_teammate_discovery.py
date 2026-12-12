@@ -1,4 +1,4 @@
-"""Run protected Teammates discovery and editor checks in an isolated Chrome session."""
+"""Run protected Teammates checks in an isolated Chrome session."""
 
 import argparse
 import logging
@@ -25,9 +25,10 @@ def main():
     from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 
     django.setup()
+    from games.services.teammate_actions import active_positions
     from games.services.community_demo import provision_demo
     from games.services.teammate_demo_data import seed_team_discovery
-    from games.teammate_models import ListingState, TeamListing
+    from games.teammate_models import ListingState, ParticipationState, TeamListing
 
     logging.getLogger("django.server").setLevel(logging.CRITICAL)
     logging.getLogger("django.request").setLevel(logging.CRITICAL)
@@ -51,6 +52,12 @@ def main():
             assert revised.lifecycle == ListingState.ARCHIVED
             assert list(revised.positions.order_by("number").values_list("role", flat=True)) == ["support", "support", "builder"]
             print("PASS H.4 persisted listing state and positions", flush=True)
+            team = TeamListing.objects.get(title="First Shift")
+            assert sorted(team.participations.values_list("status", flat=True)) == sorted((
+                ParticipationState.CANCELLED, ParticipationState.REJECTED, ParticipationState.LEFT,
+            ))
+            assert active_positions(team).filter(role="resource_manager", occupied=False).count() == 1
+            print("PASS H.5 persisted requests, history and released seat", flush=True)
     if demo.database.parent.exists():
         raise RuntimeError("The temporary Django database directory was not removed.")
     print("PASS H.3 temporary database and artwork cleanup", flush=True)

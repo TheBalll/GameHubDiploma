@@ -1,4 +1,3 @@
-from django.contrib.auth import get_user_model
 from django.db.models import BigIntegerField, Case, Count, Exists, F, OuterRef, Prefetch, Q, Value, When
 from django.db.models.functions import Lower
 
@@ -10,6 +9,7 @@ from games.teammate_options import ROLES
 from .community_access import asset_path
 from .community_catalog import canonical_games, eligible_games
 from .teammate_actions import configured_positions
+from .teammate_access import active_demo_ids
 
 
 SORTING = {
@@ -21,10 +21,8 @@ SORTING = {
 CAPACITIES = {"small": (2, 4), "medium": (5, 8), "large": (9, 12)}
 
 
-def visible_listings(demo):
-    valid_owners = [pk for pk, username in get_user_model().objects.filter(
-        pk__in=demo.accounts, is_active=True,
-    ).values_list("pk", "username") if demo.accounts[pk].username == username]
+def visible_listings(demo, *, accounts=None):
+    valid_owners = active_demo_ids(demo) if accounts is None else accounts
     return TeamListing.objects.filter(
         Q(community__isnull=True) | Q(community__is_active=True), owner_id__in=valid_owners,
         lifecycle=ListingState.OPEN, moderation_status=Moderation.APPROVED,

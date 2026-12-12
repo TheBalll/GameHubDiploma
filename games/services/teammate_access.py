@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 
 from .community_access import approved_account, demo_runtime, verified_demo_database
@@ -18,3 +19,8 @@ def require_teammate_account(user):
             and verified_demo_database(demo)):
         raise PermissionDenied
     return demo
+
+
+def active_demo_ids(demo):
+    users = get_user_model().objects.filter(pk__in=demo.accounts, is_active=True).values_list("pk", "username")
+    return [pk for pk, username in users if demo.accounts[pk].username == username]

@@ -8,12 +8,12 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers, patch_vary_headers
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from config.error_views import not_found
 
@@ -21,11 +21,15 @@ from .community_models import Moderation
 from .http_errors import database_busy_response
 from .services.community_access import asset_path
 from .services.community_actions import InvalidInput, StaleSubmission
-from .services.teammate_access import teammates_demo
-from .services.teammate_actions import change_listing_state, configured_positions, create_listing, edit_listing
+from .services.teammate_access import active_demo_ids, teammates_demo
+from .services.teammate_actions import (
+    change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
+    takes_requests,
+)
 from .services.teammate_discovery import card_data, discovery_results, library_game_map, visible_listings, with_cards
-from .teammate_forms import ListingRevisionForm, PositionForms, TeamEditorForm
-from .teammate_models import ListingState, TeamListing
+from .services.teammate_participation import available_roles, participation_row, waiting_requests
+from .teammate_forms import ListingRevisionForm, ParticipationRequestForm, PositionForms, TeamEditorForm
+from .teammate_models import ACTIVE_PARTICIPATION, ListingState, ParticipationState, TeamListing, TeamParticipation
 from .teammate_options import MAX_TEAM_SIZE, ROLE_CHOICES, ROLES, GameMode, Playstyle, RoleCategory, TeamObjective
 
 
@@ -140,10 +144,26 @@ def detail(request, team_id, *, demo):
     if team is None:
         team = get_object_or_404(with_cards(visible_listings(demo)).select_related("community"), pk=team_id)
     card = card_data(team)
-    return render(request, "games/teammates/detail.html", {
-        "card": card, "owner": team.owner_id == request.user.pk, "status_text": listing_status(team),
-        "actions": listing_actions(team, card["available"]),
-    })
+    owner = team.owner_id == request.user.pk
+    open_roles = available_roles(team)
+    context = {"card": card, "owner": owner, "status_text": listing_status(team), "open_roles": open_roles}
+    if owner:
+        waiting = waiting_requests(active_demo_ids(demo)).filter(team=team).order_by("created_at", "pk")
+        page = Paginator(waiting, PAGE_SIZE).get_page(request.GET.get("requests_page", "1")[:10])
+        open_role_ids = {role for role, _, _ in open_roles}
+        context.update(
+            actions=listing_actions(team, card["available"]), waiting_page=page,
+            requests_open=takes_requests(team),
+            waiting_rows=[(entry, demo.accounts[entry.user_id].label, entry.requested_role in open_role_ids) for entry in page],
+        )
+    else:
+        latest = team.participations.filter(user=request.user).order_by("-created_at", "-pk").first()
+        context.update(
+            participation=participation_row(latest) if latest else None,
+            can_request=bool(open_roles and (latest is None or latest.status not in ACTIVE_PARTICIPATION)),
+            submission_id=uuid4(),
+        )
+    return render(request, "games/teammates/detail.html", context)
 
 
 def owner_listing(user, team_id):
@@ -178,7 +198,7 @@ def listing_actions(team, available):
     actions = ["archive"]
     if team.lifecycle == ListingState.OPEN:
         actions.insert(0, "close")
-    elif team.moderation_status == Moderation.APPROVED and available:
+    elif team.moderation_status == Moderation.APPROVED and available and (team.community_id is None or team.community.is_active):
         actions.insert(0, "reopen")
     return [(action, LISTING_ACTIONS[action][1], LISTING_ACTIONS[action][2]) for action in actions]
 
@@ -192,6 +212,9 @@ def my_listings(request, *, demo):
     listings = TeamListing.objects.filter(owner=request.user, **LISTING_TABS[scope][1])
     if scope == "review":
         listings = listings.exclude(lifecycle=ListingState.ARCHIVED)
+    listings = listings.annotate(waiting_count=Count("participations", filter=Q(
+        participations__status=ParticipationState.PENDING, participations__user_id__in=active_demo_ids(demo),
+    )))
     page = Paginator(with_cards(listings.order_by("-updated_at", "-pk")), PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
     cards = [(card_data(team), listing_status(team)) for team in page]
     return render(request, "games/teammates/my_listings.html", {
@@ -277,3 +300,86 @@ def manage_listing(request, team_id, action, *, demo):
     return render(request, "games/teammates/confirm.html", {
         "team": team, "form": form, "label": label, "explanation": explanation,
     }, status=status)
+
+
+PARTICIPATION_TABS = {
+    "all": "All activity", "pending": "Waiting for a reply", "active": "On a team", "history": "Past activity",
+}
+PARTICIPATION_ACTIONS = {
+    "accept": (ParticipationState.ACCEPTED, "The request was accepted and the place is confirmed."),
+    "reject": (ParticipationState.REJECTED, "The request was declined."),
+    "withdraw": (ParticipationState.CANCELLED, "Your request is no longer waiting."),
+    "leave": (ParticipationState.LEFT, "You left the team and released your place."),
+}
+
+
+@protected
+@require_safe
+def my_teams(request, *, demo):
+    scope = request.GET.get("status", "all")
+    if scope not in PARTICIPATION_TABS:
+        scope = "all"
+    activity = TeamParticipation.objects.filter(user=request.user)
+    if scope == "active":
+        activity = activity.filter(status=ParticipationState.ACCEPTED)
+    elif scope == "pending":
+        activity = activity.filter(status=ParticipationState.PENDING)
+    elif scope == "history":
+        activity = activity.exclude(status__in=ACTIVE_PARTICIPATION)
+    visible = visible_listings(demo).filter(pk=OuterRef("team_id"))
+    activity = activity.select_related("team__game").annotate(listing_visible=Exists(visible)).order_by("-updated_at", "-pk")
+    page = Paginator(activity, PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
+    return render(request, "games/teammates/my_teams.html", {
+        "scope": scope, "tabs": PARTICIPATION_TABS.items(), "page": page,
+        "rows": [participation_row(entry) for entry in page],
+    })
+
+
+def participation_feedback(request, message, *, status, return_url, return_label):
+    return render(request, "games/teammates/participation_feedback.html", {
+        "message": message, "return_url": return_url, "return_label": return_label,
+    }, status=status)
+
+
+@protected
+@require_POST
+def request_role(request, team_id, *, demo):
+    form = ParticipationRequestForm(request.POST)
+    details = reverse("teammates:detail", args=[team_id])
+    if not form.is_valid():
+        return participation_feedback(request, "Choose an available role from the latest listing and try again.",
+                                      status=400, return_url=details, return_label="Check team details")
+    try:
+        entry = submit_request(request.user, team_id, **form.cleaned_data)
+    except Http404:
+        return participation_feedback(request, "This listing is no longer available for requests.", status=404,
+                                      return_url=reverse("teammates:discover"), return_label="Browse open teams")
+    except (InvalidInput, StaleSubmission) as error:
+        return participation_feedback(request, str(error), status=409 if isinstance(error, StaleSubmission) else 400,
+                                      return_url=details, return_label="Check team details")
+    if entry.status == ParticipationState.PENDING:
+        messages.success(request, "Your request is waiting for the organizer's reply.")
+    else:
+        messages.info(request, "This request already has a result. Its current status is in My Teams.")
+    return redirect("teammates:my_teams")
+
+
+@protected
+@require_POST
+def participation_action(request, team_id, participation_id, action, *, demo):
+    if action not in PARTICIPATION_ACTIONS:
+        raise Http404
+    status, success = PARTICIPATION_ACTIONS[action]
+    organizer = action in {"accept", "reject"}
+    if organizer:
+        return_url = reverse("teammates:detail", args=[team_id]) + "#team-requests"
+        return_label = "Refresh team requests"
+    else:
+        return_url, return_label = reverse("teammates:my_teams"), "Return to My Teams"
+    try:
+        change_participation(request.user, team_id, participation_id, status)
+    except (InvalidInput, StaleSubmission) as error:
+        return participation_feedback(request, str(error), status=409 if isinstance(error, StaleSubmission) else 400,
+                                      return_url=return_url, return_label=return_label)
+    messages.success(request, success)
+    return redirect(return_url)

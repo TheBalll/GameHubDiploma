@@ -1,0 +1,10 @@
+{% extends 'games/teammates/layout.html' %}
+{% block teammates_content %}
+<div class="teammates-panel teammates-confirm">
+    <h1 id="teammates-heading">Check your team request</h1>
+    <p role="alert">{{ message }}</p>
+    <div class="teammates-editor-actions">
+        <a class="teammates-button" href="{{ return_url }}">{{ return_label }}</a>
+    </div>
+</div>
+{% endblock %}

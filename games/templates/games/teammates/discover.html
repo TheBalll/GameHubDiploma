@@ -13,11 +13,7 @@
         <a class="teammates-button" href="{% url 'teammates:create' %}">Create Team</a>
     {% endif %}
 </header>
-<nav class="teammates-tabs" aria-label="Team discovery">
-    <a href="{% url 'teammates:discover' %}"{% if not mine %} aria-current="page"{% endif %}>Discover Teams</a>
-    <a href="{% url 'teammates:my_games' %}"{% if mine %} aria-current="page"{% endif %}>Teams for My Games</a>
-    <a href="{% url 'teammates:my_listings' %}">My Listings</a>
-</nav>
+{% include 'games/teammates/_tabs.html' %}
 <div data-team-discovery>
     <p class="teammates-announcement" data-team-announcement role="status" aria-live="polite"></p>
     <div class="teammates-feedback" data-team-error hidden>

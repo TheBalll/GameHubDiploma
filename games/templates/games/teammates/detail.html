@@ -1,7 +1,11 @@
 {% extends 'games/teammates/layout.html' %}
 {% load static %}
 {% block teammates_content %}
-<p class="teammates-back">{% if owner %}<a href="{% url 'teammates:my_listings' %}">Back to My Listings</a>{% else %}<a href="{% url 'teammates:discover' %}">Back to Discover Teams</a>{% endif %}</p>
+<p class="teammates-back">
+    {% if owner %}<a href="{% url 'teammates:my_listings' %}">Back to My Listings</a>
+    {% elif participation %}<a href="{% url 'teammates:my_teams' %}">My Teams</a> · <a href="{% url 'teammates:discover' %}">Discover Teams</a>
+    {% else %}<a href="{% url 'teammates:discover' %}">Back to Discover Teams</a>{% endif %}
+</p>
 <header class="teammates-hero teammates-detail-hero">
     {% if card.cover %}<img src="{{ card.cover }}" alt="">{% endif %}
     <div>
@@ -20,7 +24,8 @@
     </section>
     <section class="teammates-panel">
         <h2>Places on this team</h2>
-        <p>{{ card.occupied }} of {{ card.capacity }} filled · {% if card.available %}{{ card.available }} open{% else %}Team full{% endif %}</p>
+        <p>{{ card.occupied }} of {{ card.capacity }} filled · {% if card.available %}{{ card.available }} open{% else %}<strong>Team full</strong>{% endif %}</p>
+        <progress class="teammates-capacity" value="{{ card.occupied }}" max="{{ card.capacity }}" aria-label="Team places filled"></progress>
         <ul class="teammates-positions">
             <li>{{ card.team.get_owner_role_display }} <span>Organizer</span></li>
             {% for position in card.team.team_positions %}
@@ -30,11 +35,13 @@
     </section>
 </div>
 {% if owner %}
+    {% include 'games/teammates/_team_requests.html' %}
     <section class="teammates-panel teammates-management">
         <h2>Manage listing</h2>
         <p><strong>{{ status_text }}</strong>{% if card.team.lifecycle != 'open' %} · {{ card.team.get_moderation_status_display }}{% endif %}</p>
         {% if card.team.lifecycle == 'closed' %}
-            {% if card.team.moderation_status != 'approved' %}<p>You can reopen the listing after approval and when a place is free.</p>
+            {% if card.team.community_id and not card.team.community.is_active %}<p>Choose an active community topic before reopening this listing.</p>
+            {% elif card.team.moderation_status != 'approved' %}<p>You can reopen the listing after approval and when a place is free.</p>
             {% elif not card.available %}<p>A place needs to open before you can reopen this listing.</p>{% endif %}
         {% endif %}
         <div class="teammates-editor-actions">
@@ -57,5 +64,29 @@
         </dialog>
         <script src="{% static 'games/js/teammates-editor.js' %}" defer></script>
     {% endif %}
+{% else %}
+    <section class="teammates-panel teammates-management" aria-labelledby="team-participation-heading">
+        <h2 id="team-participation-heading">Your participation</h2>
+        {% if participation %}
+            <p class="teammates-requested-role">{{ participation.entry.get_requested_role_display }}</p>
+            {% include 'games/teammates/_participation_status.html' with row=participation %}
+        {% endif %}
+        {% if can_request %}
+            <form class="teammates-participation-form" method="post" action="{% url 'teammates:request_role' card.team.pk %}" data-participation-form>
+                {% csrf_token %}
+                <input type="hidden" name="submission_id" value="{{ submission_id }}">
+                <input type="hidden" name="revision" value="{{ card.team.updated_at.isoformat }}">
+                <div class="teammates-field">
+                    <label for="team-request-role">Available role</label>
+                    <select id="team-request-role" name="role" required>
+                        <option value="">Choose a role</option>
+                        {% for role, name, count in open_roles %}<option value="{{ role }}">{{ name }} · {{ count }} open</option>{% endfor %}
+                    </select>
+                </div>
+                <button class="teammates-button" type="submit">Request to join</button>
+            </form>
+        {% elif not card.available and not participation %}<p>All places are filled. <a href="{% url 'teammates:discover' %}">Browse other teams</a>.</p>{% endif %}
+    </section>
 {% endif %}
+<script src="{% static 'games/js/teammates-participation.js' %}" defer></script>
 {% endblock %}

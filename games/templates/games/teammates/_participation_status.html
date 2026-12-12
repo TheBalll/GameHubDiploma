@@ -1,0 +1,19 @@
+<div class="teammates-participation-status">
+    <strong class="teammates-participation-pill" data-state="{{ row.entry.status }}">{{ row.label }}</strong>
+    <p>{{ row.explanation }}</p>
+    {% if row.entry.status == 'pending' %}
+        <form method="post" action="{% url 'teammates:participation_action' row.entry.team_id row.entry.pk 'withdraw' %}" data-participation-form>
+            {% csrf_token %}
+            <button type="submit" class="teammates-button teammates-button-secondary">Withdraw request</button>
+        </form>
+    {% elif row.entry.status == 'accepted' %}
+        <details class="teammates-leave">
+            <summary>Leave team</summary>
+            <p>Your place will become available to another demo participant.</p>
+            <form method="post" action="{% url 'teammates:participation_action' row.entry.team_id row.entry.pk 'leave' %}" data-participation-form>
+                {% csrf_token %}
+                <button type="submit" class="teammates-button teammates-button-secondary">Confirm leave</button>
+            </form>
+        </details>
+    {% endif %}
+</div>

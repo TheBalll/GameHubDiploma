@@ -1,0 +1,32 @@
+<section id="team-requests" class="teammates-panel teammates-management" aria-labelledby="team-requests-heading">
+    <h2 id="team-requests-heading">Participation requests</h2>
+    {% if not requests_open %}<p>This listing is currently unavailable for accepting requests.</p>{% endif %}
+    {% if waiting_rows %}
+        <ul class="teammates-request-list">
+            {% for entry, alias, available in waiting_rows %}
+                <li>
+                    <div><strong>{{ alias }}</strong><p>{{ entry.get_requested_role_display }}</p></div>
+                    <div class="teammates-request-actions">
+                        {% if requests_open and available %}
+                            <form method="post" action="{% url 'teammates:participation_action' card.team.pk entry.pk 'accept' %}" data-participation-form>
+                                {% csrf_token %}
+                                <button type="submit" class="teammates-button" aria-label="Accept request from {{ alias }}">Accept request</button>
+                            </form>
+                        {% elif requests_open %}<span class="teammates-role-unavailable">This role is full</span>{% endif %}
+                        <form method="post" action="{% url 'teammates:participation_action' card.team.pk entry.pk 'reject' %}" data-participation-form>
+                            {% csrf_token %}
+                            <button type="submit" class="teammates-button teammates-button-secondary" aria-label="Decline request from {{ alias }}">Decline request</button>
+                        </form>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}<p>No requests are waiting for a reply.</p>{% endif %}
+    {% if waiting_page.has_other_pages %}
+        <nav class="teammates-pagination" aria-label="Request pages">
+            {% if waiting_page.has_previous %}<a href="?requests_page={{ waiting_page.previous_page_number }}#team-requests">Previous</a>{% endif %}
+            <span>Page {{ waiting_page.number }} of {{ waiting_page.paginator.num_pages }}</span>
+            {% if waiting_page.has_next %}<a href="?requests_page={{ waiting_page.next_page_number }}#team-requests">Next</a>{% endif %}
+        </nav>
+    {% endif %}
+</section>

@@ -1,0 +1,8 @@
+{% with current=request.resolver_match.url_name %}
+    <nav class="teammates-tabs" aria-label="Teammates">
+        <a href="{% url 'teammates:discover' %}"{% if current == 'discover' %} aria-current="page"{% endif %}>Discover Teams</a>
+        <a href="{% url 'teammates:my_games' %}"{% if current == 'my_games' %} aria-current="page"{% endif %}>Teams for My Games</a>
+        <a href="{% url 'teammates:my_teams' %}"{% if current == 'my_teams' %} aria-current="page"{% endif %}>My Teams</a>
+        <a href="{% url 'teammates:my_listings' %}"{% if current == 'my_listings' %} aria-current="page"{% endif %}>My Listings</a>
+    </nav>
+{% endwith %}

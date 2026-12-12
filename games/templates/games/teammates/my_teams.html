@@ -1,0 +1,42 @@
+{% extends 'games/teammates/layout.html' %}
+{% load static %}
+{% block teammates_content %}
+<header class="teammates-hero">
+    <div><p class="teammates-demo">Synthetic demo</p><h1 id="teammates-heading">My Teams</h1>
+        <p>Check which requests are waiting, where you have a place and what happened to earlier requests.</p>
+    </div>
+    <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:discover' %}">Discover Teams</a>
+</header>
+{% include 'games/teammates/_tabs.html' %}
+<nav class="teammates-chips" aria-label="Participation status">
+    {% for key, label in tabs %}<a href="?status={{ key }}"{% if scope == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if rows %}
+    <div class="teammates-listings teammates-panel">
+        {% for row in rows %}
+            <article class="teammates-listing-row teammates-participation-row">
+                <div>
+                    <p class="teammates-card-game">{{ row.entry.team.game.title }}</p>
+                    {% if row.entry.listing_visible %}<h2>{{ row.entry.team.title }}</h2>{% else %}<h2>Listing unavailable</h2>{% endif %}
+                    <p>{{ row.entry.get_requested_role_display }}</p>
+                </div>
+                {% include 'games/teammates/_participation_status.html' %}
+                {% if row.entry.listing_visible %}<a href="{% url 'teammates:detail' row.entry.team_id %}">View team details</a>{% endif %}
+            </article>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="teammates-empty teammates-panel"><h2>No activity here yet</h2>
+        {% if scope == 'all' %}<p>Find a demo team and request an available role to get started.</p><a href="{% url 'teammates:discover' %}">Browse demo teams</a>
+        {% else %}<p>Try a different status or view all activity.</p><a href="{% url 'teammates:my_teams' %}">View all activity</a>{% endif %}
+    </div>
+{% endif %}
+{% if page.has_other_pages %}
+    <nav class="teammates-pagination" aria-label="Activity pages">
+        {% if page.has_previous %}<a href="?status={{ scope }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a href="?status={{ scope }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+{% endif %}
+<script src="{% static 'games/js/teammates-participation.js' %}" defer></script>
+{% endblock %}

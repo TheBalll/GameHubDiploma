@@ -474,8 +474,12 @@ class CommunitySchemaTests(TransactionTestCase):
     def migration(self, name):
         MigrationExecutor(connection).migrate([("games", name)])
 
+    def restore_latest_schema(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
     def test_0021_legacy_deletes_still_work_and_migrated_foreign_keys_protect(self):
-        self.addCleanup(self.migration, RELATED_DISCUSSIONS_MIGRATION)
+        self.addCleanup(self.restore_latest_schema)
         self.migration("0021_compatibility_sharing_settings")
         legacy = User.objects.create_user(username="existing")
         previous = game("Previous")
@@ -501,7 +505,7 @@ class CommunitySchemaTests(TransactionTestCase):
         self.assertTrue(LibraryEntry.objects.filter(user=legacy, game=previous).exists())
 
     def test_catalog_merge_preserves_all_dependencies_on_both_schemas(self):
-        self.addCleanup(self.migration, RELATED_DISCUSSIONS_MIGRATION)
+        self.addCleanup(self.restore_latest_schema)
         self.migration("0021_compatibility_sharing_settings")
         user = User.objects.create_user(username="legacy")
         account = SteamAccount.objects.create(user=user, steam_id="123")
@@ -530,7 +534,7 @@ class CommunitySchemaTests(TransactionTestCase):
                             for model in (LibraryEntry, Review, SteamOwnedGame, CommunityGameInterest)))
 
     def test_optional_game_migration_preserves_posts_and_relinks_discussions_on_merge(self):
-        self.addCleanup(self.migration, RELATED_DISCUSSIONS_MIGRATION)
+        self.addCleanup(self.restore_latest_schema)
         self.migration(MIGRATION)
         old_models = MigrationExecutor(connection).loader.project_state([("games", MIGRATION)]).apps
         member = User.objects.create_user(username="writer")

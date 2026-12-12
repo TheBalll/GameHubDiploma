@@ -13,10 +13,15 @@ def community_tables(using):
 
 
 def has_community_table(model, using, tables):
+    return has_migrated_table(model, using, tables, MIGRATION, "The installed Community schema is incomplete.")
+
+
+def has_migrated_table(model, using, tables, migration, error_message):
     if model._meta.db_table in tables:
         return True
-    if ("games", MIGRATION) in MigrationRecorder(connections[using]).applied_migrations():
-        raise RuntimeError("The installed Community schema is incomplete.")
+    key = model._meta.app_label, migration
+    if key in MigrationRecorder(connections[using]).applied_migrations():
+        raise RuntimeError(error_message)
     return False
 
 
@@ -37,8 +42,11 @@ def protect_community_reference(collector, field, sub_objs, using):
     """Protect existing parents on both the 0021 and 0022 schemas."""
     if not hasattr(collector, "community_tables"):
         collector.community_tables = community_tables(using)
-    if not has_community_table(field.model, using, collector.community_tables):
-        return
+    if has_community_table(field.model, using, collector.community_tables):
+        protect_existing_parents(field, sub_objs, using)
+
+
+def protect_existing_parents(field, sub_objs, using):
     parent_ids = sub_objs.order_by().values_list(field.attname, flat=True).distinct()
     parents = list(field.related_model._base_manager.using(using).filter(pk__in=parent_ids))
     if parents:

@@ -4,11 +4,14 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.db import DEFAULT_DB_ALIAS, transaction
 
-from games.models import CommunityEvent, CommunityGameInterest, CommunityPost, Game, LibraryEntry, Review, SteamOwnedGame
+from games.models import (
+    CommunityEvent, CommunityGameInterest, CommunityPost, Game, LibraryEntry, Review, SteamOwnedGame, TeamListing,
+)
 
 from .catalog_identity import CatalogConflict, canonical_catalog_duplicates, require_catalog_link, write_catalog
 from .community_references import community_tables, has_community_table, has_discussion_game
 from .steam_igdb_mapping import _is_positive_id
+from .teammate_references import has_teammate_table
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class MergePlan:
     steam_entries: int = 0
     already_merged: bool = False
     discussions: int | None = None
+    teams: int | None = None
 
 
 DEPENDENCIES = (LibraryEntry, Review, SteamOwnedGame)
@@ -50,7 +54,7 @@ def _plan(pair, *, apply):
 
     related = {(relation.related_model, relation.field.name) for relation in Game._meta.get_fields(include_hidden=True)
                if relation.auto_created and relation.is_relation}
-    if related != {(model, "game") for model in (*DEPENDENCIES, *PROTECTED_DEPENDENCIES, CommunityPost)}:
+    if related != {(model, "game") for model in (*DEPENDENCIES, *PROTECTED_DEPENDENCIES, CommunityPost, TeamListing)}:
         raise CatalogConflict("The catalog has unhandled dependencies.")
 
     tables = community_tables(DEFAULT_DB_ALIAS)
@@ -70,21 +74,21 @@ def _plan(pair, *, apply):
 
     discussions = (CommunityPost.objects.filter(game_id=source.pk).count()
                    if has_discussion_game(CommunityPost, DEFAULT_DB_ALIAS, tables) else None)
+    teams = (TeamListing.objects.filter(game_id=source.pk).count()
+             if has_teammate_table(TeamListing, DEFAULT_DB_ALIAS, tables) else None)
     return MergePlan(pair, *(model.objects.filter(game_id=source.pk).count() for model in DEPENDENCIES),
-                     discussions=discussions)
+                     discussions=discussions, teams=teams)
 
 
 def _merge(plan):
     pair = plan.pair
-    expected_counts = (plan.library_entries, plan.reviews, plan.steam_entries)
-    for model, expected in zip(DEPENDENCIES, expected_counts, strict=True):
+    expected_counts = (plan.library_entries, plan.reviews, plan.steam_entries, plan.discussions, plan.teams)
+    for model, expected in zip((*DEPENDENCIES, CommunityPost, TeamListing), expected_counts, strict=True):
+        if expected is None:
+            continue
         records = model.objects.filter(game_id=pair.source_id)
         if records.update(game_id=pair.target_id) != expected or records.exists():
             raise CatalogConflict(f"{model.__name__} dependencies changed during the merge.")
-    if plan.discussions is not None:
-        posts = CommunityPost.objects.filter(game_id=pair.source_id)
-        if posts.update(game_id=pair.target_id) != plan.discussions or posts.exists():
-            raise CatalogConflict("Related discussions changed during the merge.")
 
     # Release the unique AppID before assigning it to the retained game.
     Game.objects.filter(pk=pair.source_id).update(steam_id=None)

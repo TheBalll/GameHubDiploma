@@ -8,6 +8,7 @@ from .community_models import (
     Community, CommunityComment, CommunityEvent, CommunityGameInterest, CommunityMembership,
     CommunityPost, CommunityPostLike, CommunityReport,
 )
+from .teammate_models import TeamListing, TeamParticipation, TeamPosition, TeamReport
 
 class Game(models.Model):
     title = models.CharField(max_length=200)

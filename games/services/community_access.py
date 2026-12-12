@@ -40,6 +40,7 @@ class CommunityDemo:
     identity: tuple[int, int]
     accounts: dict[int, DemoAccount]
     assets: Path
+    teammates_enabled: bool = False
 
 
 def database_identity(path):

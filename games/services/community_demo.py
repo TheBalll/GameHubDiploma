@@ -37,7 +37,7 @@ def create_accounts(password):
 
 
 @contextmanager
-def provision_demo(port, password, *, progress=None):
+def provision_demo(port, password, *, progress=None, teammates=False):
     if not 1024 <= port <= 65535:
         raise ValueError("Choose a local port between 1024 and 65535.")
     tell = progress if progress is not None else lambda message: None
@@ -49,18 +49,19 @@ def provision_demo(port, password, *, progress=None):
             pass
         assets = root / "assets"
         assets.mkdir()
-        demo = CommunityDemo(path, database_identity(path), {}, assets)
+        demo = CommunityDemo(path, database_identity(path), {}, assets, teammates_enabled=teammates)
         database_settings = connection.settings_dict
         old_name = database_settings["NAME"]
         old_options = database_settings["OPTIONS"]
         connection.close()
         database_settings["NAME"] = path
         database_settings["OPTIONS"] = {**old_options, "timeout": 0.25}
+        cookie_prefix = "gamehub_teammates_demo" if teammates else "gamehub_community_demo"
         try:
             with override_settings(
                 COMMUNITY_DEMO=demo, DEBUG=True, ALLOWED_HOSTS=["127.0.0.1", "localhost", "[::1]"],
-                SECRET_KEY=token_urlsafe(48), SECRET_KEY_FALLBACKS=[], SESSION_COOKIE_NAME="gamehub_community_demo_session",
-                CSRF_COOKIE_NAME="gamehub_community_demo_csrf",
+                SECRET_KEY=token_urlsafe(48), SECRET_KEY_FALLBACKS=[], SESSION_COOKIE_NAME=f"{cookie_prefix}_session",
+                CSRF_COOKIE_NAME=f"{cookie_prefix}_csrf",
                 CSRF_TRUSTED_ORIGINS=[], COMPATIBILITY_DEMO_USER_IDS=frozenset(), MEDIA_ROOT=root / "media",
                 CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
                         "steam_catalog_checks": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},

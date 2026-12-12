@@ -286,7 +286,8 @@ class SharingSettingsConcurrencyTests(TransactionTestCase):
     def test_forward_and_rollback_preserve_existing_rows_and_add_private_default(self):
         old = [("games", "0020_gaming_compatibility")]
         latest = [("games", "0021_compatibility_sharing_settings")]
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        current = MigrationExecutor(connection).loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(current))
         MigrationExecutor(connection).migrate(old)
         profiles = MigrationExecutor(connection).loader.project_state(old).apps.get_model("games", "UserProfile")
         a = User.objects.create_user(username="old-profile")

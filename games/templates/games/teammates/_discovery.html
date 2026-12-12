@@ -1,6 +1,7 @@
 <div data-team-fragment>
     <div class="teammates-discovery-layout">
-        <form class="teammates-filters teammates-panel" action="{{ base_url }}" method="get" data-team-filters>
+        <form class="teammates-filters teammates-panel" action="{% if mine %}{% url 'teammates:compare_mine' %}{% else %}{% url 'teammates:compare' %}{% endif %}" method="post" data-team-filters data-browse-url="{{ base_url }}">
+            {% csrf_token %}
             <h2>Find a team</h2>
             {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}">{% endif %}
             {% include 'games/teammates/_filter.html' with field=form.q %}

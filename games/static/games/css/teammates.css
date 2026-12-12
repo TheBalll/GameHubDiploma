@@ -223,3 +223,14 @@ dialog.teammates-confirm { margin: auto; }
 .teammates-builder p { margin: 6px 0; }
 .teammates-builder .teammates-button { margin-top: 10px; }
 .teammates-builder [role=status]:not(:empty) { margin-top: 12px; color: #155950; font-weight: 620; }
+.teammates-report { border-top: 1px solid var(--team-border); margin-top: 18px; padding-top: 14px; }
+.teammates-report summary { color: #873455; font-weight: 650; }
+.teammates-report p { margin: 10px 0; color: var(--team-muted); font-size: .9rem; }
+.teammates-review-note { padding: 10px 12px; border-radius: 10px; margin: 10px 0; background: #eaf1ff; color: #243f72; font-size: .9rem; }
+.teammates-needs-changes { background: #fff1d9; color: #753b0f; }
+.teammates-review { display: grid; gap: 18px; max-width: 1160px; border-radius: 18px; padding: 22px; }
+.teammates-review p { font: inherit; margin: 10px 0; overflow-wrap: anywhere; }
+.teammates-review h2 { overflow-wrap: anywhere; }
+.teammates-review form { margin-bottom: 16px; }
+.teammates-review .teammates-review-remove { background: #9d2554; }
+.teammates-review .teammates-review-remove:hover { background: #77193e; }

@@ -1,0 +1,9 @@
+{% if card.team.lifecycle != 'archived' %}
+    {% if card.team.moderation_status == 'pending' %}
+        <p class="teammates-review-note">Under review. Only you and the moderation team can see this listing.</p>
+    {% elif card.team.moderation_status == 'rejected' %}
+        <p class="teammates-review-note teammates-needs-changes">Needs changes. Review your text and team setup, then edit and resubmit for approval.</p>
+    {% elif card.team.lifecycle == 'closed' %}
+        <p class="teammates-review-note">Approved. Reopen this listing to accept requests again.</p>
+    {% endif %}
+{% endif %}

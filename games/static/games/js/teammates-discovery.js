@@ -16,7 +16,7 @@
         }
     }
 
-    async function load(url, mode, focusName) {
+    async function load(url, mode, focusName, comparison) {
         activeRequest?.abort();
         const controller = new AbortController();
         activeRequest = controller;
@@ -25,13 +25,22 @@
         results.setAttribute("aria-busy", "true");
         announcement.textContent = "Loading teams…";
         try {
-            const response = await fetch(url, { headers: { "X-Teammates-Fragment": "1" }, signal: controller.signal });
+            const response = await fetch(comparison?.action || url, {
+                headers: { "X-Teammates-Fragment": "1" }, signal: controller.signal, cache: "no-store",
+                ...(comparison ? { method: "POST", body: comparison.data } : {}),
+            });
             if (activeRequest !== controller) return;
-            if (response.status === 404 && mode === "restore") {
-                location.reload();
+            if (response.status === 403 || response.status === 404) {
+                results.replaceChildren();
+                announcement.textContent = "";
+                feedback.querySelector("[data-team-error-text]").textContent = "This demo session is unavailable. Sign in again to continue.";
+                feedback.querySelector("[data-team-retry]").hidden = true;
+                feedback.hidden = false;
                 return;
             }
-            if (!response.ok || response.redirected) throw new Error("Unavailable");
+            const destination = new URL(response.url);
+            if (!response.ok || destination.origin !== location.origin || destination.pathname !== url.pathname ||
+                response.redirected !== Boolean(comparison)) throw new Error("Unavailable");
             const documentFragment = new DOMParser().parseFromString(await response.text(), "text/html");
             const replacement = documentFragment.querySelector("[data-team-fragment]");
             if (activeRequest !== controller) return;
@@ -41,8 +50,8 @@
             if (advancedOpen && mode === "push" && url.search) results.querySelector("[data-team-advanced]").open = true;
             results.hidden = false;
             setupResults();
-            if (mode === "push" && url.href !== location.href) history.pushState(null, "", url);
-            displayedURL = url.href;
+            if (mode === "push" && destination.href !== location.href) history.pushState(null, "", destination);
+            displayedURL = destination.href;
             announcement.textContent = results.querySelector("[data-team-count]").textContent;
             if (mode === "push") {
                 const heading = results.querySelector("#team-results-heading");
@@ -57,7 +66,8 @@
             feedback.querySelector("[data-team-error-text]").textContent = "Teams could not be loaded. Check your connection and try again.";
             feedback.hidden = false;
             announcement.textContent = "";
-            retry = () => load(url, mode, focusName);
+            feedback.querySelector("[data-team-retry]").hidden = false;
+            retry = () => load(url, mode, focusName, comparison);
         } finally {
             if (activeRequest === controller) {
                 activeRequest = undefined;
@@ -72,12 +82,19 @@
     root.addEventListener("submit", event => {
         if (!event.target.matches("[data-team-filters]")) return;
         event.preventDefault();
-        const url = new URL(event.target.action);
-        for (const [name, value] of new FormData(event.target, event.submitter)) {
+        const url = new URL(event.target.dataset.browseUrl, location.origin);
+        const data = new FormData(event.target, event.submitter);
+        let comparison;
+        for (const [name, value] of data) {
+            if (name === "csrfmiddlewaretoken") continue;
             const selection = value.trim();
+            if (name.startsWith("fit-") || name === "compare") {
+                if (selection) comparison = { action: event.target.action, data };
+                continue;
+            }
             if (selection && !(name === "sort" && selection === "newest")) url.searchParams.set(name, selection);
         }
-        load(url, "push", document.activeElement?.name);
+        load(url, "push", document.activeElement?.name, comparison);
     });
     root.addEventListener("click", event => {
         const link = event.target.closest("a[data-team-nav]");

@@ -5,17 +5,17 @@ from uuid import uuid4
 
 from django import forms
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation, ValidationError
 from django.core.paginator import Paginator
-from django.db import OperationalError
+from django.db import DatabaseError
 from django.db.models import Count, Prefetch, Q
-from django.http import Http404, QueryDict
+from django.http import Http404, HttpResponseBadRequest, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers, patch_vary_headers
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from config.error_views import not_found
+from config.error_views import forbidden, not_found, server_error
 
 from .community_models import Community, Moderation
 from .http_errors import database_busy_response
@@ -23,6 +23,7 @@ from .models import Game
 from .services.community_access import asset_path
 from .services.community_actions import InvalidInput, StaleSubmission
 from .services.community_catalog import related_game_ids
+from .services.database import is_sqlite_busy
 from .services.teammate_access import active_demo_ids, teammates_demo
 from .services.teammate_actions import (
     change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
@@ -30,9 +31,11 @@ from .services.teammate_actions import (
 from .services.teammate_builder import builder_catalog, builder_templates
 from .services.teammate_discovery import card_data, discovery_results, library_game_map, visible_listings, with_cards
 from .services.teammate_fit import playstyle_fit
+from .services.teammate_moderation import report_listing
 from .services.teammate_participation import participation_row, waiting_requests
-from .teammate_forms import FitPreferences, ListingRevisionForm, ParticipationRequestForm, PositionForms, TeamEditorForm
-from .teammate_models import ACTIVE_PARTICIPATION, ListingState, ParticipationState, TeamListing, TeamParticipation
+from .services.teammate_preferences import read_answers, remember_answers
+from .teammate_forms import FitPreferences, ListingRevisionForm, ParticipationRequestForm, PositionForms, TeamEditorForm, TeamReportForm
+from .teammate_models import ACTIVE_PARTICIPATION, ListingState, ParticipationState, TeamListing, TeamParticipation, TeamReport
 from .teammate_options import MAX_TEAM_SIZE, ROLE_CHOICES, ROLES, GameMode, Playstyle, RoleCategory, TeamObjective
 
 
@@ -88,15 +91,26 @@ def protected(view):
     def wrapped(request, *args, **kwargs):
         try:
             demo = teammates_demo(request)
-            if demo is None:
+            if demo is None or any(isinstance(value, int) and not 0 < value < 2**63 for value in kwargs.values()):
                 raise Http404
             response = view(request, *args, demo=demo, **kwargs)
         except Http404 as error:
             response = not_found(request, error)
-        except OperationalError as error:
-            response = database_busy_response(error, message="Teams are busy. Please try again.")
+        except PermissionDenied as error:
+            response = forbidden(request, error)
+        except (BadRequest, SuspiciousOperation):
+            response = HttpResponseBadRequest("This request is not valid. Reload the page and try again.")
+        except DatabaseError as error:
+            if is_sqlite_busy(error):
+                message = "Teams are busy. Please try again."
+                wants_json = request.get_preferred_type(("text/html", "application/json")) == "application/json"
+                response = database_busy_response(error, message=message, payload={"error": message} if wants_json else None)
+            else:
+                response = server_error(request)
         add_never_cache_headers(response)
-        patch_vary_headers(response, ("Cookie", FRAGMENT_HEADER))
+        # Keep the origin for Django's CSRF checks on form posts, without the path or query.
+        response["Referrer-Policy"] = "strict-origin"
+        patch_vary_headers(response, ("Accept", "Cookie", FRAGMENT_HEADER))
         return response
 
     return wrapped
@@ -131,6 +145,46 @@ def filter_links(base_url, form, preferences):
     return query, chips
 
 
+def fit_parameters(request):
+    token = request.GET.get("fit")
+    if not token:
+        # Older demo links still carry explicit, validated answers.
+        form = FitPreferences(request.GET)
+        return form, form.parameters()
+    answers = read_answers(request, token)
+    form = FitPreferences(answers or {})
+    if answers is None or not form.is_valid():
+        form.add_error(None, "This comparison has expired. Choose your preferences again.")
+        return form, {}
+    return form, {"fit": token}
+
+
+@protected
+@require_POST
+def compare(request, *, demo, mine=False, team_id=None):
+    form = FitPreferences(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest("Check the selected preferences and try again.")
+    if team_id:
+        get_object_or_404(visible_listings(demo), pk=team_id)
+        destination = reverse("teammates:detail", args=[team_id])
+        keys = ("game",)
+    else:
+        destination = reverse("teammates:my_games" if mine else "teammates:discover")
+        keys = DiscoveryFilters.base_fields
+    params = QueryDict(mutable=True)
+    for key in keys:
+        value = request.POST.get(key, "").strip()
+        if value and not (key == "sort" and value == "newest"):
+            params[key] = value
+    answers = form.parameters()
+    if answers:
+        params["fit"] = remember_answers(request, answers)
+    if params:
+        destination += "?" + params.urlencode()
+    return redirect(destination + ("#team-fit" if team_id else ""))
+
+
 @protected
 @require_safe
 def discover(request, *, demo, mine=False):
@@ -149,8 +203,7 @@ def discover(request, *, demo, mine=False):
     results = discovery_results(listings, form.cleaned_data, games)
     page = Paginator(with_cards(results), PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
     cards = [card_data(team, games[team.game_id] if mine else None) for team in page]
-    fit_form = FitPreferences(request.GET)
-    preferences = fit_form.parameters()
+    fit_form, preferences = fit_parameters(request)
     if preferences:
         for card in cards:
             card["fit"] = playstyle_fit(card, fit_form.cleaned_data, game_ids)
@@ -219,12 +272,13 @@ def detail(request, team_id, *, demo):
     else:
         latest = team.participations.filter(user=request.user).order_by("-created_at", "-pk").first()
         scope = GameScope(request.GET)
-        fit_form = FitPreferences(request.GET)
-        preferences = fit_form.parameters()
+        fit_form, preferences = fit_parameters(request)
         selected_game = scope.cleaned_data["game"] if scope.is_valid() else None
         if not scope.errors and not fit_form.errors and (preferences or selected_game):
             card["fit"] = playstyle_fit(card, fit_form.cleaned_data, related_game_ids(selected_game) if selected_game else None)
         context.update(
+            report_form=TeamReportForm(initial={"revision": team.updated_at.isoformat()}),
+            reported=TeamReport.objects.filter(team=team, reporter=request.user, listing_revision=team.updated_at).exists(),
             fit_form=fit_form, fit_active=bool(preferences), selected_game=selected_game, invalid_scope=bool(scope.errors),
             role_categories=RoleCategory.choices, role_definitions=ROLES,
             suggested_roles=[(group["role"], group["name"]) for group in card["open_roles"][:4]],
@@ -235,6 +289,25 @@ def detail(request, team_id, *, demo):
     return render(request, "games/teammates/detail.html", context)
 
 
+@protected
+@require_POST
+def report(request, team_id, *, demo):
+    form = TeamReportForm(request.POST)
+    details = reverse("teammates:detail", args=[team_id])
+    if not form.is_valid():
+        return participation_feedback(request, "Choose a reason on the current listing and try again.",
+                                      status=400, return_url=details, return_label="Review listing")
+    try:
+        created = report_listing(request.user, team_id, **form.cleaned_data)
+    except StaleSubmission as error:
+        return participation_feedback(request, str(error), status=409, return_url=details, return_label="Review listing")
+    if created:
+        messages.success(request, "Your report was sent for review.")
+    else:
+        messages.info(request, "You already reported this version of the listing.")
+    return redirect(details)
+
+
 def owner_listing(user, team_id):
     return with_cards(TeamListing.objects.filter(pk=team_id, owner=user)).first()
 
@@ -243,6 +316,7 @@ LISTING_TABS = {
     "all": ("All listings", {}),
     "open": ("Open", {"lifecycle": ListingState.OPEN, "moderation_status": Moderation.APPROVED}),
     "review": ("Under review", {"moderation_status": Moderation.PENDING}),
+    "rejected": ("Needs changes", {"moderation_status": Moderation.REJECTED}),
     "closed": ("Closed", {"lifecycle": ListingState.CLOSED}),
     "archived": ("Archived", {"lifecycle": ListingState.ARCHIVED}),
 }
@@ -279,7 +353,7 @@ def my_listings(request, *, demo):
     if scope not in LISTING_TABS:
         scope = "all"
     listings = TeamListing.objects.filter(owner=request.user, **LISTING_TABS[scope][1])
-    if scope == "review":
+    if scope in ("review", "rejected"):
         listings = listings.exclude(lifecycle=ListingState.ARCHIVED)
     listings = listings.annotate(waiting_count=Count("participations", filter=Q(
         participations__status=ParticipationState.PENDING, participations__user_id__in=active_demo_ids(demo),

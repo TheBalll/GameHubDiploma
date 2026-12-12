@@ -5,6 +5,7 @@ const checkEditor = require("./teammate_editor_checks.js");
 const checkParticipation = require("./teammate_participation_checks.js");
 const checkIntegration = require("./teammate_integration_checks.js");
 const checkInnovation = require("./teammate_innovation_checks.js");
+const checkModeration = require("./teammate_moderation_checks.js");
 
 const input = createInterface({ input: process.stdin });
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -82,7 +83,7 @@ async function main({ origin, accounts, password }) {
     }
     const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const submit = text => evaluate(`document.querySelector('#id_q').value = ${JSON.stringify(text)}; document.querySelector('[data-team-filters]').requestSubmit(); true`);
-    const heading = text => until(`document.body.innerText.includes(${JSON.stringify(text)})`);
+    const heading = text => until(`document.body?.innerText.includes(${JSON.stringify(text)})`);
     const pass = label => send({ progress: "PASS H.3 " + label });
     async function signIn(alias, destination) {
         await call("Network.clearBrowserCookies");
@@ -178,6 +179,9 @@ async function main({ origin, accounts, password }) {
         call, evaluate, until, navigate, click, heading, submit,
         failNext: path => { failedRequest = path; },
         progress: message => send({ progress: message }),
+    });
+    await checkModeration({
+        call, evaluate, until, navigate, click, heading, submit, signIn, progress: message => send({ progress: message }),
     });
     assert.deepEqual(exceptions, []);
     send({ id: ++id, method: "Browser.close" });

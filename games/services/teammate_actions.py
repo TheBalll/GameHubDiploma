@@ -2,6 +2,7 @@ from collections import Counter
 from dataclasses import dataclass
 from uuid import UUID
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Exists, F, OuterRef
 from django.http import Http404
@@ -39,7 +40,14 @@ def write_team(user, operation):
         # Acquire the SQLite write lock before reading any listing or position.
         TeamListing.objects.filter(pk__isnull=True).update(lifecycle=F("lifecycle"))
 
-    return serialized_write(lambda: operation(demo), lock)
+    def run():
+        # A request can wait for the lock while the account changes.
+        current = get_user_model().objects.filter(pk=user.pk).first()
+        if current is None or not approved_account(current, demo):
+            raise PermissionDenied
+        return operation(demo)
+
+    return serialized_write(run, lock)
 
 
 def _submission_id(value):
@@ -56,7 +64,7 @@ def _owned_team(team_id, user):
     return team
 
 
-def _check_revision(team, revision):
+def check_revision(team, revision):
     if team.updated_at != revision:
         raise StaleSubmission("This listing has changed. Reload it to see the latest details.")
 
@@ -70,7 +78,7 @@ def active_positions(team):
     return configured_positions().filter(team=team)
 
 
-def _validate_positions(role_counts):
+def validate_positions(role_counts):
     if any(role not in ROLES or type(count) is not int or count < 1 for role, count in role_counts.items()):
         raise InvalidInput("Choose a role and enter at least one place for each role.")
     if not MIN_TEAM_SIZE <= 1 + sum(role_counts.values()) <= MAX_TEAM_SIZE:
@@ -100,7 +108,7 @@ def _replace_positions(team, role_counts, previous):
 
 
 def _save_listing(team, draft, role_counts):
-    _validate_positions(role_counts)
+    validate_positions(role_counts)
     game = team.game if team.pk and draft.game_id == team.game_id else canonical_selection(draft.game_id)
     if draft.community_id and not Community.objects.filter(pk=draft.community_id, is_active=True).exists():
         raise InvalidInput("Choose an active demo community or leave the community field empty.")
@@ -124,7 +132,7 @@ def _save_listing(team, draft, role_counts):
     team.save()
     if roles_changed:
         _replace_positions(team, role_counts, previous)
-    _cancel_pending(team)
+    cancel_pending(team)
     return team
 
 
@@ -144,7 +152,7 @@ def create_listing(user, draft, role_counts, submission_id):
 def edit_listing(user, team_id, draft, role_counts, revision):
     def save(_demo):
         team = _owned_team(team_id, user)
-        _check_revision(team, revision)
+        check_revision(team, revision)
         if team.lifecycle == ListingState.ARCHIVED:
             raise InvalidInput("This listing is archived. Create a new listing to recruit again.")
         return _save_listing(team, draft, role_counts)
@@ -152,7 +160,7 @@ def edit_listing(user, team_id, draft, role_counts, revision):
     return write_team(user, save)
 
 
-def _cancel_pending(team):
+def cancel_pending(team):
     team.participations.filter(status=ParticipationState.PENDING).update(
         status=ParticipationState.CANCELLED, updated_at=timezone.now(),
     )
@@ -163,7 +171,7 @@ def change_listing_state(user, team_id, target_state, revision):
         team = _owned_team(team_id, user)
         if team.lifecycle == target_state:
             return team
-        _check_revision(team, revision)
+        check_revision(team, revision)
         if target_state not in ListingState.values or team.lifecycle == ListingState.ARCHIVED:
             raise InvalidInput("This listing cannot be reopened or changed from its current status.")
         if target_state == ListingState.OPEN:
@@ -172,7 +180,7 @@ def change_listing_state(user, team_id, target_state, revision):
             if team.moderation_status != Moderation.APPROVED or not active_positions(team).filter(occupied=False).exists():
                 raise InvalidInput("Reopen this team after the listing is approved and at least one place is free.")
         else:
-            _cancel_pending(team)
+            cancel_pending(team)
             if target_state == ListingState.ARCHIVED:
                 team.participations.filter(status=ParticipationState.ACCEPTED).update(
                     status=ParticipationState.ENDED, updated_at=timezone.now(),
@@ -200,7 +208,7 @@ def submit_request(user, team_id, role, submission_id, revision):
         team = TeamListing.objects.select_related("owner", "community").filter(pk=team_id, owner_id__in=demo.accounts).first()
         if team is None or not takes_requests(team) or not approved_account(team.owner, demo):
             raise Http404
-        _check_revision(team, revision)
+        check_revision(team, revision)
         if team.owner_id == user.pk:
             raise InvalidInput("You already have the organizer's place on this team.")
         if team.participations.filter(user=user, status__in=ACTIVE_PARTICIPATION).exists():

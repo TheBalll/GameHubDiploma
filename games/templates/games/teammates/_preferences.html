@@ -1,6 +1,7 @@
 <details class="teammates-fit-settings" {% if fit_active and not compact or fit_form.errors or invalid_scope %}open{% endif %}>
     <summary>{% if compact and card.fit %}Change preferences{% else %}Playstyle Fit{% endif %}</summary>
-    <p>Compare your preferences with the demo team setup. Skip any question. Your answers appear in the page link.</p>
+    <p>Compare your preferences with the demo team setup. Skip any question. Answers are kept in this session for up to 15 minutes.</p>
+    {{ fit_form.non_field_errors }}
     <div class="teammates-questions">
         {% include 'games/teammates/_filter.html' with field=fit_form.playstyle %}
         {% include 'games/teammates/_filter.html' with field=fit_form.mode %}

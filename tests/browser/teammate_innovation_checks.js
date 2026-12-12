@@ -34,10 +34,14 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     await click(".teammates-fit-settings button[name=compare]");
     await heading("Great fit");
     await heading("Preferred role unavailable");
+    assert.ok(await evaluate("new URLSearchParams(location.search).has('fit') && !/fit-|csrf/.test(location.search)"));
     await layout(".teammates-fit-settings, .teammates-fit-result");
     await click(".teammates-card-link");
     await heading("Places on this team");
     await heading("The team includes your preferred role");
+    assert.ok(await evaluate("document.referrer === location.origin + '/'"));
+    assert.ok(await evaluate("!location.search.includes('fit-')"));
+    progress("PASS H.8 private comparison URL and origin-only referrer on team navigation");
     await heading("Team full");
     await until("document.querySelector('[data-team-role=pilot][data-preferred]') !== null");
     assert.equal(await evaluate("document.querySelectorAll('[data-choose-role]').length"), 0);

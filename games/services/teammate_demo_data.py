@@ -5,11 +5,12 @@ from django.contrib.auth import get_user_model
 
 from games.community_models import Community, Moderation
 from games.models import Game
-from games.teammate_models import ParticipationState
+from games.teammate_models import ParticipationState, TeamListing
 
 from .community_access import verified_demo_database
 from .library_entries import add_catalog_game
-from .teammate_actions import ListingDraft, change_participation, create_listing, submit_request, write_team
+from .teammate_actions import ListingDraft, change_participation, create_listing, submit_request
+from .teammate_moderation import review_item
 
 
 # These are fictional team setups for the demonstration catalog.
@@ -64,8 +65,7 @@ def seed_team_discovery(demo):
         draft = ListingDraft(games[game_title].pk, title, description, goal, mode, style, owner_role,
                              community.pk if index % 4 == 2 else None)
         team = create_listing(organizer, draft, roles, uuid4())
-        team.moderation_status = Moderation.APPROVED
-        write_team(organizer, lambda _demo: team.save(update_fields=["moderation_status", "updated_at"]))
+        team = review_item(roster["Demo Moderator"], TeamListing, team.pk, Moderation.APPROVED, team.updated_at)
         if index in (0, 5):
             entry = submit_request(second, team.pk, next(iter(roles)), uuid4(), team.updated_at)
             change_participation(organizer, team.pk, entry.pk, ParticipationState.ACCEPTED)

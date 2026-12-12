@@ -18,17 +18,32 @@
 <div class="teammates-detail-layout">
     <section class="teammates-panel">
         <h2>About this team</h2>
+        {% if owner %}{% include 'games/teammates/_moderation_status.html' %}{% endif %}
         <p class="teammates-description">{{ card.team.description }}</p>
         <a href="{% url 'game_detail' card.game.pk %}">View game details</a>
         {% if card.team.community.is_active %}<p><a href="{% url 'community:detail' card.team.community.slug %}">{{ card.team.community.name }}</a></p>{% endif %}
         {% if not owner %}
-            <form method="get" id="team-fit" action="#team-fit">
+            <form method="post" id="team-fit" action="{% url 'teammates:compare_team' card.team.pk %}">
+                {% csrf_token %}
                 {% if card.fit %}{% include 'games/teammates/_fit_result.html' with expanded=True %}{% endif %}
                 {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}"><p>Selected game · {{ selected_game.title }}</p>{% endif %}
                 {% if invalid_scope %}<p class="teammates-feedback">The selected game is no longer available. Check fit again without it.</p>{% endif %}
                 {% include 'games/teammates/_preferences.html' with compact=True %}
                 {% if fit_active or fit_form.errors or selected_game %}<a href="{% url 'teammates:detail' card.team.pk %}#team-fit">Clear preferences</a>{% endif %}
             </form>
+            {% if reported %}
+                <p class="teammates-review-note">You reported this version of the listing.</p>
+            {% else %}
+                <details class="teammates-report">
+                    <summary>Report listing</summary>
+                    <p>Choose the reason that best describes the issue. The organizer will not see who reported it.</p>
+                    <form method="post" action="{% url 'teammates:report' card.team.pk %}" data-participation-form>
+                        {% csrf_token %}{{ report_form.revision }}
+                        {% include 'games/teammates/_filter.html' with field=report_form.category %}
+                        <button class="teammates-button teammates-button-secondary" type="submit">Send report</button>
+                    </form>
+                </details>
+            {% endif %}
         {% endif %}
     </section>
     {% include 'games/teammates/_composition.html' %}

@@ -2,7 +2,7 @@ from django import forms
 from django.forms import BaseFormSet, formset_factory
 
 from .community_forms import validate_demo_text
-from .community_models import Community
+from .community_models import Community, CommunityReport
 from .services.community_catalog import canonical_games, eligible_games
 from .services.teammate_actions import ListingDraft
 from .teammate_options import MAX_TEAM_SIZE, ROLE_CHOICES, GameMode, Playstyle, TeamObjective
@@ -118,6 +118,10 @@ PositionForms = formset_factory(PositionForm, formset=BasePositionFormSet, extra
 
 class ListingRevisionForm(forms.Form):
     revision = forms.DateTimeField(widget=forms.HiddenInput)
+
+
+class TeamReportForm(ListingRevisionForm):
+    category = forms.ChoiceField(label="Reason", choices=[("", "Choose a reason"), *CommunityReport.Category.choices])
 
 
 class ParticipationRequestForm(ListingRevisionForm):

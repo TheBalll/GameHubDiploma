@@ -1,0 +1,41 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">
+{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ queue_url }}">{{ opts.verbose_name_plural|capfirst }}</a> &rsaquo; {{ title }}</div>
+{% endblock %}
+{% block content %}
+<div class="teammates-module teammates-review">
+    <div class="teammates-panel">
+        {% if report %}
+            <h2>{{ report.get_category_display }} · {{ report.get_status_display }}</h2>
+            <p>Reported {{ report.created_at|date:"j M Y, H:i:s" }}</p>
+            {% if outdated %}
+                <p class="teammates-review-note teammates-needs-changes">This report concerns an earlier version. The original text is unavailable. You can dismiss this report without changing the current listing.</p>
+            {% endif %}
+        {% endif %}
+        <p class="teammates-card-game">{{ card.game.title }} · {{ card.team.get_lifecycle_display }} · {{ card.team.get_moderation_status_display }}</p>
+        <h2>{{ card.team.title }}</h2>
+        <p class="teammates-description">{{ card.team.description }}</p>
+        <p>{{ card.team.get_objective_display }} · {{ card.team.get_playstyle_display }} · {{ card.team.get_mode_display }}</p>
+        {% if card.team.community %}<p>Community · {{ card.team.community.name }}</p>{% endif %}
+        <p>Listing updated {{ card.team.updated_at|date:"j M Y, H:i:s" }}</p>
+        {% if decisions %}
+            <p class="teammates-review-note">Rejecting a listing or upholding a report hides it and cancels waiting requests. Confirmed participants can still leave.</p>
+            <form method="post" class="teammates-editor-actions">
+                {% csrf_token %}
+                <input type="hidden" name="revision" value="{{ card.team.updated_at.isoformat }}">
+                {% for value, label in decisions %}
+                    <button class="teammates-button{% if value == 'rejected' or value == 'upheld' %} teammates-review-remove{% endif %}" type="submit" name="decision" value="{{ value }}">{{ label }}</button>
+                {% endfor %}
+            </form>
+        {% else %}
+            <p class="teammates-review-note">There are no decisions available for this item.</p>
+        {% endif %}
+        <a href="{{ queue_url }}">Back to the review queue</a>
+    </div>
+    {% include 'games/teammates/_composition.html' %}
+</div>
+{% endblock %}

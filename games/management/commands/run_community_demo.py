@@ -8,9 +8,15 @@ from games.services.community_demo import provision_demo
 class Command(BaseCommand):
     help = "Run a fresh loopback-only demo of City Gaming Communities."
     requires_system_checks = []
+    default_port = 8765
+    destination = "/communities/"
+    teammates = False
 
     def add_arguments(self, parser):
-        parser.add_argument("--port", type=int, default=8765)
+        parser.add_argument("--port", type=int, default=self.default_port)
+
+    def prepare(self, demo):
+        pass
 
     def handle(self, *args, **options):
         port = options["port"]
@@ -23,8 +29,9 @@ class Command(BaseCommand):
             self.stdout.write(message)
             self.stdout.flush()
 
-        with provision_demo(port, password, progress=progress) as demo:
-            self.stdout.write(f"Demo login: http://127.0.0.1:{port}/login/?next=/communities/")
+        with provision_demo(port, password, progress=progress, teammates=self.teammates) as demo:
+            self.prepare(demo)
+            self.stdout.write(f"Demo login: http://127.0.0.1:{port}/login/?next={self.destination}")
             for account in demo.accounts.values():
                 if account.label in {"Demo Player 01", "Demo Observer", "Demo Organizer", "Demo Moderator"}:
                     self.stdout.write(f"{account.label} - {account.username}")

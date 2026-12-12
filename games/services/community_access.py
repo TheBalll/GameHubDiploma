@@ -99,5 +99,9 @@ def demo_alias(user_id):
 
 def community_navigation(request):
     demo = demo_runtime(request)
-    return {"community_demo_available": bool(demo and approved_account(request.user, demo)),
+    allowed = approved_account(request.user, demo)
+    teammates_allowed = bool(allowed and demo.teammates_enabled)
+    return {"community_demo_available": allowed,
+            "teammates_demo_available": teammates_allowed,
+            "teammates_viewer_label": demo.accounts[request.user.pk].label if teammates_allowed else "",
             "community_offline_demo": demo is not None}

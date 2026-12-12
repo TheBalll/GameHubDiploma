@@ -357,6 +357,20 @@
 
 /* SMALLER DESKTOP SCREENS */
 
+@media (max-width: 1400px) {
+    .navbar.navbar-teammates-demo { gap: 10px; padding-inline: 2%; }
+    .navbar-teammates-demo .nav-links { gap: 1px; }
+    .navbar-teammates-demo .nav-links > a,
+    .navbar-teammates-demo .friends-nav-button { padding-inline: 6px; }
+    .navbar-teammates-demo .search-bar { width: 150px; }
+    .navbar-teammates-demo .nav-profile-name {
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
 @media (max-width: 1250px) {
     .navbar {
         gap: 12px;

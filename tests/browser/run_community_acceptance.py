@@ -31,10 +31,10 @@ def wait_for_port(profile, chrome):
     raise RuntimeError("Chrome DevTools did not become ready.")
 
 
-def run_driver(node_path, address, chrome_target, password, accounts):
+def run_driver(node_path, address, chrome_target, password, accounts, driver_script):
     with ChromeConnection(chrome_target) as chrome, subprocess.Popen([
         node_path, "--preserve-symlinks", "--preserve-symlinks-main",
-        str(ROOT / "tests" / "browser" / "community_acceptance.js"),
+        str(driver_script),
     ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as driver:
         def send(message):
             driver.stdin.write((message + "\n").encode("utf-8"))
@@ -69,7 +69,7 @@ def run_driver(node_path, address, chrome_target, password, accounts):
             timeout.cancel()
 
 
-def run_browser(chrome_path, node_path, port, password, accounts):
+def run_browser(chrome_path, node_path, port, password, accounts, *, driver_script=Path(__file__).with_name("community_acceptance.js")):
     with TemporaryDirectory(prefix="gamehub-chrome-") as directory:
         profile = Path(directory)
         with subprocess.Popen([
@@ -85,7 +85,7 @@ def run_browser(chrome_path, node_path, port, password, accounts):
                 with opener.open(f"http://127.0.0.1:{devtools}/json/list", timeout=5) as response:
                     targets = json.load(response)
                 target = next(item for item in targets if item["type"] == "page")
-                run_driver(node_path, f"http://127.0.0.1:{port}", target["webSocketDebuggerUrl"], password, accounts)
+                run_driver(node_path, f"http://127.0.0.1:{port}", target["webSocketDebuggerUrl"], password, accounts, driver_script)
             finally:
                 try:
                     chrome.wait(timeout=5)

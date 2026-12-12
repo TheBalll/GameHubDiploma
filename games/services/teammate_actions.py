@@ -61,9 +61,13 @@ def _check_revision(team, revision):
         raise StaleSubmission("This listing has changed. Reload it to see the latest details.")
 
 
-def active_positions(team):
+def configured_positions():
     occupied = TeamParticipation.objects.filter(position=OuterRef("pk"), status=ParticipationState.ACCEPTED)
-    return team.positions.filter(retired_at__isnull=True).annotate(occupied=Exists(occupied))
+    return TeamPosition.objects.filter(retired_at__isnull=True).annotate(occupied=Exists(occupied))
+
+
+def active_positions(team):
+    return configured_positions().filter(team=team)
 
 
 def _validate_positions(role_counts):

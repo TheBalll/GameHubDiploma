@@ -1,0 +1,74 @@
+<div data-team-fragment>
+    <div class="teammates-discovery-layout">
+        <form class="teammates-filters teammates-panel" action="{{ base_url }}" method="get" data-team-filters>
+            <h2>Find a team</h2>
+            {% include 'games/teammates/_filter.html' with field=form.q %}
+            {% include 'games/teammates/_filter.html' with field=form.mode %}
+            {% include 'games/teammates/_filter.html' with field=form.playstyle %}
+            {% include 'games/teammates/_filter.html' with field=form.role %}
+            <details class="teammates-role-search" data-role-finder hidden>
+                <summary>Find a role</summary>
+                <label for="teammate-role-search">Search roles</label>
+                <input type="search" id="teammate-role-search" data-role-search placeholder="e.g. Support">
+                <p data-role-summary>Suggested roles with open places</p>
+                <div data-role-suggestions>
+                    {% for code, name in suggested_roles %}<button type="button" data-pick-role="{{ code }}">{{ name }}</button>{% empty %}<p>Try searching all roles.</p>{% endfor %}
+                </div>
+                <button type="button" class="teammates-text-button" data-all-roles aria-expanded="false" aria-controls="teammates-role-results">All roles</button>
+                <div id="teammates-role-results" data-role-results hidden></div>
+                <p data-role-description hidden></p>
+            </details>
+            <details class="teammates-advanced" data-team-advanced{% if advanced_open %} open{% endif %}>
+                <summary>Advanced filters</summary>
+                {% include 'games/teammates/_filter.html' with field=form.category %}
+                {% include 'games/teammates/_filter.html' with field=form.genre %}
+                {% include 'games/teammates/_filter.html' with field=form.objective %}
+                {% include 'games/teammates/_filter.html' with field=form.capacity %}
+                {% include 'games/teammates/_filter.html' with field=form.places %}
+                {% include 'games/teammates/_filter.html' with field=form.community %}
+            </details>
+            {% include 'games/teammates/_filter.html' with field=form.sort %}
+            <div class="teammates-filter-actions">
+                <button class="teammates-button" type="submit">Apply filters</button>
+                <a class="teammates-clear" href="{{ base_url }}" data-team-nav>Clear filters</a>
+            </div>
+        </form>
+        <section class="teammates-results" aria-labelledby="team-results-heading">
+            <div class="teammates-results-bar">
+                <h2 id="team-results-heading">{% if mine %}Teams for My Games{% else %}Discover Teams{% endif %}</h2>
+                <span data-team-count>{{ page.paginator.count }} team{{ page.paginator.count|pluralize }} found</span>
+            </div>
+            {% if invalid_filters %}<p class="teammates-feedback">Some filters could not be applied. Check the highlighted fields or clear filters.</p>{% endif %}
+            {% if chips %}
+                <div class="teammates-chips" aria-label="Active filters">
+                    {% for label, value, url in chips %}<a href="{{ url }}" data-team-nav aria-label="Remove {{ label }} filter: {{ value }}">{{ value }} <span aria-hidden="true">×</span></a>{% endfor %}
+                </div>
+            {% endif %}
+            {% if groups %}
+                {% for game, items in groups %}
+                    <section class="teammates-game-group">
+                        <h3>{{ game.title }}</h3>
+                        <p>From your GameHub library</p>
+                        <div class="teammates-grid">{% for card in items %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
+                    </section>
+                {% endfor %}
+            {% elif cards %}
+                <div class="teammates-grid">{% for card in cards %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
+            {% else %}
+                <div class="teammates-panel teammates-empty">
+                    <h3>No matching demo teams</h3>
+                    {% if chips or invalid_filters %}<p>Try a shorter search or clear some filters.</p><a href="{{ base_url }}" data-team-nav>Clear filters</a>
+                    {% elif mine %}<p>There are no open demo listings for the games in your library yet.</p><a href="{% url 'teammates:discover' %}">Browse all teams</a>
+                    {% else %}<p>Open demo listings will appear here after moderation.</p>{% endif %}
+                </div>
+            {% endif %}
+            {% if page.paginator.num_pages > 1 %}
+                <nav class="teammates-pagination" aria-label="Team results pages">
+                    {% if previous_url %}<a href="{{ previous_url }}" data-team-nav>Previous</a>{% endif %}
+                    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+                    {% if next_url %}<a href="{{ next_url }}" data-team-nav>Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        </section>
+    </div>
+</div>

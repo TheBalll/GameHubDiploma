@@ -1,0 +1,11 @@
+{% extends 'games/base.html' %}
+{% load static %}
+{% block title %}Looking for Teammates | GameHub{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endblock %}
+{% block content %}
+<section class="teammates-module" aria-labelledby="teammates-heading">
+    <div class="teammates-shell">
+        {% block teammates_content %}{% endblock %}
+    </div>
+</section>
+{% endblock %}

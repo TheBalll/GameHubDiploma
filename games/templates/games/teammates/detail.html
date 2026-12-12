@@ -1,0 +1,31 @@
+{% extends 'games/teammates/layout.html' %}
+{% block teammates_content %}
+<p class="teammates-back"><a href="{% url 'teammates:discover' %}">Back to Discover Teams</a></p>
+<header class="teammates-hero teammates-detail-hero">
+    {% if card.cover %}<img src="{{ card.cover }}" alt="">{% endif %}
+    <div>
+        <p class="teammates-demo">Synthetic demo</p>
+        <p>{{ card.game.title }}</p>
+        <h1 id="teammates-heading">{{ card.team.title }}</h1>
+        <p>{{ card.team.get_objective_display }} · {{ card.team.get_mode_display }} · {{ card.team.get_playstyle_display }}</p>
+    </div>
+</header>
+<div class="teammates-detail-layout">
+    <section class="teammates-panel">
+        <h2>About this team</h2>
+        <p class="teammates-description">{{ card.team.description }}</p>
+        <a href="{% url 'game_detail' card.game.pk %}">View game details</a>
+        {% if card.team.community %}<p><a href="{% url 'community:detail' card.team.community.slug %}">{{ card.team.community.name }}</a></p>{% endif %}
+    </section>
+    <section class="teammates-panel">
+        <h2>Places on this team</h2>
+        <p>{{ card.occupied }} of {{ card.capacity }} filled · {% if card.available %}{{ card.available }} open{% else %}Team full{% endif %}</p>
+        <ul class="teammates-positions">
+            <li>{{ card.team.get_owner_role_display }} <span>Organizer</span></li>
+            {% for position in card.team.team_positions %}
+                <li>{{ position.get_role_display }} <span>{% if position.occupied %}Occupied{% else %}Available{% endif %}</span></li>
+            {% endfor %}
+        </ul>
+    </section>
+</div>
+{% endblock %}

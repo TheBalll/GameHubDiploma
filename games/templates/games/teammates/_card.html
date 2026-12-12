@@ -1,0 +1,20 @@
+<article class="teammates-card">
+    <div class="teammates-card-art"{% if not card.cover %} data-no-art{% endif %}>
+        {% if card.cover %}<img src="{{ card.cover }}" alt="" loading="lazy" data-team-art>{% endif %}
+        <span class="teammates-card-monogram" aria-hidden="true">{{ card.game.title|first }}</span>
+        <span class="teammates-status{% if not card.available %} teammates-status-full{% endif %}">{% if card.available %}Open{% else %}Full{% endif %}</span>
+    </div>
+    <div class="teammates-card-body">
+        <p class="teammates-card-game">{{ card.game.title }}</p>
+        <h3>{{ card.team.title }}</h3>
+        <p class="teammates-card-goal">{{ card.team.get_objective_display }}</p>
+        <div class="teammates-tags"><span>{{ card.team.get_mode_display }}</span><span>{{ card.team.get_playstyle_display }}</span></div>
+        <p class="teammates-card-roles"><strong>Team roles</strong> {{ card.roles|join:', ' }}</p>
+        <div class="teammates-card-capacity">
+            <span>{% if card.available %}{{ card.available }} open place{{ card.available|pluralize }}{% else %}All places taken{% endif %}</span>
+            <span>{{ card.occupied }} / {{ card.capacity }}</span>
+        </div>
+        <progress value="{{ card.occupied }}" max="{{ card.capacity }}" aria-label="Places filled"></progress>
+        <a class="teammates-button teammates-card-link" href="{% url 'teammates:detail' card.team.pk %}" aria-label="View Team Details for {{ card.team.title }}">View Team Details</a>
+    </div>
+</article>

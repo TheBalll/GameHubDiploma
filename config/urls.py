@@ -28,6 +28,7 @@ handler500 = 'config.error_views.server_error'
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('communities/', include('games.community_urls')),
+    path('teammates/', include('games.teammate_urls')),
     path('games-demo-assets/<str:filename>', protected(require_GET(asset)), name='community_demo_asset'),
     path('', include('games.urls')),
 ]

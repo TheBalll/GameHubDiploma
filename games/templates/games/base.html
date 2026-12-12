@@ -20,7 +20,7 @@
 <body>
 
     <!-- NAVBAR -->
-    <nav class="navbar">
+    <nav class="navbar{% if teammates_demo_available %} navbar-teammates-demo{% endif %}">
 
         <a href="{% url 'home' %}" class="logo">
             <span class="logo-icon">G</span>
@@ -104,6 +104,9 @@
             {% if community_demo_available %}
                 <a href="{% url 'community:catalog' %}" class="nav-community{% if request.resolver_match.namespace == 'community' %} active{% endif %}">Communities</a>
             {% endif %}
+            {% if teammates_demo_available %}
+                <a href="{% url 'teammates:discover' %}"{% if request.resolver_match.namespace == 'teammates' %} class="active"{% endif %}>Teammates</a>
+            {% endif %}
 
             <a href="{% url 'library' %}"
                class="{% if request.resolver_match.url_name == 'library' %}active{% endif %}">
@@ -173,7 +176,7 @@
 
                         <!-- PROFILE NAME -->
                         <span class="nav-profile-name">
-                            {{ user.profile.profile_name|default:user.username }}
+                            {{ teammates_viewer_label|default:user.profile.profile_name|default:user.username }}
                         </span>
 
                         <!-- DROPDOWN ARROW -->

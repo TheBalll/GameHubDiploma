@@ -1,0 +1,7 @@
+<div data-related-cards>
+    {% if related_cards %}
+        <div class="teammates-grid">{% for card in related_cards %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
+    {% else %}
+        <p class="teammates-related-empty">There are no open demo team listings here yet.</p>
+    {% endif %}
+</div>

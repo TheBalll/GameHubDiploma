@@ -59,6 +59,10 @@
     {% endif %}
 </section>
 {% include "games/community/_recommendations.html" %}
+{% if teammates_demo_available %}
+    {% url 'teammates:related_community' community.pk as teams_url %}
+    {% include 'games/teammates/_related_panel.html' with teams_url=teams_url scope='community' object_id=community.pk %}
+{% endif %}
 <div class="community-columns">
     <section class="community-panel">
         <h2>Discussions</h2>

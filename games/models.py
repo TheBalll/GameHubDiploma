@@ -22,8 +22,7 @@ class Game(models.Model):
         null=True,
         blank=True
     )
-
-
+   
     steam_id = models.PositiveIntegerField(
       unique=True,
       null=True,

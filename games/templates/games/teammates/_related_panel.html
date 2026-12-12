@@ -1,0 +1,9 @@
+<section class="teammates-module teammates-embedded" aria-labelledby="related-demo-teams-title" data-related-teams="{{ teams_url }}">
+    <div class="teammates-results-bar">
+        <h2 id="related-demo-teams-title">Related Demo Teams</h2>
+        <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:discover' %}?{{ scope }}={{ object_id }}">Browse related teams</a>
+    </div>
+    <p data-related-status role="status" hidden></p>
+    <button type="button" class="teammates-button teammates-button-secondary" data-related-retry hidden>Try again</button>
+    <div data-related-content aria-live="polite" aria-busy="false"></div>
+</section>

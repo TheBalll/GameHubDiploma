@@ -2,6 +2,7 @@
     <div class="teammates-discovery-layout">
         <form class="teammates-filters teammates-panel" action="{{ base_url }}" method="get" data-team-filters>
             <h2>Find a team</h2>
+            {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}">{% endif %}
             {% include 'games/teammates/_filter.html' with field=form.q %}
             {% include 'games/teammates/_filter.html' with field=form.mode %}
             {% include 'games/teammates/_filter.html' with field=form.playstyle %}
@@ -26,7 +27,11 @@
                 <h2 id="team-results-heading">{% if mine %}Teams for My Games{% else %}Discover Teams{% endif %}</h2>
                 <span data-team-count>{{ page.paginator.count }} team{{ page.paginator.count|pluralize }} found</span>
             </div>
-            {% if invalid_filters %}<p class="teammates-feedback">Some filters could not be applied. Check the highlighted fields or clear filters.</p>{% endif %}
+            {% if invalid_scope %}
+                <p class="teammates-feedback" role="status">This game or community is no longer available. Clear filters to browse other demo teams.</p>
+            {% elif invalid_filters %}
+                <p class="teammates-feedback">Some filters could not be applied. Check the highlighted fields or clear filters.</p>
+            {% endif %}
             {% if chips %}
                 <div class="teammates-chips" aria-label="Active filters">
                     {% for label, value, url in chips %}<a href="{{ url }}" data-team-nav aria-label="Remove {{ label }} filter: {{ value }}">{{ value }} <span aria-hidden="true">×</span></a>{% endfor %}
@@ -35,7 +40,7 @@
             {% if groups %}
                 {% for game, items in groups %}
                     <section class="teammates-game-group">
-                        <h3>{{ game.title }}</h3>
+                        <h3><a href="{% url 'game_detail' game.pk %}">{{ game.title }}</a></h3>
                         <p>From your GameHub library</p>
                         <div class="teammates-grid">{% for card in items %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
                     </section>
@@ -45,7 +50,9 @@
             {% else %}
                 <div class="teammates-panel teammates-empty">
                     <h3>No matching demo teams</h3>
-                    {% if chips or invalid_filters %}<p>Try a shorter search or clear some filters.</p><a href="{{ base_url }}" data-team-nav>Clear filters</a>
+                    {% if invalid_scope %}<a href="{{ base_url }}" data-team-nav>Clear filters</a>
+                    {% elif chips or invalid_filters %}<p>Try a shorter search or clear some filters.</p><a href="{{ base_url }}" data-team-nav>Clear filters</a>
+                    {% elif mine and not has_library_games %}<p>Save a game in My Library to find related demo teams here.</p><a href="{% url 'library' %}">Open My Library</a>
                     {% elif mine %}<p>There are no open demo listings for the games in your library yet.</p><a href="{% url 'teammates:discover' %}">Browse all teams</a>
                     {% else %}<p>Open demo listings will appear here after moderation.</p>{% endif %}
                 </div>

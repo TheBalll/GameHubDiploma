@@ -25,10 +25,9 @@ from .services.community_actions import (
 )
 from .services.community_catalog import (
     canonical_games, catalog_communities, catalog_filters, catalog_picker,
-    eligible_games, snapshot_context,
+    eligible_games, related_game_ids, snapshot_context,
 )
 from .services.community_recommendations import recommendations_context
-from .services.community_discussions import discussion_game_ids
 
 
 PAGE_SIZE = 12
@@ -184,7 +183,7 @@ def discussions(request, slug):
     game_filter = selection(request, "game")
     if game_filter:
         selected = eligible_games().filter(pk=game_filter).first()
-        rows = rows.filter(game_id__in=discussion_game_ids(selected)) if selected else rows.none()
+        rows = rows.filter(game_id__in=related_game_ids(selected)) if selected else rows.none()
     if search:
         rows = rows.filter(Q(title__icontains=search) | Q(content__icontains=search))
     if category in CommunityPost.Category.values:

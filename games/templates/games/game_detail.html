@@ -5,7 +5,10 @@
 
 {% block title %}{{ game.title }} | GameHub{% endblock %}
 
-{% block extra_css %}{% if community_demo_available %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endif %}{% endblock %}
+{% block extra_css %}
+{% if community_demo_available %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endif %}
+{% if teammates_demo_available and not recommendation_preview %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
+{% endblock %}
 
 {% block content %}
 
@@ -316,6 +319,12 @@
 
 {% if community_demo_available and not recommendation_preview %}
     {% include "games/community/_related_discussions.html" %}
+{% endif %}
+
+{% if teammates_demo_available and not recommendation_preview %}
+    {% url 'teammates:related_game' game.pk as teams_url %}
+    {% include 'games/teammates/_related_panel.html' with teams_url=teams_url scope='game' object_id=game.pk %}
+    <script src="{% static 'games/js/teammates-related.js' %}" defer></script>
 {% endif %}
 
 {% if not recommendation_preview %}

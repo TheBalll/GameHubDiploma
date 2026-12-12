@@ -32,6 +32,7 @@ from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
 from games.services.community_access import demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
+from games.services.teammate_access import teammates_demo
 from games.services.compatibility_access import (
     accepted_friendship, demo_pair, demo_viewer, invalidate_changed_friendship, sharing_state, write_friendship,
 )
@@ -250,7 +251,7 @@ def game_detail(request, game_id):
     own_review = next((review for review in reviews if review.user_id == request.user.pk), None)
     is_in_library = request.user.is_authenticated and LibraryEntry.objects.filter(user=request.user, game=game).exists()
     review_conflict = request.method == "POST" and own_review is not None
-    return render(request, "games/game_detail.html", {
+    response = render(request, "games/game_detail.html", {
         "game": game,
         "reviews": reviews,
         "form": form,
@@ -259,6 +260,9 @@ def game_detail(request, game_id):
         "related_discussions": related_discussions(game) if community_demo_viewer(request) else (),
         "is_in_library": is_in_library,
     }, status=409 if review_conflict else 200)
+    if teammates_demo(request):
+        add_never_cache_headers(response)
+    return response
 
 def register(request):
     if request.user.is_authenticated:

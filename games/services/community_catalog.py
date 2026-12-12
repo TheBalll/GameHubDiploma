@@ -88,6 +88,21 @@ def canonical_games(games):
     return result
 
 
+def related_game_ids(game):
+    canonical = canonical_games(eligible_games().filter(pk=game.pk)).get(game.pk)
+    if canonical is None:
+        return set()
+    catalog_game, igdb_id = canonical
+    ids = {catalog_game.pk}
+    if igdb_id:
+        aliases = SteamIgdbIdentity.objects.filter(
+            metadata_id=igdb_id, status=SteamIgdbIdentity.Status.MATCHED,
+        ).values("steam_app_id")
+        candidates = eligible_games().filter(igdb_id__isnull=True, steam_id__in=aliases)
+        ids.update(pk for pk, (matched, _) in canonical_games(candidates).items() if matched.pk == catalog_game.pk)
+    return ids
+
+
 def catalog_picker(search):
     if not search:
         return []

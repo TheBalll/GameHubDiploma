@@ -5,6 +5,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'games/css/library.css' %}">
+{% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -67,6 +68,16 @@
             <p>Track your progress and manage your games.</p>
         </div>
     </header>
+
+    {% if teammates_demo_available %}
+        <section class="teammates-module teammates-embedded teammates-library" aria-labelledby="library-teams-title">
+            <div class="teammates-results-bar">
+                <h2 id="library-teams-title">Teams for My Games</h2>
+                <a class="teammates-button" href="{% url 'teammates:my_games' %}">Find demo teams</a>
+            </div>
+            <p>Browse demo teams for the games saved in your library.</p>
+        </section>
+    {% endif %}
 
     {% include "games/_steam_sync_panel.html" with steam_periodic=True %}
 

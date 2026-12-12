@@ -1,7 +1,10 @@
 {% extends "games/base.html" %}
 {% load static %}
 {% block title %}Communities | GameHub{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'games/css/community.css' %}">
+{% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
+{% endblock %}
 {% block content %}
 <main class="community-module" data-community-root>
     <nav class="community-nav" aria-label="Communities">
@@ -23,4 +26,5 @@
     </div>
 </main>
 <script src="{% static 'games/js/community.js' %}" defer></script>
+{% if teammates_demo_available %}<script src="{% static 'games/js/teammates-related.js' %}" defer></script>{% endif %}
 {% endblock %}

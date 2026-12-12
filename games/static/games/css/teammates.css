@@ -173,3 +173,16 @@ dialog.teammates-confirm { margin: auto; }
 .teammates-participation-pill[data-state="accepted"] { background: #d7f4ed; color: #10584d; }
 .teammates-leave { margin-top: 8px; }
 .teammates-module [data-participation-form] button:disabled { opacity: .8; cursor: wait; }
+.teammates-embedded {
+    width: min(1200px, calc(100% - 64px));
+    margin: 16px auto;
+    padding: 18px;
+    border: 1px solid var(--team-border);
+    border-radius: var(--team-radius);
+}
+.community-module .teammates-embedded, #libraryApp .teammates-embedded { width: 100%; }
+.teammates-embedded .teammates-results-bar { align-items: center; flex-wrap: wrap; }
+.teammates-embedded h2 { font-size: 1.24rem; }
+.teammates-embedded > p, .teammates-related-empty { margin: 6px 0 0; color: var(--team-muted); }
+.teammates-embedded [data-related-retry] { margin-top: 8px; }
+.teammates-embedded .teammates-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); margin-top: 12px; }

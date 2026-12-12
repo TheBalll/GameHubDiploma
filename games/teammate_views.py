@@ -17,10 +17,12 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from config.error_views import not_found
 
-from .community_models import Moderation
+from .community_models import Community, Moderation
 from .http_errors import database_busy_response
+from .models import Game
 from .services.community_access import asset_path
 from .services.community_actions import InvalidInput, StaleSubmission
+from .services.community_catalog import related_game_ids
 from .services.teammate_access import active_demo_ids, teammates_demo
 from .services.teammate_actions import (
     change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
@@ -43,6 +45,7 @@ def optional(choices, label):
 
 
 class DiscoveryFilters(forms.Form):
+    game = forms.IntegerField(label="Game", min_value=1, max_value=2**63 - 1, required=False)
     q = forms.CharField(label="Game or team name", max_length=100, required=False,
                         widget=forms.TextInput(attrs={"placeholder": "Search game or team name", "type": "search"}))
     mode = optional(GameMode.choices, "Game mode")
@@ -62,9 +65,18 @@ class DiscoveryFilters(forms.Form):
         super().__init__(data)
         genres = listings.exclude(game__genre__in=("", "Unknown", "Steam Game")).order_by("game__genre")
         self.fields["genre"].choices += [(genre, genre) for genre in genres.values_list("game__genre", flat=True).distinct()]
-        communities = listings.filter(community__isnull=False).order_by("community__name", "community_id")
-        self.fields["community"].choices += list(communities.values_list("community_id", "community__name").distinct())
+        communities = Community.objects.filter(is_active=True).order_by("name", "pk")
+        self.fields["community"].choices += list(communities.values_list("pk", "name"))
         self.fields["role"].widget.attrs["data-role-select"] = ""
+
+    def clean_game(self):
+        game_id = self.cleaned_data["game"]
+        if game_id is None:
+            return None
+        game = Game.objects.filter(pk=game_id).first()
+        if game is None:
+            raise ValidationError("This game is no longer in the demo catalog.")
+        return game
 
 
 def protected(view):
@@ -88,9 +100,10 @@ def protected(view):
 
 def filter_links(base_url, form):
     query = QueryDict(mutable=True)
+    selected_game = form.cleaned_data.get("game")
     for key, value in form.cleaned_data.items():
         if value and not (key == "sort" and value == "newest"):
-            query[key] = value
+            query[key] = value.pk if key == "game" else value
     chips = []
     for key, value in query.items():
         if key == "sort":
@@ -98,7 +111,12 @@ def filter_links(base_url, form):
         rest = query.copy()
         rest.pop(key)
         field = form.fields[key]
-        label = {str(code): name for code, name in field.choices}.get(value, value) if isinstance(field, forms.ChoiceField) else value
+        if key == "game":
+            label = selected_game.title
+        elif isinstance(field, forms.ChoiceField):
+            label = {str(code): name for code, name in field.choices}.get(value, value)
+        else:
+            label = value
         chips.append((field.label, label, base_url + ("?" + rest.urlencode() if rest else "")))
     return query, chips
 
@@ -110,6 +128,12 @@ def discover(request, *, demo, mine=False):
     form = DiscoveryFilters(request.GET, listings)
     valid_filters = form.is_valid()
     games = library_game_map(request.user, listings) if mine else None
+    selected_game = form.cleaned_data.get("game")
+    invalid_scope = "game" in form.errors or "community" in form.errors
+    if invalid_scope:
+        listings = listings.none()
+    elif selected_game:
+        listings = listings.filter(game_id__in=related_game_ids(selected_game))
     results = discovery_results(listings, form.cleaned_data, games)
     page = Paginator(with_cards(results), PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
     cards = [card_data(team, games[team.game_id] if mine else None) for team in page]
@@ -127,6 +151,7 @@ def discover(request, *, demo, mine=False):
 
     context = {
         "form": form, "invalid_filters": not valid_filters, "mine": mine, "base_url": base_url,
+        "selected_game": selected_game, "invalid_scope": invalid_scope, "has_library_games": bool(games),
         "advanced_open": any(request.GET.get(key) for key in ADVANCED_FILTERS), "chips": chips,
         "page": page, "cards": cards, "groups": groups, "role_definitions": ROLES, "role_categories": RoleCategory.choices,
         "suggested_roles": [(key, ROLES[key][0]) for key in suggested_roles],
@@ -135,6 +160,20 @@ def discover(request, *, demo, mine=False):
     }
     template = "games/teammates/_discovery.html" if request.headers.get(FRAGMENT_HEADER) == "1" else "games/teammates/discover.html"
     return render(request, template, context)
+
+
+@protected
+@require_safe
+def related_cards(request, object_id, *, demo, scope):
+    listings = visible_listings(demo)
+    if scope == "game":
+        game = get_object_or_404(Game, pk=object_id)
+        listings = listings.filter(game_id__in=related_game_ids(game))
+    else:
+        community = get_object_or_404(Community.objects.filter(is_active=True), pk=object_id)
+        listings = listings.filter(community=community)
+    rows = with_cards(listings.order_by("-created_at", "-pk")[:3])
+    return render(request, "games/teammates/_related_cards.html", {"related_cards": [card_data(team) for team in rows]})
 
 
 @protected

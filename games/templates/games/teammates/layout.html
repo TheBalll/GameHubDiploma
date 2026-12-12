@@ -3,7 +3,7 @@
 {% block title %}Looking for Teammates | GameHub{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endblock %}
 {% block content %}
-<section class="teammates-module" aria-labelledby="teammates-heading">
+<section class="teammates-module teammates-page" aria-labelledby="teammates-heading">
     <div class="teammates-shell">
         {% if messages %}<div class="teammates-notices" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
         {% block teammates_content %}{% endblock %}

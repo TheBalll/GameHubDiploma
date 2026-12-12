@@ -10,7 +10,7 @@
         <p class="teammates-card-goal">{{ card.team.get_objective_display }}</p>
         <div class="teammates-tags"><span>{{ card.team.get_mode_display }}</span><span>{{ card.team.get_playstyle_display }}</span></div>
         <details class="teammates-card-roles">
-            <summary>{% if card.open_roles %}Open roles · {% for role in card.open_roles %}{{ role.name }}{% if role.available > 1 %} × {{ role.available }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}View team roles{% endif %}</summary>
+            <summary>{% if card.open_roles %}Open roles · {% for role in card.open_roles %}<span class="teammates-role-label">{{ role.name }}{% if role.available > 1 %} × {{ role.available }}{% endif %}</span>{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}View team roles{% endif %}</summary>
             {% for role in card.groups.values %}
                 <p><strong>{{ role.name }}</strong> · {{ role.occupied }}/{{ role.capacity }} filled{% if role.role == card.team.owner_role %} · Organizer included{% endif %}</p>
             {% endfor %}

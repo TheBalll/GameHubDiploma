@@ -36,6 +36,7 @@
                 feedback.querySelector("[data-team-error-text]").textContent = "This demo session is unavailable. Sign in again to continue.";
                 feedback.querySelector("[data-team-retry]").hidden = true;
                 feedback.hidden = false;
+                feedback.scrollIntoView({ block: "nearest" });
                 return;
             }
             const destination = new URL(response.url);
@@ -56,7 +57,7 @@
             if (mode === "push") {
                 const heading = results.querySelector("#team-results-heading");
                 heading.tabIndex = -1;
-                const field = focusName && results.querySelector("form").elements.namedItem(focusName);
+                const field = focusName && focusName !== "compare" && results.querySelector("form").elements.namedItem(focusName);
                 (field || heading).focus({ preventScroll: true });
                 if (!field) heading.scrollIntoView({ block: "nearest" });
             }
@@ -65,6 +66,7 @@
             results.hidden = mode === "restore" && (displayedURL !== url.href || results.hidden);
             feedback.querySelector("[data-team-error-text]").textContent = "Teams could not be loaded. Check your connection and try again.";
             feedback.hidden = false;
+            feedback.scrollIntoView({ block: "nearest" });
             announcement.textContent = "";
             feedback.querySelector("[data-team-retry]").hidden = false;
             retry = () => load(url, mode, focusName, comparison);

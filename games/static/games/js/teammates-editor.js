@@ -29,6 +29,7 @@
     const addButton = find("add-position");
     const submit = find("editor-submit");
     const error = find("editor-error");
+    let invalidControl;
     const maximum = Number(form.dataset.maxSize);
     let activeStep = 0;
     let sending = false;
@@ -40,6 +41,15 @@
     const deleteField = row => row.querySelector("input[type=checkbox]");
     const selection = select => select.value ? select.selectedOptions[0].textContent : "";
 
+    function clearError() {
+        error.hidden = true;
+        if (invalidControl) {
+            invalidControl.removeAttribute("aria-invalid");
+            invalidControl.removeAttribute("aria-errormessage");
+            invalidControl = null;
+        }
+    }
+
     function showStep(index, focus) {
         activeStep = index;
         steps.forEach((section, step) => {
@@ -50,16 +60,22 @@
         find("editor-back").hidden = index === 0;
         find("editor-next").hidden = index === steps.length - 1;
         submit.hidden = index !== steps.length - 1;
-        error.hidden = true;
+        clearError();
         if (focus) steps[index].querySelector("h2").focus();
     }
 
     function showError(text, control) {
+        clearError();
         error.textContent = text;
-        error.hidden = false;
         if (control?.closest("details")) control.closest("details").open = true;
         const roleFinder = control?.matches("[data-role-select]") && control.closest("[data-role-picker]").querySelector("summary");
-        (roleFinder || control)?.focus();
+        invalidControl = roleFinder || control;
+        invalidControl.setAttribute("aria-invalid", "true");
+        invalidControl.setAttribute("aria-errormessage", error.id);
+        const container = control.closest("[data-position-row]") || control.closest("[data-role-picker], .teammates-field") || control;
+        container.after(error);
+        error.hidden = false;
+        invalidControl.focus();
         return false;
     }
 
@@ -102,6 +118,8 @@
         const game = gameCatalog[field("game_id").value];
         const selectedGame = find("editor-game");
         selectedGame.hidden = !game;
+        find("preview-empty").hidden = Boolean(game);
+        find("team-preview").querySelector("article").hidden = !game;
         gameTile(selectedGame.querySelector("img"), game);
         find("editor-game-title").textContent = game?.title || "";
         find("editor-game-genre").textContent = game?.genre || "";
@@ -130,7 +148,7 @@
             size += count;
             showRole(role, count === 1 ? "1 place" : `${count} places`);
         }
-        const sizeText = `${size} people including the organizer`;
+        const sizeText = size === 1 ? "Organizer only" : `${size} people including the organizer`;
         const capacity = `${sizeText} · Up to ${maximum} people`;
         if (find("team-size").textContent !== capacity) find("team-size").textContent = capacity;
         find("preview-size").textContent = sizeText;
@@ -169,12 +187,14 @@
     addButton.addEventListener("click", () => {
         const row = addRow();
         if (!row) return;
+        clearError();
         updatePreview();
         row.querySelector("[data-role-finder] summary").focus();
     });
     rows.addEventListener("click", event => {
         const remove = event.target.closest("[data-remove-position]");
         if (!remove) return;
+        clearError();
         const row = remove.closest("[data-position-row]");
         deleteField(row).checked = true;
         row.hidden = true;
@@ -228,8 +248,12 @@
     updatePreview();
     form.addEventListener("input", updatePreview);
     form.addEventListener("change", updatePreview);
+    form.addEventListener("input", clearError);
+    form.addEventListener("change", clearError);
     find("editor-next").addEventListener("click", () => { if (validate(activeStep)) showStep(activeStep + 1, true); });
-    find("editor-back").addEventListener("click", () => showStep(activeStep - 1, true));
+    find("editor-back").addEventListener("click", () => {
+        if (activeStep > 0) showStep(activeStep - 1, true);
+    });
     form.addEventListener("submit", event => {
         if (activeStep < steps.length - 1) {
             event.preventDefault();

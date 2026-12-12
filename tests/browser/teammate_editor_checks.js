@@ -1,7 +1,17 @@
 const assert = require("node:assert/strict");
 
 module.exports = async function checkEditor({ call, evaluate, until, navigate, click, heading, progress }) {
-    const activated = label => until(`document.querySelector('[data-editor-steps] [aria-current="step"]').textContent === ${JSON.stringify(label)}`);
+    async function activated(label) {
+        await until(`document.querySelector('[data-editor-steps] [aria-current="step"]').textContent === ${JSON.stringify(label)}`);
+        const visible = await evaluate(`["back", "next", "submit"].filter(action =>
+            document.querySelector("[data-editor-" + action + "]").getClientRects().length)`);
+        const expected = {
+            "Choose a Game": ["next"],
+            "Choose Your Goal": ["back", "next"],
+            "Build Your Team": ["back", "submit"],
+        };
+        assert.deepEqual(visible, expected[label]);
+    }
     const fill = (selector, value) => evaluate(`(() => {
         const field = document.querySelector(${JSON.stringify(selector)});
         field.value = ${JSON.stringify(value)};
@@ -19,6 +29,7 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
     await activated("Choose a Game");
     await click("[data-editor-next]");
     await until("!document.querySelector('[data-editor-error]').hidden");
+    assert.ok(await evaluate("document.activeElement.matches('#id_game_id[aria-invalid=true]')"));
     await fill("[data-game-search]", "Star Foundry");
     await selectOption("#id_game_id", "Star Foundry");
     await until("document.querySelector('[data-preview-cover]').naturalWidth > 0");

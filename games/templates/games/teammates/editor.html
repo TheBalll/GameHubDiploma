@@ -47,7 +47,7 @@
             <section data-editor-step aria-labelledby="teammates-build-step">
                 <h2 id="teammates-build-step" tabindex="-1">Build Your Team</h2>
                 <div class="teammates-builder" data-builder hidden>
-                    <h3>Smart Team Builder</h3>
+                    <h3>{% include 'games/teammates/_icon.html' with icon='fit' %}Smart Team Builder</h3>
                     <p data-template-source></p>
                     <strong data-template-summary></strong>
                     <p data-template-roles></p>
@@ -67,6 +67,7 @@
                 <p class="teammates-field-help" data-team-size aria-live="polite"></p>
                 <details class="teammates-advanced" data-editor-advanced{% if form.mode.errors or form.playstyle.errors or form.owner_role.errors or form.community_id.errors %} open{% endif %}>
                     <summary>Advanced settings</summary>
+                    <p class="teammates-field-help">Change your session type, playstyle, organizer role or community.</p>
                     {% include 'games/teammates/_filter.html' with field=form.mode %}
                     {% include 'games/teammates/_filter.html' with field=form.playstyle %}
                     {% include 'games/teammates/_role_picker.html' with field=form.owner_role suggestion_label='Suggested roles for a general demo team' %}
@@ -74,7 +75,7 @@
                 </details>
                 {% if team %}<p class="teammates-field-help">Changes go back for review. Waiting requests to the old listing are cancelled when you save changes.</p>{% endif %}
             </section>
-            <p data-editor-error role="alert" class="teammates-feedback" hidden></p>
+            <p id="team-editor-error" data-editor-error role="alert" class="teammates-feedback" hidden></p>
             <div class="teammates-editor-actions">
                 <button class="teammates-button teammates-button-secondary" type="button" data-editor-back hidden>Back</button>
                 <button class="teammates-button" type="button" data-editor-next hidden>Continue</button>
@@ -84,7 +85,8 @@
         </div>
         <aside class="teammates-panel teammates-preview" data-team-preview hidden aria-labelledby="teammates-preview-heading">
             <h2 id="teammates-preview-heading">Team Preview</h2>
-            <article>
+            <p data-preview-empty>Choose a game to start your preview. As you add details, you’ll see how the team will look here.</p>
+            <article hidden>
                 <img alt="" data-preview-cover hidden>
                 <p class="teammates-card-game" data-preview-game></p>
                 <h3 data-preview-title></h3>

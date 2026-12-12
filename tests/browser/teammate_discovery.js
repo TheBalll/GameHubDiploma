@@ -6,6 +6,7 @@ const checkParticipation = require("./teammate_participation_checks.js");
 const checkIntegration = require("./teammate_integration_checks.js");
 const checkInnovation = require("./teammate_innovation_checks.js");
 const checkModeration = require("./teammate_moderation_checks.js");
+const checkPresentation = require("./teammate_presentation_checks.js");
 
 const input = createInterface({ input: process.stdin });
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -181,6 +182,9 @@ async function main({ origin, accounts, password }) {
         progress: message => send({ progress: message }),
     });
     await checkModeration({
+        call, evaluate, until, navigate, click, heading, submit, signIn, progress: message => send({ progress: message }),
+    });
+    await checkPresentation({
         call, evaluate, until, navigate, click, heading, submit, signIn, progress: message => send({ progress: message }),
     });
     assert.deepEqual(exceptions, []);

@@ -1,16 +1,16 @@
 {% extends 'games/teammates/layout.html' %}
 {% load static %}
 {% block teammates_content %}
-<header class="teammates-hero">
+<header class="teammates-hero teammates-discover-hero">
     <div>
         <p class="teammates-demo">Synthetic demo</p>
         <h1 id="teammates-heading">Looking for Teammates</h1>
-        <p>Find a demo team for a game you enjoy, then see which roles and places are open.</p>
+        <p>{% if mine %}Explore demo teams for games saved in your library.{% else %}Choose a game, check open roles and find a demo team that fits how you play.{% endif %}</p>
     </div>
     {% if mine %}
         <a class="teammates-button teammates-button-secondary" href="{% url 'library' %}">Open My Library</a>
     {% else %}
-        <a class="teammates-button" href="{% url 'teammates:create' %}">Create Team</a>
+        <a class="teammates-button" href="{% url 'teammates:create' %}">{% include 'games/teammates/_icon.html' with icon='add' %}Create Team</a>
     {% endif %}
 </header>
 {% include 'games/teammates/_tabs.html' %}

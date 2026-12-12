@@ -51,6 +51,7 @@ module.exports = async function checkModeration({ call, evaluate, until, navigat
     await call("Network.clearBrowserCookies");
     await submit("Cloud");
     await heading("This demo session is unavailable");
+    assert.ok(await evaluate("!document.querySelector('[data-team-retry]').getClientRects().length"));
     assert.equal(await evaluate("document.querySelector('[data-team-results]').childElementCount"), 0);
     progress("PASS H.8 expired session clears protected search results");
 };

@@ -7,7 +7,7 @@
     {% else %}<a href="{% url 'teammates:discover' %}">Back to Discover Teams</a>{% endif %}
 </p>
 <header class="teammates-hero teammates-detail-hero">
-    {% if card.cover %}<img src="{{ card.cover }}" alt="">{% endif %}
+    {% include 'games/teammates/_thumbnail.html' %}
     <div>
         <p class="teammates-demo">Synthetic demo</p>
         <p>{{ card.game.title }}</p>
@@ -20,7 +20,7 @@
         <h2>About this team</h2>
         {% if owner %}{% include 'games/teammates/_moderation_status.html' %}{% endif %}
         <p class="teammates-description">{{ card.team.description }}</p>
-        <a href="{% url 'game_detail' card.game.pk %}">View game details</a>
+        <a class="teammates-text-link" href="{% url 'game_detail' card.game.pk %}">View game details</a>
         {% if card.team.community.is_active %}<p><a href="{% url 'community:detail' card.team.community.slug %}">{{ card.team.community.name }}</a></p>{% endif %}
         {% if not owner %}
             <form method="post" id="team-fit" action="{% url 'teammates:compare_team' card.team.pk %}">
@@ -46,6 +46,7 @@
             {% endif %}
         {% endif %}
     </section>
+    <div>
     {% include 'games/teammates/_composition.html' %}
 {% if owner %}
     {% include 'games/teammates/_team_requests.html' %}
@@ -80,6 +81,7 @@
 {% else %}
     <section class="teammates-panel teammates-management" aria-labelledby="team-participation-heading">
         <h2 id="team-participation-heading">Your participation</h2>
+        {% if can_request %}<p class="teammates-field-help">Choose an open role and send a request. The organizer confirms your place.</p>{% endif %}
         {% if participation %}
             <p class="teammates-requested-role">{{ participation.entry.get_requested_role_display }}</p>
             {% include 'games/teammates/_participation_status.html' with row=participation %}
@@ -101,6 +103,7 @@
         {% elif not card.available and not participation %}<p>All places are filled. <a href="{% url 'teammates:discover' %}">Browse other teams</a>.</p>{% endif %}
     </section>
 {% endif %}
+    </div>
 </div>
 {% if not owner %}
     {{ role_definitions|json_script:'teammate-role-data' }}

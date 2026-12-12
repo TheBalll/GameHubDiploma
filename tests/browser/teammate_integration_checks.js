@@ -13,6 +13,7 @@ module.exports = async function checkIntegration({ call, evaluate, until, naviga
             await until(`innerWidth === ${width}`);
             const fits = await evaluate(`(() => {
                 const panel = document.querySelector('.teammates-embedded');
+                if (panel.querySelector('[data-related-retry]')?.getClientRects().length) return false;
                 const bounds = panel.getBoundingClientRect();
                 return bounds.left >= 0 && bounds.right <= innerWidth && panel.scrollWidth <= panel.clientWidth &&
                     [...panel.querySelectorAll('a, .teammates-card')].every(element => {

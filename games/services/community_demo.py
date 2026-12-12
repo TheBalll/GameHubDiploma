@@ -74,7 +74,7 @@ def provision_demo(port, password, *, progress=None, teammates=False):
                 players, organizer, roster = create_accounts(password)
                 demo.accounts.update(roster)
                 tell("Seeding games and communities...")
-                games = seed_catalog(assets, port)
+                games = seed_catalog(assets, port, teammates=teammates)
                 communities, members = seed_communities(assets, players, games)
                 seed_discussions(players, games, communities, members)
                 seed_events(games, communities, organizer)

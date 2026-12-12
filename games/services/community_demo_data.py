@@ -135,7 +135,12 @@ def slugify_city(city):
     return city.lower().replace(" ", "-")
 
 
-def seed_catalog(assets, port):
+def seed_catalog(assets, port, *, teammates=False):
+    cover = demo_cover
+    if teammates:
+        from .teammate_demo_art import game_cover
+
+        cover = game_cover
     now = timezone.now()
     genre_ids = {name: index for index, name in enumerate(GENRES, 1)}
     IgdbFeatureName.objects.bulk_create(
@@ -144,7 +149,7 @@ def seed_catalog(assets, port):
     games = Game.objects.bulk_create(
         Game(title=title, genre=genre, description=description, release_year=2021 + index % 5,
              developer="GameHub Demo Studio", igdb_id=index,
-             background_image=f"http://127.0.0.1:{port}" + demo_cover(assets, f"game-{index}", title, genre, index))
+             background_image=f"http://127.0.0.1:{port}" + cover(assets, f"game-{index}", title, genre, index))
         for index, (title, genre, _, description) in enumerate(DEMO_GAMES, 1)
     )
     tags = {index: {genre_ids[name] for name in (genre, *extra)}

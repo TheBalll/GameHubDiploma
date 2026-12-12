@@ -43,7 +43,7 @@
 
             function indicateRole() {
                 for (const button of finder.querySelectorAll("[data-pick-role]")) {
-                    button.setAttribute("aria-pressed", String(button.dataset.pickRole === select.value));
+                    button.setAttribute("aria-pressed", String(Boolean(select.value) && button.dataset.pickRole === select.value));
                 }
                 description.textContent = roles[select.value]?.[1] || "";
                 description.hidden = !description.textContent;
@@ -58,6 +58,7 @@
                 suggestions.hidden = filtered;
                 finder.querySelector("[data-role-summary]").hidden = filtered;
                 all.setAttribute("aria-expanded", String(!results.hidden));
+                all.textContent = filtered ? "All roles" : showAll ? "Hide all roles" : "All roles";
                 results.replaceChildren();
                 if (!results.hidden) {
                     for (const option of select.options) {

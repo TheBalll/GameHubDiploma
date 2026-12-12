@@ -1,5 +1,9 @@
 (() => {
     const panel = document.querySelector(".teammates-module");
+    for (const image of panel.querySelectorAll("[data-team-art]")) {
+        image.addEventListener("error", () => { image.hidden = true; });
+        if (image.complete && !image.naturalWidth) image.hidden = true;
+    }
     window.teammateRoles?.setup(panel);
     const role = panel.querySelector("#team-request-role");
     for (const button of panel.querySelectorAll("[data-choose-role]")) {

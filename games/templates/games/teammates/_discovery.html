@@ -2,7 +2,7 @@
     <div class="teammates-discovery-layout">
         <form class="teammates-filters teammates-panel" action="{% if mine %}{% url 'teammates:compare_mine' %}{% else %}{% url 'teammates:compare' %}{% endif %}" method="post" data-team-filters data-browse-url="{{ base_url }}">
             {% csrf_token %}
-            <h2>Find a team</h2>
+            <h2>{% include 'games/teammates/_icon.html' with icon='filters' %}Find a team</h2>
             {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}">{% endif %}
             {% include 'games/teammates/_filter.html' with field=form.q %}
             {% include 'games/teammates/_filter.html' with field=form.mode %}
@@ -44,14 +44,14 @@
                     <section class="teammates-game-group">
                         <h3><a href="{% url 'game_detail' game.pk %}">{{ game.title }}</a></h3>
                         <p>From your GameHub library</p>
-                        <div class="teammates-grid">{% for card in items %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
+                        <div class="teammates-grid teammates-rows">{% for card in items %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
                     </section>
                 {% endfor %}
             {% elif cards %}
-                <div class="teammates-grid">{% for card in cards %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
+                <div class="teammates-grid{% if cards|length == 1 %} teammates-rows{% endif %}">{% for card in cards %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
             {% else %}
                 <div class="teammates-panel teammates-empty">
-                    <h3>No matching demo teams</h3>
+                    {% include 'games/teammates/_icon.html' with icon='discover' %}<h3>No matching demo teams</h3>
                     {% if invalid_scope %}<a href="{{ base_url }}" data-team-nav>Clear filters</a>
                     {% elif chips or invalid_filters %}<p>Try a shorter search or clear some filters.</p><a href="{{ base_url }}" data-team-nav>Clear filters</a>
                     {% elif mine and not has_library_games %}<p>Save a game in My Library to find related demo teams here.</p><a href="{% url 'library' %}">Open My Library</a>

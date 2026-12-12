@@ -25,6 +25,53 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
     })()`);
 
     await call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await navigate("/teammates/my-teams/");
+    assert.equal(await evaluate("document.querySelectorAll('.teammates-participation-row').length"), 8);
+    for (const label of ["Waiting for a reply", "Your place is confirmed", "Request declined",
+                         "Request cancelled", "Left team", "Team archived"]) await heading(label);
+    await navigate("/teammates/my-listings/");
+    assert.equal(await evaluate("document.querySelectorAll('.teammates-listing-row').length"), 6);
+    await heading("3 waiting requests");
+    const edit = await evaluate(`[...document.querySelectorAll('.teammates-listing-row')]
+        .find(row => row.innerText.includes('Greenhouse Keepers')).querySelector('a[href$="/edit/"]').pathname`);
+    await navigate(edit);
+    await click("[data-editor-next]");
+    await click("[data-editor-next]");
+    await heading("The suggestion keeps all occupied teammate places.");
+    await click("[data-review-setup]");
+    await click("[data-apply-setup]");
+    await heading("Suggestion applied");
+    const occupied = await evaluate(`[...document.querySelectorAll('[data-position-row]:not([hidden])')]
+        .map(row => row.querySelector('[data-role-select]').value).sort()`);
+    assert.deepEqual(occupied, ["crafter", "farmer", "gatherer"]);
+    await evaluate(`[...document.querySelectorAll('[data-position-row]:not([hidden])')]
+        .find(row => row.querySelector('[data-role-select]').value === 'farmer')
+        .querySelector('[data-remove-position]').click()`);
+    await click("[data-editor-submit]");
+    await heading("Keep enough places for the roles already taken by your teammates.");
+    await navigate("/teammates/my-listings/");
+    await heading("3 waiting requests");
+    progress("PASS H.10 primary account history, listings and occupied role protection on edit");
+
+    await navigate("/teammates/create/");
+    for (const [title, template, mode] of [
+        ["Quiet Folio", "Puzzle demo template", "No verified session type"],
+        ["Uncharted Signal", "generic demo template", "No verified session type"],
+        ["Tideglass Arena", "MOBA demo template", "Multiplayer"],
+    ]) {
+        await selectOption("#id_game_id", title);
+        await click("[data-editor-next]");
+        await fill("#id_objective", "training");
+        await fill("#id_title", "Preview only");
+        await fill("#id_description", "Practice with a custom team.");
+        await click("[data-editor-next]");
+        await heading(template);
+        assert.ok(await evaluate(`document.querySelector('[data-template-mode]').innerText.includes(${JSON.stringify(mode)})`));
+        await click("[data-editor-back]");
+        await click("[data-editor-back]");
+    }
+    progress("PASS H.10 single-player, missing metadata and confirmed multiplayer suggestions");
+    await navigate("/teammates/");
     await navigate("/teammates/create/");
     await activated("Choose a Game");
     await click("[data-editor-next]");

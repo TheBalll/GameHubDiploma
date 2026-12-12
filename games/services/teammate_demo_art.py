@@ -47,6 +47,41 @@ def forest(draw, rng, shade):
             draw.polygon([(x, tip), (x - 9, tip + height // 2), (x + 9, tip + height // 2)], fill=shade)
 
 
+def stadium(draw, genre, near, dark, light, horizon):
+    for x in (45, 275):
+        draw.rectangle((x - 2, 55, x + 2, 117), fill=dark)
+        draw.rectangle((x - 16, 44, x + 16, 61), fill=dark)
+        for column in range(x - 13, x + 14, 7):
+            for y in (47, 54):
+                draw.rectangle((column, y, column + 4, y + 4), fill=light)
+    draw.rectangle((0, 100, 320, 160), fill=dark)
+    for y in (105, 110, 115):
+        for x in range(y % 7, 320, 7):
+            draw.line((x, y, x + 3, y), fill=horizon)
+    if genre == "Sports":
+        draw.polygon([(76, 120), (244, 120), (320, 160), (0, 160)], fill=near, outline=light)
+        draw.ellipse((131, 129, 189, 145), outline=light, width=2)
+        draw.line((160, 120, 160, 160), fill=light, width=2)
+    else:
+        draw.polygon([(74, 124), (246, 124), (280, 149), (40, 149)], fill=near, outline=light)
+        for x in (43, 277):
+            draw.rectangle((x - 3, 92, x + 3, 149), fill=horizon)
+        for y in (96, 106, 116):
+            draw.line((43, y, 277, y), fill=light, width=2)
+
+
+def watchtowers(draw, rng, dark, horizon, light):
+    for x in (55, 102, 218, 265):
+        y = rng.randint(55, 76) if x in (55, 265) else rng.randint(85, 95)
+        draw.rectangle((x - 10, y, x + 10, 145), fill=dark)
+        draw.polygon([(x - 16, y), (x, y - 25), (x + 16, y)], fill=dark)
+        draw.line((x, y - 24, x, y - 37), fill=dark, width=2)
+        draw.polygon([(x, y - 37), (x + 15, y - 33), (x, y - 29)], fill=horizon)
+        for window in (x - 6, x + 2):
+            draw.rectangle((window, y + 6, window + 3, y + 14), fill=light)
+    draw.polygon([(0, 116), (159, 146), (320, 116), (320, 160), (0, 160)], fill=dark)
+
+
 def game_cover(directory, slug, label, genre, index):
     rng = Random(label)
     top, horizon, light, far, near, dark = PALETTES[index % len(PALETTES)]
@@ -75,7 +110,11 @@ def game_cover(directory, slug, label, genre, index):
         ridge = [(x, base + rng.randint(-16, 15) - abs(x - center) // 6) for x in range(0, 341, 20)]
         draw.polygon([*ridge, (340, 160), (0, 160)], fill=shade)
 
-    if genre == "Rhythm":
+    if genre in {"Sports", "Fighting"}:
+        stadium(draw, genre, near, dark, light, horizon)
+    elif genre == "MOBA":
+        watchtowers(draw, rng, dark, horizon, light)
+    elif genre == "Rhythm":
         for x in range(0, 320, 8):
             height = rng.randint(2, 8) + abs(center - x) // 22
             for step in range(height):
@@ -96,6 +135,9 @@ def game_cover(directory, slug, label, genre, index):
             draw.polygon([(x, y - 13), (x + 7, y), (x, y + 10)], fill=horizon)
     else:
         forest(draw, rng, dark)
+        if genre == "Survival":
+            draw.polygon([(center - 46, 145), (center, 91), (center + 46, 145)], fill=horizon, outline=light)
+            draw.polygon([(center - 17, 145), (center, 108), (center + 17, 145)], fill=dark)
     path = directory / f"{slug}.png"
     image.resize((640, 320), Image.Resampling.NEAREST).save(path)
     return "/games-demo-assets/" + path.name

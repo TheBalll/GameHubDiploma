@@ -100,21 +100,24 @@ async function main({ origin, accounts, password }) {
     await call("Runtime.enable");
     await navigate("/teammates/", 404);
     await navigate("/teammates/my-games/", 404);
+    await signIn("Demo Observer", "/teammates/my-games/");
+    await heading("There are no open demo listings for the games in your library yet.");
+    send({ progress: "PASS H.10 observer library with no matching teams" });
     await signIn("Demo Player 01", "/teammates/");
-    await heading("15 teams found");
+    await heading("38 teams found");
     await until("Array.from(document.querySelectorAll('[data-team-art]')).some(image => image.naturalWidth > 0)");
     assert.ok(responses.some(([url, status]) => url.includes("/games-demo-assets/") && status === 200));
     pass("guest denial, synthetic sign-in, discovery and artwork");
 
     await click("[aria-label='Team results pages'] a");
-    await until("location.search.includes('page=2') && document.body.innerText.includes('Page 2 of 2')");
+    await until("location.search.includes('page=2') && document.body.innerText.includes('Page 2 of 4')");
     await evaluate("history.back()");
-    await until("location.search === '' && document.body.innerText.includes('Page 1 of 2')");
+    await until("location.search === '' && document.body.innerText.includes('Page 1 of 4')");
     await submit("Moon Circuit");
     await until("document.body.innerText.includes('1 team found') && location.search.includes('Moon+Circuit')");
     await heading("Crater Line Crew");
     await evaluate("history.back()");
-    await until("location.search === '' && document.body.innerText.includes('15 teams found')");
+    await until("location.search === '' && document.body.innerText.includes('38 teams found')");
     await evaluate("history.forward()");
     await until("location.search.includes('Moon+Circuit') && document.body.innerText.includes('1 team found')");
     pass("AJAX pagination, search, URLs and Back/Forward");
@@ -135,7 +138,7 @@ async function main({ origin, accounts, password }) {
 
     await navigate("/teammates/my-games/");
     await heading("From your GameHub library");
-    await heading("4 teams found");
+    await heading("10 teams found");
     await click("[data-role-finder] summary");
     await evaluate("const search = document.querySelector('[data-role-search]'); search.value='Builder'; search.dispatchEvent(new Event('input',{bubbles:true})); true");
     await click("[data-role-results] [data-pick-role='builder']");

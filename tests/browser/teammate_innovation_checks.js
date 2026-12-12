@@ -51,9 +51,9 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     progress("PASS H.7.2 optional answers, great fit with an occupied role, explanations and clearing");
 
     await navigate("/teammates/my-games/?fit-role=builder&fit-playstyle=strategic");
-    await heading("4 teams found");
-    assert.equal(await evaluate("document.querySelectorAll('.teammates-game-group').length"), 3);
-    assert.equal(await evaluate("document.querySelectorAll('.teammates-fit-result').length"), 4);
+    await heading("10 teams found");
+    assert.equal(await evaluate("document.querySelectorAll('.teammates-game-group').length"), 8);
+    assert.equal(await evaluate("document.querySelectorAll('.teammates-fit-result').length"), 10);
     await heading("Great fit");
     progress("PASS H.7.3 grouped library games and optional comparison without hiding teams");
 

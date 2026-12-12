@@ -137,27 +137,40 @@ def slugify_city(city):
 
 def seed_catalog(assets, port, *, teammates=False):
     cover = demo_cover
+    catalog = DEMO_GAMES
+    genres = list(GENRES)
+    modes = {}
     if teammates:
         from .teammate_demo_art import game_cover
+        from .teammate_demo_data import EXTRA_GAMES, GAME_MODES
 
         cover = game_cover
+        catalog += EXTRA_GAMES
+        modes = GAME_MODES
+        for _, genre, _, _ in EXTRA_GAMES:
+            if genre != "Unknown" and genre not in genres:
+                genres.append(genre)
     now = timezone.now()
-    genre_ids = {name: index for index, name in enumerate(GENRES, 1)}
+    genre_ids = {name: index for index, name in enumerate(genres, 1)}
+    mode_ids = {name: index for index, name in enumerate(sorted(set(modes.values())), 1)}
     IgdbFeatureName.objects.bulk_create(
-        IgdbFeatureName(kind="genres", igdb_id=key, name=name, observed_at=now) for name, key in genre_ids.items()
+        IgdbFeatureName(kind=kind, igdb_id=key, name=name, observed_at=now)
+        for kind, features in (("genres", genre_ids), ("game_modes", mode_ids))
+        for name, key in features.items()
     )
     games = Game.objects.bulk_create(
         Game(title=title, genre=genre, description=description, release_year=2021 + index % 5,
              developer="GameHub Demo Studio", igdb_id=index,
              background_image=f"http://127.0.0.1:{port}" + cover(assets, f"game-{index}", title, genre, index))
-        for index, (title, genre, _, description) in enumerate(DEMO_GAMES, 1)
+        for index, (title, genre, _, description) in enumerate(catalog, 1)
     )
     tags = {index: {genre_ids[name] for name in (genre, *extra)}
-            for index, (_, genre, extra, _) in enumerate(DEMO_GAMES, 1)}
+            for index, (_, genre, extra, _) in enumerate(catalog, 1) if genre in genre_ids}
     IgdbGameMetadata.objects.bulk_create(
         IgdbGameMetadata(igdb_id=game.igdb_id, genres=sorted(tags[game.igdb_id]),
+                         game_modes=[mode_ids[modes[game.title]]] if game.title in modes else None,
                          similar_games=[other for other in tags if other != game.igdb_id and tags[other] & tags[game.igdb_id]][:5])
-        for game in games
+        for game in games if game.igdb_id in tags
     )
     return {game.title: game for game in games}
 

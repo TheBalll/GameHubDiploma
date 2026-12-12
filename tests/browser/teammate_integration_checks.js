@@ -30,7 +30,7 @@ module.exports = async function checkIntegration({ call, evaluate, until, naviga
     await checkLayout();
     await click(".teammates-library a");
     await until("location.pathname === '/teammates/my-games/' && document.readyState === 'complete'");
-    await heading("4 teams found");
+    await heading("10 teams found");
     const game = await evaluate(`[...document.querySelectorAll('.teammates-game-group h3 a')]
         .find(link => link.innerText === 'Star Foundry').pathname`);
     failNext("/teammates/related/game/");

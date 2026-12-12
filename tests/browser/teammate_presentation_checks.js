@@ -74,7 +74,7 @@ module.exports = async function checkPresentation({ call, evaluate, until, navig
     await heading("No matching demo teams");
     await layout("Empty results");
     await click(".teammates-empty a");
-    await heading("15 teams found");
+    await heading("38 teams found");
     await navigate("/teammates/my-games/");
     await layout("Teams for My Games");
     await navigate("/teammates/my-teams/");

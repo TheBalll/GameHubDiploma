@@ -101,7 +101,7 @@ def _replace_positions(team, role_counts, previous):
 
 def _save_listing(team, draft, role_counts):
     _validate_positions(role_counts)
-    game = canonical_selection(draft.game_id)
+    game = team.game if team.pk and draft.game_id == team.game_id else canonical_selection(draft.game_id)
     if draft.community_id and not Community.objects.filter(pk=draft.community_id, is_active=True).exists():
         raise InvalidInput("Choose an active demo community or leave the community field empty.")
     if team.pk and game.pk != team.game_id and team.participations.exists():

@@ -1,0 +1,13 @@
+{% extends 'games/teammates/layout.html' %}
+{% block teammates_content %}
+<div class="teammates-panel teammates-confirm">
+    <h1 id="teammates-heading">{{ label }}</h1>
+    <p><strong>{{ team.title }}</strong></p>
+    <p>{{ explanation }}</p>
+    <form method="post" class="teammates-editor-actions">
+        {% csrf_token %}{{ form.revision }}{{ form.revision.errors }}{{ form.non_field_errors }}
+        <button type="submit" class="teammates-button">{{ label }}</button>
+        <a href="{% url 'teammates:detail' team.pk %}">Cancel</a>
+    </form>
+</div>
+{% endblock %}

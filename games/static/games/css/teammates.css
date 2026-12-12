@@ -75,6 +75,8 @@
 .teammates-module summary { color: var(--team-primary-dark); cursor: pointer; font-weight: 650; }
 .teammates-module summary + * { margin-top: 8px; }
 .teammates-role-search p { margin: 7px 0; font-size: .83rem; color: var(--team-muted); }
+.teammates-role-selection { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
+.teammates-role-selection strong { color: var(--team-primary-dark); overflow-wrap: anywhere; }
 .teammates-role-search button { border: 1px solid var(--team-border); border-radius: 7px; color: var(--team-primary-dark); background: #f2f1ff; padding: 5px 8px; margin: 2px; font: inherit; font-size: .83rem; cursor: pointer; }
 .teammates-role-search button[aria-pressed="true"] { background: var(--team-primary-dark); color: #fff; }
 .teammates-role-search [data-role-results] { max-height: 180px; overflow: auto; margin-block: 4px; padding: 4px; }
@@ -120,3 +122,38 @@
 .teammates-positions { list-style: none; margin: 0; padding: 0; }
 .teammates-positions li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--team-border); padding: 9px 0; }
 .teammates-positions span { color: #176358; font-size: .88rem; }
+.teammates-notices { margin-bottom: 14px; padding: 9px 14px; border-radius: 9px; background: #d7f4ed; color: #10584d; }
+.teammates-editor { margin-top: 20px; }
+.teammates-editor-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); align-items: start; gap: 20px; }
+.teammates-editor-steps { display: flex; padding: 0; gap: 12px; margin-top: 20px; list-style: none; counter-reset: teammate-step; }
+.teammates-editor-steps li { counter-increment: teammate-step; flex: 1; padding: 10px 12px; color: var(--team-muted); border: 1px solid var(--team-border); border-radius: 9px; }
+.teammates-editor-steps li::before { content: counter(teammate-step); display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; margin-right: .4em; border-radius: 50%; background: #fff; }
+.teammates-editor-steps li[aria-current] { background: #e8e8ff; color: var(--team-primary-dark); font-weight: 700; }
+.teammates-editor h2 { margin-bottom: 14px; }
+.teammates-editor section > p { margin: 0 0 12px; }
+.teammates-field-help { color: var(--team-muted); font-size: .87rem; margin: 5px 0; }
+.teammates-editor textarea { width: 100%; padding: 8px 10px; border: 1px solid #b9c5db; border-radius: 8px; color: var(--team-ink); background: #fff; font: inherit; resize: vertical; }
+.teammates-editor input[type=checkbox] { width: auto; min-height: auto; }
+.teammates-editor-game { display: flex; align-items: center; gap: 14px; background: #eef4fc; border-radius: 10px; padding: 10px; }
+.teammates-editor-game img { width: 110px; height: 68px; object-fit: cover; border-radius: 8px; }
+.teammates-editor-game p, .teammates-preview article p { color: var(--team-muted); overflow-wrap: anywhere; }
+.teammates-editor-position { display: grid; grid-template-columns: minmax(0, 1fr) 85px auto; align-items: start; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid var(--team-border); border-radius: 10px; }
+.teammates-editor-position .teammates-field { margin-bottom: 0; }
+.teammates-editor-position .teammates-role-search { margin: 6px 0 0; padding-bottom: 0; }
+.teammates-editor-position [data-remove-position] { margin-top: 23px; }
+.teammates-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.teammates-preview article { border: 1px solid var(--team-border); border-radius: 10px; padding: 12px; }
+.teammates-preview img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 7px; }
+.teammates-preview h3 { margin: 4px 0; overflow-wrap: anywhere; }
+.teammates-preview li { overflow-wrap: anywhere; }
+.teammates-management { margin-top: 20px; }
+.teammates-confirm { margin-inline: auto; width: min(520px, 94%); color: var(--team-ink); }
+dialog.teammates-confirm { margin: auto; }
+.teammates-confirm p { margin-top: 8px; }
+.teammates-confirm::backdrop { background: rgb(17 25 49 / .58); }
+.teammates-module .teammates-chips a[aria-current] { background: var(--team-primary); color: #fff; }
+.teammates-listings { padding: 0 16px; }
+.teammates-listing-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0; }
+.teammates-listing-row + .teammates-listing-row { border-top: 1px solid var(--team-border); }
+.teammates-listing-row h2 { font-size: 1.1rem; overflow-wrap: anywhere; }
+.teammates-listing-row .teammates-editor-actions { margin-top: 0; }

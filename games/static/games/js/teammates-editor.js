@@ -1,0 +1,226 @@
+(() => {
+    const dialog = document.querySelector("[data-listing-dialog]");
+    if (dialog?.showModal) {
+        const actionForm = dialog.querySelector("form");
+        for (const link of document.querySelectorAll("[data-listing-confirm]")) {
+            link.addEventListener("click", event => {
+                if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                actionForm.action = link.href;
+                dialog.querySelector("h2").textContent = link.textContent.trim();
+                dialog.querySelector("[data-listing-explanation]").textContent = link.dataset.explanation;
+                dialog.querySelector("[data-listing-submit]").textContent = link.textContent.trim();
+                dialog.showModal();
+                dialog.querySelector("[data-listing-cancel]").focus();
+            });
+        }
+        dialog.querySelector("[data-listing-cancel]").addEventListener("click", () => dialog.close());
+    }
+
+    const form = document.querySelector("[data-team-editor]");
+    if (!form) return;
+    const find = name => form.querySelector(`[data-${name}]`);
+    const field = name => form.elements.namedItem(name);
+    const gameCatalog = JSON.parse(document.getElementById("teammate-editor-games").textContent);
+    const steps = [...form.querySelectorAll("[data-editor-step]")];
+    const progress = document.querySelector("[data-editor-steps]");
+    const countField = field("positions-TOTAL_FORMS");
+    const rows = find("position-rows");
+    const addButton = find("add-position");
+    const submit = find("editor-submit");
+    const error = find("editor-error");
+    const maximum = Number(form.dataset.maxSize);
+    let activeStep = 0;
+    let sending = false;
+
+    const positionRows = () => [...rows.querySelectorAll("[data-position-row]")];
+    const activeRows = () => positionRows().filter(row => !row.hidden);
+    const roleField = row => row.querySelector("[data-role-select]");
+    const placesField = row => row.querySelector("input[type=number]");
+    const deleteField = row => row.querySelector("input[type=checkbox]");
+    const selection = select => select.value ? select.selectedOptions[0].textContent : "";
+
+    function showStep(index, focus) {
+        activeStep = index;
+        steps.forEach((section, step) => {
+            section.hidden = step !== index;
+            if (section.hidden) progress.children[step].removeAttribute("aria-current");
+            else progress.children[step].setAttribute("aria-current", "step");
+        });
+        find("editor-back").hidden = index === 0;
+        find("editor-next").hidden = index === steps.length - 1;
+        submit.hidden = index !== steps.length - 1;
+        error.hidden = true;
+        if (focus) steps[index].querySelector("h2").focus();
+    }
+
+    function showError(text, control) {
+        error.textContent = text;
+        error.hidden = false;
+        if (control?.closest("details")) control.closest("details").open = true;
+        const roleFinder = control?.matches("[data-role-select]") && control.closest("[data-role-picker]").querySelector("summary");
+        (roleFinder || control)?.focus();
+        return false;
+    }
+
+    function validate(index) {
+        for (const control of steps[index].querySelectorAll("input, textarea, select")) {
+            if (!control.closest("[data-position-row]")?.hidden && !control.validity.valid) {
+                showStep(index, false);
+                return showError(control.validationMessage, control);
+            }
+        }
+        if (index !== 2) return true;
+        let total = 1;
+        const chosen = new Set();
+        for (const row of activeRows()) {
+            const role = roleField(row);
+            const places = placesField(row);
+            const count = Number(places.value);
+            if (!role.value) return showError("Choose a role for this row.", role);
+            if (chosen.has(role.value)) return showError("Use one row per role. Change the number of places on that row.", role);
+            if (!Number.isInteger(count) || count < 1) return showError("Enter at least one place for this role.", places);
+            total += count;
+            chosen.add(role.value);
+        }
+        if (total < 2) return showError("Add at least one teammate place.", addButton);
+        if (total > maximum) return showError(`Keep the team to ${maximum} people, including the organizer.`, placesField(activeRows().at(-1)));
+        return true;
+    }
+
+    function gameTile(tile, game) {
+        if (!game?.cover) {
+            tile.hidden = true;
+            tile.removeAttribute("src");
+        } else if (tile.getAttribute("src") !== game.cover) {
+            tile.hidden = false;
+            tile.src = game.cover;
+        }
+    }
+
+    function updatePreview() {
+        const game = gameCatalog[field("game_id").value];
+        const selectedGame = find("editor-game");
+        selectedGame.hidden = !game;
+        gameTile(selectedGame.querySelector("img"), game);
+        find("editor-game-title").textContent = game?.title || "";
+        find("editor-game-genre").textContent = game?.genre || "";
+        gameTile(find("preview-cover"), game);
+        find("preview-game").textContent = game?.title || "Choose a game";
+        find("preview-title").textContent = field("title").value.trim() || "Your team title";
+        find("preview-goal").textContent = selection(field("objective"));
+        find("preview-description").textContent = field("description").value.trim();
+        find("preview-format").textContent = [selection(field("mode")), selection(field("playstyle"))].filter(Boolean).join(" · ");
+        const list = find("preview-roles");
+        list.replaceChildren();
+        function showRole(role, placeText) {
+            const item = document.createElement("li");
+            const places = document.createElement("span");
+            item.textContent = role;
+            places.textContent = placeText;
+            item.append(places);
+            list.append(item);
+        }
+        showRole(selection(field("owner_role")), "Organizer");
+        let size = 1;
+        for (const row of activeRows()) {
+            const role = selection(roleField(row));
+            const count = Number(placesField(row).value);
+            if (!role || !Number.isInteger(count) || count < 1) continue;
+            size += count;
+            showRole(role, count === 1 ? "1 place" : `${count} places`);
+        }
+        const sizeText = `${size} people including the organizer`;
+        const capacity = `${sizeText} · Up to ${maximum} people`;
+        if (find("team-size").textContent !== capacity) find("team-size").textContent = capacity;
+        find("preview-size").textContent = sizeText;
+        addButton.disabled = activeRows().length >= maximum - 1;
+    }
+
+    function enableRow(row) {
+        row.querySelector("[data-position-delete]").hidden = true;
+        row.querySelector("[data-remove-position]").hidden = false;
+        row.hidden = deleteField(row).checked;
+    }
+
+    addButton.hidden = false;
+    for (const row of positionRows()) enableRow(row);
+    addButton.addEventListener("click", () => {
+        let row = positionRows().find(item => item.hidden);
+        if (row) {
+            deleteField(row).checked = false;
+            roleField(row).value = "";
+            roleField(row).dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+            const index = Number(countField.value);
+            if (index >= maximum - 1) return;
+            const template = find("empty-position").innerHTML.replaceAll("__prefix__", String(index));
+            rows.insertAdjacentHTML("beforeend", template);
+            countField.value = String(index + 1);
+            row = rows.lastElementChild;
+            window.teammateRoles.setup(row);
+        }
+        placesField(row).value = "1";
+        enableRow(row);
+        updatePreview();
+        row.querySelector("[data-role-finder] summary").focus();
+    });
+    rows.addEventListener("click", event => {
+        const remove = event.target.closest("[data-remove-position]");
+        if (!remove) return;
+        const row = remove.closest("[data-position-row]");
+        deleteField(row).checked = true;
+        row.hidden = true;
+        updatePreview();
+        addButton.focus();
+    });
+
+    if (find("game-search")) {
+        const search = find("game-search");
+        const gameSelect = field("game_id");
+        const options = [...gameSelect.options];
+        find("game-search-wrap").hidden = false;
+        search.addEventListener("input", () => {
+            const term = search.value.trim().toLowerCase();
+            const chosen = gameSelect.value;
+            const matches = options.filter(option => option.value && option.textContent.toLowerCase().includes(term));
+            gameSelect.replaceChildren(...options.filter(option => !option.value || option.value === chosen || matches.includes(option)));
+            gameSelect.value = chosen;
+            find("game-search-note").textContent = term && !matches.length ? "No games found. Try a different name." : "";
+        });
+        search.addEventListener("keydown", event => { if (event.key === "Enter") event.preventDefault(); });
+    }
+
+    form.noValidate = true;
+    progress.hidden = false;
+    find("team-preview").hidden = false;
+    window.teammateRoles.setup(form);
+    for (const image of form.querySelectorAll("img")) image.addEventListener("error", () => { image.hidden = true; });
+    const invalidStep = steps.findIndex(step => step.querySelector(".errorlist"));
+    const firstStep = invalidStep >= 0 ? invalidStep : (find("editor-server-errors") ? steps.length - 1 : 0);
+    showStep(firstStep, false);
+    updatePreview();
+    form.addEventListener("input", updatePreview);
+    form.addEventListener("change", updatePreview);
+    find("editor-next").addEventListener("click", () => { if (validate(activeStep)) showStep(activeStep + 1, true); });
+    find("editor-back").addEventListener("click", () => showStep(activeStep - 1, true));
+    form.addEventListener("submit", event => {
+        if (activeStep < steps.length - 1) {
+            event.preventDefault();
+            if (validate(activeStep)) showStep(activeStep + 1, true);
+            return;
+        }
+        if (sending || !steps.every((_step, index) => validate(index))) {
+            event.preventDefault();
+            return;
+        }
+        sending = true;
+        submit.disabled = true;
+        submit.textContent = "Submitting…";
+    });
+    addEventListener("pageshow", () => {
+        sending = false;
+        submit.disabled = false;
+        submit.textContent = "Submit for review";
+    });
+})();

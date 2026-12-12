@@ -1,0 +1,94 @@
+{% extends 'games/teammates/layout.html' %}
+{% load static %}
+{% block teammates_content %}
+<header class="teammates-hero">
+    <div><p class="teammates-demo">Synthetic demo</p>
+        <h1 id="teammates-heading">{% if team %}Edit Team{% else %}Create Team{% endif %}</h1>
+        <p>Choose a game and a goal, then decide which roles your team needs.</p>
+    </div>
+    <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:my_listings' %}">My Listings</a>
+</header>
+<ol class="teammates-editor-steps" data-editor-steps hidden aria-label="Team setup steps">
+    <li>Choose a Game</li><li>Choose Your Goal</li><li>Build Your Team</li>
+</ol>
+<form class="teammates-editor" method="post" data-team-editor data-max-size="{{ max_team_size }}">
+    {% csrf_token %}
+    {{ form.submission_id }}{{ form.revision }}
+    {% if form.errors or positions.errors or positions.non_form_errors %}
+        <div class="teammates-feedback" role="alert" data-editor-server-errors>
+            <p>Check the details below, then try submitting again.</p>
+            {{ form.non_field_errors }}{{ form.revision.errors }}{{ form.submission_id.errors }}
+        </div>
+    {% endif %}
+    <div class="teammates-editor-grid">
+        <div class="teammates-panel">
+            <section data-editor-step aria-labelledby="teammates-game-step">
+                <h2 id="teammates-game-step" tabindex="-1">Choose a Game</h2>
+                {% if game_locked %}<p>This listing already has participation history. The game stays linked to that history.</p>{% endif %}
+                {% if not game_locked %}
+                    <div class="teammates-field" data-game-search-wrap hidden>
+                        <label for="teammate-game-search">Search the game catalog</label>
+                        <input type="search" id="teammate-game-search" data-game-search placeholder="e.g. Star Foundry">
+                        <p class="teammates-field-help" data-game-search-note aria-live="polite"></p>
+                    </div>
+                {% endif %}
+                {% include 'games/teammates/_filter.html' with field=form.game_id %}
+                <div class="teammates-editor-game" data-editor-game hidden>
+                    <img alt="" hidden><div><strong data-editor-game-title></strong><p data-editor-game-genre></p></div>
+                </div>
+            </section>
+            <section data-editor-step aria-labelledby="teammates-goal-step">
+                <h2 id="teammates-goal-step" tabindex="-1">Choose Your Goal</h2>
+                {% include 'games/teammates/_filter.html' with field=form.objective %}
+                {% include 'games/teammates/_filter.html' with field=form.title %}
+                {% include 'games/teammates/_filter.html' with field=form.description %}
+            </section>
+            <section data-editor-step aria-labelledby="teammates-build-step">
+                <h2 id="teammates-build-step" tabindex="-1">Build Your Team</h2>
+                <p>Add the roles you want teammates to fill. Your organizer place is already included.</p>
+                {{ positions.management_form }}
+                {{ positions.non_form_errors }}
+                <div data-position-rows>
+                    {% for position in positions %}{% include 'games/teammates/_editor_position.html' %}{% endfor %}
+                </div>
+                <template data-empty-position>{% include 'games/teammates/_editor_position.html' with position=positions.empty_form %}</template>
+                <button class="teammates-button teammates-button-secondary" type="button" data-add-position hidden>Add another role</button>
+                <p class="teammates-field-help" data-team-size aria-live="polite"></p>
+                <details class="teammates-advanced" data-editor-advanced{% if form.mode.errors or form.playstyle.errors or form.owner_role.errors or form.community_id.errors %} open{% endif %}>
+                    <summary>Advanced settings</summary>
+                    {% include 'games/teammates/_filter.html' with field=form.mode %}
+                    {% include 'games/teammates/_filter.html' with field=form.playstyle %}
+                    {% include 'games/teammates/_role_picker.html' with field=form.owner_role suggestion_label='Suggested roles for a general demo team' %}
+                    {% include 'games/teammates/_filter.html' with field=form.community_id %}
+                </details>
+                {% if team %}<p class="teammates-field-help">Changes go back for review. Waiting requests to the old listing are cancelled when you save changes.</p>{% endif %}
+            </section>
+            <p data-editor-error role="alert" class="teammates-feedback" hidden></p>
+            <div class="teammates-editor-actions">
+                <button class="teammates-button teammates-button-secondary" type="button" data-editor-back hidden>Back</button>
+                <button class="teammates-button" type="button" data-editor-next hidden>Continue</button>
+                <button class="teammates-button" type="submit" data-editor-submit>Submit for review</button>
+                {% if team %}<a href="{% url 'teammates:detail' team.pk %}">Cancel</a>{% else %}<a href="{% url 'teammates:discover' %}">Cancel</a>{% endif %}
+            </div>
+        </div>
+        <aside class="teammates-panel teammates-preview" data-team-preview hidden aria-labelledby="teammates-preview-heading">
+            <h2 id="teammates-preview-heading">Team Preview</h2>
+            <article>
+                <img alt="" data-preview-cover hidden>
+                <p class="teammates-card-game" data-preview-game></p>
+                <h3 data-preview-title></h3>
+                <p data-preview-goal></p>
+                <p class="teammates-description" data-preview-description></p>
+                <p data-preview-format></p>
+                <ul class="teammates-positions" data-preview-roles></ul>
+                <p data-preview-size></p>
+            </article>
+            <p class="teammates-field-help">Your listing appears in Discover Teams after approval.</p>
+        </aside>
+    </div>
+</form>
+{{ games|json_script:'teammate-editor-games' }}
+{{ roles|json_script:'teammate-role-data' }}
+<script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
+<script src="{% static 'games/js/teammates-editor.js' %}" defer></script>
+{% endblock %}

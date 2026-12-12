@@ -1,6 +1,7 @@
 {% extends 'games/teammates/layout.html' %}
+{% load static %}
 {% block teammates_content %}
-<p class="teammates-back"><a href="{% url 'teammates:discover' %}">Back to Discover Teams</a></p>
+<p class="teammates-back">{% if owner %}<a href="{% url 'teammates:my_listings' %}">Back to My Listings</a>{% else %}<a href="{% url 'teammates:discover' %}">Back to Discover Teams</a>{% endif %}</p>
 <header class="teammates-hero teammates-detail-hero">
     {% if card.cover %}<img src="{{ card.cover }}" alt="">{% endif %}
     <div>
@@ -15,7 +16,7 @@
         <h2>About this team</h2>
         <p class="teammates-description">{{ card.team.description }}</p>
         <a href="{% url 'game_detail' card.game.pk %}">View game details</a>
-        {% if card.team.community %}<p><a href="{% url 'community:detail' card.team.community.slug %}">{{ card.team.community.name }}</a></p>{% endif %}
+        {% if card.team.community.is_active %}<p><a href="{% url 'community:detail' card.team.community.slug %}">{{ card.team.community.name }}</a></p>{% endif %}
     </section>
     <section class="teammates-panel">
         <h2>Places on this team</h2>
@@ -28,4 +29,33 @@
         </ul>
     </section>
 </div>
+{% if owner %}
+    <section class="teammates-panel teammates-management">
+        <h2>Manage listing</h2>
+        <p><strong>{{ status_text }}</strong>{% if card.team.lifecycle != 'open' %} · {{ card.team.get_moderation_status_display }}{% endif %}</p>
+        {% if card.team.lifecycle == 'closed' %}
+            {% if card.team.moderation_status != 'approved' %}<p>You can reopen the listing after approval and when a place is free.</p>
+            {% elif not card.available %}<p>A place needs to open before you can reopen this listing.</p>{% endif %}
+        {% endif %}
+        <div class="teammates-editor-actions">
+            {% if card.team.lifecycle != 'archived' %}<a class="teammates-button" href="{% url 'teammates:edit' card.team.pk %}">Edit Team</a>{% endif %}
+            {% for action, label, explanation in actions %}
+                <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:manage' card.team.pk action %}"
+                   data-listing-confirm data-explanation="{{ explanation }}">{{ label }}</a>
+            {% endfor %}
+        </div>
+    </section>
+    {% if actions %}
+        <dialog class="teammates-panel teammates-confirm" data-listing-dialog aria-labelledby="listing-confirm-label">
+            <h2 id="listing-confirm-label"></h2>
+            <p data-listing-explanation></p>
+            <form method="post" class="teammates-editor-actions">
+                {% csrf_token %}<input type="hidden" name="revision" value="{{ card.team.updated_at.isoformat }}">
+                <button type="button" class="teammates-button teammates-button-secondary" data-listing-cancel>Cancel</button>
+                <button type="submit" class="teammates-button" data-listing-submit></button>
+            </form>
+        </dialog>
+        <script src="{% static 'games/js/teammates-editor.js' %}" defer></script>
+    {% endif %}
+{% endif %}
 {% endblock %}

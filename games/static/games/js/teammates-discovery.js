@@ -5,69 +5,12 @@
     const results = root.querySelector("[data-team-results]");
     const announcement = root.querySelector("[data-team-announcement]");
     const feedback = root.querySelector("[data-team-error]");
-    const roleData = JSON.parse(document.getElementById("teammate-role-data").textContent);
     let activeRequest;
     let retry;
     let displayedURL = location.href;
 
-    function setupRoles() {
-        const finder = results.querySelector("[data-role-finder]");
-        const select = results.querySelector("[data-role-select]");
-        const search = finder.querySelector("[data-role-search]");
-        const suggestions = finder.querySelector("[data-role-suggestions]");
-        const resultsList = finder.querySelector("[data-role-results]");
-        const description = finder.querySelector("[data-role-description]");
-        const allButton = finder.querySelector("[data-all-roles]");
-        let showAll = false;
-
-        function indicateRole() {
-            for (const button of finder.querySelectorAll("[data-pick-role]")) {
-                button.setAttribute("aria-pressed", String(button.dataset.pickRole === select.value));
-            }
-            description.textContent = roleData[select.value]?.[1] || "";
-            description.hidden = !description.textContent;
-        }
-
-        function updateList() {
-            const term = search.value.trim().toLowerCase();
-            resultsList.hidden = !showAll && !term;
-            suggestions.hidden = Boolean(term);
-            finder.querySelector("[data-role-summary]").hidden = Boolean(term);
-            allButton.setAttribute("aria-expanded", String(!resultsList.hidden));
-            resultsList.replaceChildren();
-            if (!resultsList.hidden) {
-                for (const option of select.options) {
-                    if (!option.value || !`${option.text} ${roleData[option.value]?.[1] || ""}`.toLowerCase().includes(term)) continue;
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.dataset.pickRole = option.value;
-                    button.textContent = option.text;
-                    resultsList.append(button);
-                }
-                if (!resultsList.children.length) resultsList.textContent = "No roles found. Try a different name.";
-            }
-            indicateRole();
-        }
-
-        finder.hidden = false;
-        select.addEventListener("change", indicateRole);
-        search.addEventListener("input", updateList);
-        search.addEventListener("keydown", event => {
-            if (event.key === "Enter") event.preventDefault();
-        });
-        allButton.addEventListener("click", () => {
-            if (search.value) search.value = "";
-            showAll = !showAll;
-            updateList();
-        });
-        finder.addEventListener("click", event => {
-            const button = event.target.closest("[data-pick-role]");
-            if (button) {
-                select.value = button.dataset.pickRole;
-                indicateRole();
-            }
-        });
-        indicateRole();
+    function setupResults() {
+        window.teammateRoles.setup(results);
         for (const image of results.querySelectorAll("[data-team-art]")) {
             if (image.complete && !image.naturalWidth) image.hidden = true;
         }
@@ -97,7 +40,7 @@
             results.replaceChildren(replacement);
             if (advancedOpen && mode === "push" && url.search) results.querySelector("[data-team-advanced]").open = true;
             results.hidden = false;
-            setupRoles();
+            setupResults();
             if (mode === "push" && url.href !== location.href) history.pushState(null, "", url);
             displayedURL = url.href;
             announcement.textContent = results.querySelector("[data-team-count]").textContent;
@@ -152,5 +95,5 @@
     addEventListener("pageshow", event => {
         if (event.persisted) load(new URL(location.href), "restore");
     });
-    setupRoles();
+    setupResults();
 })();

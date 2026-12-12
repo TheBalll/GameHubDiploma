@@ -1,4 +1,4 @@
-"""Run protected Teammates discovery checks in an isolated Chrome session."""
+"""Run protected Teammates discovery and editor checks in an isolated Chrome session."""
 
 import argparse
 import logging
@@ -27,6 +27,7 @@ def main():
     django.setup()
     from games.services.community_demo import provision_demo
     from games.services.teammate_demo_data import seed_team_discovery
+    from games.teammate_models import ListingState, TeamListing
 
     logging.getLogger("django.server").setLevel(logging.CRITICAL)
     logging.getLogger("django.request").setLevel(logging.CRITICAL)
@@ -46,6 +47,10 @@ def main():
                 thread.join(timeout=10)
                 if thread.is_alive():
                     raise RuntimeError("The temporary Django server is still running.")
+            revised = TeamListing.objects.get(title="Chrome Team Editor Check Revised")
+            assert revised.lifecycle == ListingState.ARCHIVED
+            assert list(revised.positions.order_by("number").values_list("role", flat=True)) == ["support", "support", "builder"]
+            print("PASS H.4 persisted listing state and positions", flush=True)
     if demo.database.parent.exists():
         raise RuntimeError("The temporary Django database directory was not removed.")
     print("PASS H.3 temporary database and artwork cleanup", flush=True)

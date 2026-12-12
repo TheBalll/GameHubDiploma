@@ -5,19 +5,7 @@
             {% include 'games/teammates/_filter.html' with field=form.q %}
             {% include 'games/teammates/_filter.html' with field=form.mode %}
             {% include 'games/teammates/_filter.html' with field=form.playstyle %}
-            {% include 'games/teammates/_filter.html' with field=form.role %}
-            <details class="teammates-role-search" data-role-finder hidden>
-                <summary>Find a role</summary>
-                <label for="teammate-role-search">Search roles</label>
-                <input type="search" id="teammate-role-search" data-role-search placeholder="e.g. Support">
-                <p data-role-summary>Suggested roles with open places</p>
-                <div data-role-suggestions>
-                    {% for code, name in suggested_roles %}<button type="button" data-pick-role="{{ code }}">{{ name }}</button>{% empty %}<p>Try searching all roles.</p>{% endfor %}
-                </div>
-                <button type="button" class="teammates-text-button" data-all-roles aria-expanded="false" aria-controls="teammates-role-results">All roles</button>
-                <div id="teammates-role-results" data-role-results hidden></div>
-                <p data-role-description hidden></p>
-            </details>
+            {% include 'games/teammates/_role_picker.html' with field=form.role suggestion_label='Suggested roles with open places' %}
             <details class="teammates-advanced" data-team-advanced{% if advanced_open %} open{% endif %}>
                 <summary>Advanced filters</summary>
                 {% include 'games/teammates/_filter.html' with field=form.category %}

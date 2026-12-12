@@ -10,12 +10,13 @@
     {% if mine %}
         <a class="teammates-button teammates-button-secondary" href="{% url 'library' %}">Open My Library</a>
     {% else %}
-        <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:my_games' %}">Teams for My Games</a>
+        <a class="teammates-button" href="{% url 'teammates:create' %}">Create Team</a>
     {% endif %}
 </header>
 <nav class="teammates-tabs" aria-label="Team discovery">
     <a href="{% url 'teammates:discover' %}"{% if not mine %} aria-current="page"{% endif %}>Discover Teams</a>
     <a href="{% url 'teammates:my_games' %}"{% if mine %} aria-current="page"{% endif %}>Teams for My Games</a>
+    <a href="{% url 'teammates:my_listings' %}">My Listings</a>
 </nav>
 <div data-team-discovery>
     <p class="teammates-announcement" data-team-announcement role="status" aria-live="polite"></p>
@@ -26,5 +27,6 @@
     <div data-team-results aria-busy="false">{% include 'games/teammates/_discovery.html' %}</div>
 </div>
 {{ role_definitions|json_script:'teammate-role-data' }}
+<script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
 <script src="{% static 'games/js/teammates-discovery.js' %}" defer></script>
 {% endblock %}

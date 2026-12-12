@@ -1,0 +1,42 @@
+{% extends 'games/teammates/layout.html' %}
+{% block teammates_content %}
+<header class="teammates-hero">
+    <div><p class="teammates-demo">Synthetic demo</p><h1 id="teammates-heading">My Listings</h1>
+        <p>See which of your listings are open, waiting for review or closed.</p>
+    </div>
+    <a class="teammates-button" href="{% url 'teammates:create' %}">Create Team</a>
+</header>
+<nav class="teammates-tabs" aria-label="Teammates">
+    <a href="{% url 'teammates:discover' %}">Discover Teams</a>
+    <a href="{% url 'teammates:my_games' %}">Teams for My Games</a>
+    <a href="{% url 'teammates:my_listings' %}" aria-current="page">My Listings</a>
+</nav>
+<nav class="teammates-chips" aria-label="Listing status">
+    {% for key, label in tabs %}<a href="?status={{ key }}"{% if scope == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if cards %}
+    <div class="teammates-listings teammates-panel">
+        {% for card, status in cards %}
+            <article class="teammates-listing-row">
+                <div><p class="teammates-card-game">{{ card.game.title }}</p><h2>{{ card.team.title }}</h2></div>
+                <div><strong>{{ status }}</strong><p>{{ card.occupied }} of {{ card.capacity }} places filled</p></div>
+                <div class="teammates-editor-actions">
+                    <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:detail' card.team.pk %}">View listing</a>
+                    {% if card.team.lifecycle != 'archived' %}<a href="{% url 'teammates:edit' card.team.pk %}">Edit Team</a>{% endif %}
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="teammates-empty teammates-panel"><h2>No listings here yet</h2>
+        {% if scope == 'all' %}<p>Create a demo team to see it here.</p>{% else %}<p>Try a different status or view all listings.</p><a href="{% url 'teammates:my_listings' %}">View all listings</a>{% endif %}
+    </div>
+{% endif %}
+{% if page.has_other_pages %}
+    <nav class="teammates-pagination" aria-label="Listing pages">
+        {% if page.has_previous %}<a href="?status={{ scope }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a href="?status={{ scope }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+{% endif %}
+{% endblock %}

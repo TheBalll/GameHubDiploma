@@ -1,0 +1,6 @@
+<div class="teammates-editor-position" data-position-row>
+    {% include 'games/teammates/_role_picker.html' with field=position.role suggestion_label='Suggested roles for a general demo team' %}
+    {% include 'games/teammates/_filter.html' with field=position.count %}
+    <div data-position-delete>{% include 'games/teammates/_filter.html' with field=position.DELETE %}</div>
+    <button class="teammates-button teammates-button-secondary" type="button" data-remove-position hidden>Remove role</button>
+</div>

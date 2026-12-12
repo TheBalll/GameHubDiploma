@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { setTimeout: delay } = require("node:timers/promises");
 const { createInterface } = require("node:readline");
+const checkEditor = require("./teammate_editor_checks.js");
 
 const input = createInterface({ input: process.stdin });
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -163,5 +164,7 @@ async function main({ origin, accounts, password }) {
     await until("document.activeElement.id === 'id_mode' && document.activeElement.matches(':focus-visible')");
     assert.deepEqual(exceptions, []);
     pass("five desktop sizes, keyboard focus and clean JavaScript console");
+    await checkEditor({ call, evaluate, until, navigate, click, heading, progress: message => send({ progress: message }) });
+    assert.deepEqual(exceptions, []);
     send({ id: ++id, method: "Browser.close" });
 }

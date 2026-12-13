@@ -7,6 +7,7 @@ const checkIntegration = require("./teammate_integration_checks.js");
 const checkInnovation = require("./teammate_innovation_checks.js");
 const checkModeration = require("./teammate_moderation_checks.js");
 const checkPresentation = require("./teammate_presentation_checks.js");
+const checkUsability = require("./teammate_ux_checks.js");
 
 const input = createInterface({ input: process.stdin });
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -25,6 +26,8 @@ async function main({ origin, accounts, password }) {
     const exceptions = [];
     let id = 0;
     let failedRequest;
+    let warnings = 0;
+    let discard = false;
     async function call(method, params = {}) {
         const requestId = ++id;
         return new Promise((resolve, reject) => {
@@ -53,6 +56,11 @@ async function main({ origin, accounts, password }) {
             if (response.url.startsWith(origin + "/")) responses.push([response.url, response.status]);
         }
         if (message.method === "Runtime.exceptionThrown") exceptions.push(message.params.exceptionDetails.text);
+        if (message.method === "Page.javascriptDialogOpening" && message.params.type === "beforeunload") {
+            warnings++;
+            call("Page.handleJavaScriptDialog", { accept: discard }).catch(error => exceptions.push(error.message));
+            discard = false;
+        }
         if (message.method === "Fetch.requestPaused") {
             const { requestId, request } = message.params;
             const fail = failedRequest && request.url.includes(failedRequest);
@@ -64,7 +72,7 @@ async function main({ origin, accounts, password }) {
     });
 
     async function evaluate(expression) {
-        const reply = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+        const reply = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
         if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception?.description || expression);
         return reply.result.value;
     }
@@ -109,10 +117,11 @@ async function main({ origin, accounts, password }) {
     assert.ok(responses.some(([url, status]) => url.includes("/games-demo-assets/") && status === 200));
     pass("guest denial, synthetic sign-in, discovery and artwork");
 
-    await click("[aria-label='Team results pages'] a");
-    await until("location.search.includes('page=2') && document.body.innerText.includes('Page 2 of 4')");
-    await evaluate("history.back()");
-    await until("location.search === '' && document.body.innerText.includes('Page 1 of 4')");
+    await call("Fetch.enable", { patterns: [{ urlPattern: origin + "/teammates/*", resourceType: "Fetch" }] });
+    await checkUsability({
+        call, evaluate, until, navigate, click, heading, signIn, responses, origin,
+        failNext: path => { failedRequest = path; }, progress: message => send({ progress: message }),
+    });
     await submit("Moon Circuit");
     await until("document.body.innerText.includes('1 team found') && location.search.includes('Moon+Circuit')");
     await heading("Crater Line Crew");
@@ -122,7 +131,6 @@ async function main({ origin, accounts, password }) {
     await until("location.search.includes('Moon+Circuit') && document.body.innerText.includes('1 team found')");
     pass("AJAX pagination, search, URLs and Back/Forward");
 
-    await call("Fetch.enable", { patterns: [{ urlPattern: origin + "/teammates/*", resourceType: "Fetch" }] });
     failedRequest = "q=Star+Foundry";
     await submit("Star Foundry");
     await until("!document.querySelector('[data-team-error]').hidden");
@@ -143,7 +151,6 @@ async function main({ origin, accounts, password }) {
     await evaluate("const search = document.querySelector('[data-role-search]'); search.value='Builder'; search.dispatchEvent(new Event('input',{bubbles:true})); true");
     await click("[data-role-results] [data-pick-role='builder']");
     assert.equal(await evaluate("document.querySelector('#id_role').value"), "builder");
-    await submit("");
     await until("location.search.includes('role=builder') && document.body.innerText.includes('2 teams found')");
     await click(".teammates-card-link");
     await heading("Places on this team");
@@ -176,7 +183,9 @@ async function main({ origin, accounts, password }) {
     await until("document.activeElement.id === 'id_mode' && document.activeElement.matches(':focus-visible')");
     assert.deepEqual(exceptions, []);
     pass("five desktop sizes, keyboard focus and clean JavaScript console");
-    await checkEditor({ call, evaluate, until, navigate, click, heading, progress: message => send({ progress: message }) });
+    await checkEditor({ call, evaluate, until, navigate, click, heading, warnings: () => warnings,
+        discardNext: () => { discard = true; },
+        progress: message => send({ progress: message }) });
     await checkInnovation({ call, evaluate, until, navigate, click, heading, progress: message => send({ progress: message }) });
     await checkParticipation({ evaluate, until, navigate, click, heading, signIn, progress: message => send({ progress: message }) });
     await checkIntegration({

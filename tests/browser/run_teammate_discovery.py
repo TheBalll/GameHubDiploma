@@ -25,7 +25,7 @@ def main():
     from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 
     django.setup()
-    from teammate_demo_checks import verify_dataset
+    from teammate_demo_checks import prepare_split_group, verify_dataset
     from games.community_models import Moderation
     from games.services.teammate_actions import active_positions
     from games.services.community_demo import provision_demo
@@ -39,6 +39,7 @@ def main():
         with provision_demo(server.server_port, password, teammates=True) as demo:
             seed_team_discovery(demo)
             verify_dataset(demo)
+            prepare_split_group(demo)
             server.set_app(StaticFilesHandler(WSGIHandler()))
             thread = Thread(target=server.serve_forever)
             thread.start()

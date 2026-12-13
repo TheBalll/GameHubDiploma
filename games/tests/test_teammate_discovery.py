@@ -141,3 +141,48 @@ class TeammateDiscoveryTests(TestCase):
         with CaptureQueriesContext(connection) as many:
             self.assertContains(self.client.get(self.discover, **FRAGMENT), "9 teams found")
         self.assertEqual(len(small), len(many))
+
+    def test_equal_sort_values_keep_stable_page_boundaries_in_both_lists(self):
+        LibraryEntry.objects.create(user=self.player, game=self.primary)
+        teams = [self.listing(f"Same game {index}") for index in range(13)]
+        TeamListing.objects.update(created_at=teams[0].created_at, updated_at=teams[0].updated_at)
+        expected = [team.pk for team in reversed(teams)]
+        for path in (self.discover, reverse("teammates:my_games")):
+            for sort in ("newest", "updated", "open", "game"):
+                with self.subTest(path=path, sort=sort):
+                    with CaptureQueriesContext(connection) as first:
+                        page = self.client.get(path, {"sort": sort}, **FRAGMENT)
+                    with CaptureQueriesContext(connection) as last:
+                        more = self.client.get(path, {"sort": sort, "page": 2}, **FRAGMENT)
+                    self.assertEqual(len(first), len(last))
+                    self.assertEqual([card["team"].pk for card in page.context["cards"] + more.context["cards"]], expected)
+                    self.assertContains(page, "data-next-page")
+                    self.assertContains(page, "Apply filters")
+                    self.assertContains(page, "Page 1 of 2")
+                    self.assertContains(more, 'data-team-id="', count=1)
+                    if path != self.discover:
+                        for result in (page, more):
+                            self.assertContains(result, f'data-group="{self.primary.pk}"', count=1)
+
+    def test_navigation_scope_changes_with_session_and_login_help_is_demo_only(self):
+        team = self.listing("Back to my results")
+        scope = self.client.get(self.discover, **HTML).context["navigation_scope"]
+        self.assertEqual(self.client.get(self.detail_url(team), **HTML).context["navigation_scope"], scope)
+        self.assertEqual(self.client.get(self.discover, **FRAGMENT).context["navigation_scope"], scope)
+        self.client.logout()
+        self.client.force_login(self.player)
+        self.assertNotEqual(self.client.get(self.discover, **FRAGMENT).context["navigation_scope"], scope)
+        self.client.force_login(self.owner)
+        self.assertNotEqual(self.client.get(self.discover, **FRAGMENT).context["navigation_scope"], scope)
+        self.client.logout()
+        login = reverse("login")
+        demo_login = self.client.get(login, **HTML)
+        self.assertContains(demo_login, "Demo Player 01")
+        self.assertNotContains(demo_login, reverse("register"))
+        for request in (self.client.get, self.client.post):
+            self.assertRedirects(request(reverse("register"), **HTML), login, fetch_redirect_response=False)
+        with self.settings(COMMUNITY_DEMO=None):
+            regular = self.client.get(login, **HTML)
+            self.assertNotContains(regular, "Demo Player 01")
+            self.assertContains(regular, reverse("register"))
+            self.assertEqual(self.client.get(reverse("register"), **HTML).status_code, 200)

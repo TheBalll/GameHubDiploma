@@ -2,6 +2,7 @@
     <div class="teammates-field" data-role-native>{{ field.label_tag }}{{ field }}</div>
     <div class="teammates-role-selection" data-role-selection hidden>
         <span id="{{ field.auto_id }}-label">{{ field.label }}</span><strong id="{{ field.auto_id }}-selected" data-selected-role aria-live="polite"></strong>
+        {% if not field.field.required %}<button type="button" data-clear-role hidden>Clear role</button>{% endif %}
     </div>
     {% if field.errors %}<div class="teammates-field">{{ field.errors }}</div>{% endif %}
     <details class="teammates-role-search" data-role-finder hidden>
@@ -18,7 +19,7 @@
             {% for code, name in suggested_roles %}<button type="button" data-pick-role="{{ code }}">{{ name }}</button>{% empty %}<p>Try searching all roles.</p>{% endfor %}
         </div>
         <button type="button" data-all-roles aria-expanded="false" aria-controls="{{ field.auto_id }}-results">All roles</button>
-        {% if not field.field.required %}<button type="button" data-pick-role="">{{ clear_label|default:"Clear role" }}</button>{% endif %}
+        {% if clear_label %}<button type="button" data-pick-role="">{{ clear_label }}</button>{% endif %}
         <div id="{{ field.auto_id }}-results" data-role-results hidden></div>
         <p data-role-description aria-live="polite" hidden></p>
     </details>

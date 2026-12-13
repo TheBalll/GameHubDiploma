@@ -35,9 +35,15 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     await heading("Great fit");
     await heading("Preferred role unavailable");
     assert.ok(await evaluate("new URLSearchParams(location.search).has('fit') && !/fit-|csrf/.test(location.search)"));
+    const fitKey = await evaluate("new URLSearchParams(location.search).get('fit')");
+    await set("id_mode", "co_op");
+    await until("location.search.includes('mode=co_op') && document.querySelector('[data-team-results]').getAttribute('aria-busy') === 'false'");
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('fit')"), fitKey);
+    await heading("Great fit");
     await layout(".teammates-fit-settings, .teammates-fit-result");
     await click(".teammates-card-link");
     await heading("Places on this team");
+    assert.ok(await evaluate("!(/fit-|csrf|pilot/.test(JSON.stringify(history.state) + sessionStorage.getItem('teammates.return')))"));
     await heading("The team includes your preferred role");
     assert.ok(await evaluate("document.referrer === location.origin + '/'"));
     assert.ok(await evaluate("!location.search.includes('fit-')"));

@@ -13,6 +13,7 @@ from django.http import Http404, HttpResponseBadRequest, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers, patch_vary_headers
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from config.error_views import forbidden, not_found, server_error
@@ -26,7 +27,7 @@ from .services.community_catalog import related_game_ids
 from .services.database import is_sqlite_busy
 from .services.teammate_access import active_demo_ids, teammates_demo
 from .services.teammate_actions import (
-    change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
+    ListingDraft, change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
 )
 from .services.teammate_builder import builder_catalog, builder_templates
 from .services.teammate_discovery import card_data, discovery_results, library_game_map, visible_listings, with_cards
@@ -114,6 +115,12 @@ def protected(view):
         return response
 
     return wrapped
+
+
+def navigation_scope(request):
+    """Identify a change of demo session without exposing a session key or user ID."""
+    identity = f"{request.user.pk}:{request.session.session_key}"
+    return salted_hmac("teammates.navigation", identity, algorithm="sha256").hexdigest()
 
 
 def filter_links(base_url, form, preferences):
@@ -224,6 +231,7 @@ def discover(request, *, demo, mine=False):
         return base_url + "?" + params.urlencode()
 
     context = {
+        "navigation_scope": navigation_scope(request),
         "form": form, "invalid_filters": not valid_filters, "mine": mine, "base_url": base_url,
         "fit_form": fit_form, "fit_active": bool(preferences), "detail_params": detail_params.urlencode(),
         "selected_game": selected_game, "invalid_scope": invalid_scope, "has_library_games": bool(games),
@@ -259,7 +267,8 @@ def detail(request, team_id, *, demo):
         team = get_object_or_404(with_cards(visible_listings(demo)), pk=team_id)
     card = card_data(team)
     owner = team.owner_id == request.user.pk
-    context = {"card": card, "owner": owner, "status_text": listing_status(team)}
+    context = {"card": card, "owner": owner, "status_text": listing_status(team),
+               "navigation_scope": navigation_scope(request)}
     if owner:
         waiting = waiting_requests(active_demo_ids(demo)).filter(team=team).order_by("created_at", "pk")
         page = Paginator(waiting, PAGE_SIZE).get_page(request.GET.get("requests_page", "1")[:10])
@@ -407,7 +416,15 @@ def editor(request, team_id=None, *, demo):
                     messages.success(request, "Your listing was sent for review.")
                 return redirect("teammates:detail", team_id=result.pk)
     profiles = builder_catalog(form.games)
+    # On a rejected POST the rendered form contains the submitted values, not the saved setup.
+    saved_setup = None
+    if form.is_bound:
+        saved_setup = {
+            "fields": {name: str(initial.get(name) or "") for name in ListingDraft.__dataclass_fields__},
+            "positions": [[role, str(count)] for role, count in counts.items()],
+        }
     return render(request, "games/teammates/editor.html", {
+        "saved_setup": saved_setup,
         "form": form, "positions": positions, "team": team, "game_locked": game_locked,
         "games": {pk: {**profiles[pk], "title": game.title, "cover": asset_path(game.background_image),
                        "genre": "" if game.genre in {"Unknown", "Steam Game"} else game.genre}

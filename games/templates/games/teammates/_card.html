@@ -1,12 +1,13 @@
-<article class="teammates-card">
-    <div class="teammates-card-art"{% if not card.cover %} data-no-art{% endif %}>
+{% url 'teammates:detail' card.team.pk as detail_path %}
+<article class="teammates-card" data-team-id="{{ card.team.pk }}">
+    <a class="teammates-card-art" href="{{ detail_path }}{% if detail_params %}?{{ detail_params }}{% endif %}" aria-label="View {{ card.team.title }} for {{ card.game.title }}{% if not card.available %} (full){% endif %}"{% if not card.cover %} data-no-art{% endif %}>
         {% if card.cover %}<img src="{{ card.cover }}" alt="" loading="lazy" data-team-art>{% endif %}
         <span class="teammates-card-monogram" aria-hidden="true">{{ card.game.title|first }}</span>
         <span class="teammates-status{% if not card.available %} teammates-status-full{% endif %}">{% if card.available %}Open{% else %}Full{% endif %}</span>
-    </div>
+    </a>
     <div class="teammates-card-body">
         <p class="teammates-card-game">{{ card.game.title }}</p>
-        <h3>{{ card.team.title }}</h3>
+        <h3><a href="{{ detail_path }}{% if detail_params %}?{{ detail_params }}{% endif %}">{{ card.team.title }}</a></h3>
         <p class="teammates-card-goal">{{ card.team.get_objective_display }}</p>
         <div class="teammates-tags"><span>{{ card.team.get_mode_display }}</span><span>{{ card.team.get_playstyle_display }}</span></div>
         <details class="teammates-card-roles">
@@ -17,6 +18,6 @@
         </details>
         {% if card.fit %}{% include 'games/teammates/_fit_result.html' %}{% endif %}
         {% include 'games/teammates/_capacity.html' %}
-        <a class="teammates-button teammates-card-link" href="{% url 'teammates:detail' card.team.pk %}{% if detail_params %}?{{ detail_params }}{% endif %}" aria-label="View Team Details for {{ card.team.title }}">View Team Details</a>
+        <a class="teammates-button teammates-card-link" href="{{ detail_path }}{% if detail_params %}?{{ detail_params }}{% endif %}" aria-label="View Team Details for {{ card.team.title }}">View Team Details</a>
     </div>
 </article>

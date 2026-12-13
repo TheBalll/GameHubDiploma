@@ -1,6 +1,6 @@
-<div data-team-fragment>
+<div data-team-fragment data-scope="{{ navigation_scope }}">
     <div class="teammates-discovery-layout">
-        <form class="teammates-filters teammates-panel" action="{% if mine %}{% url 'teammates:compare_mine' %}{% else %}{% url 'teammates:compare' %}{% endif %}" method="post" data-team-filters data-browse-url="{{ base_url }}">
+        <form class="teammates-filters teammates-panel" action="{% if mine %}{% url 'teammates:compare_mine' %}{% else %}{% url 'teammates:compare' %}{% endif %}" method="post" autocomplete="off" data-team-filters data-browse-url="{{ base_url }}">
             {% csrf_token %}
             <h2>{% include 'games/teammates/_icon.html' with icon='filters' %}Find a team</h2>
             {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}">{% endif %}
@@ -8,6 +8,7 @@
             {% include 'games/teammates/_filter.html' with field=form.mode %}
             {% include 'games/teammates/_filter.html' with field=form.playstyle %}
             {% include 'games/teammates/_role_picker.html' with field=form.role suggestion_label='Suggested roles with open places' %}
+            <label class="teammates-open-only" hidden><input type="checkbox" data-open-only>Show only teams with open places</label>
             <details class="teammates-advanced" data-team-advanced{% if advanced_open %} open{% endif %}>
                 <summary>Advanced filters</summary>
                 {% include 'games/teammates/_filter.html' with field=form.category %}
@@ -19,12 +20,12 @@
             </details>
             {% include 'games/teammates/_filter.html' with field=form.sort %}
             <div class="teammates-filter-actions">
-                <button class="teammates-button" type="submit">Apply filters</button>
+                <button class="teammates-button" type="submit" data-apply-filters>Apply filters</button>
                 <a class="teammates-clear" href="{{ base_url }}" data-team-nav>Clear filters</a>
             </div>
             {% include 'games/teammates/_preferences.html' %}
         </form>
-        <section class="teammates-results" aria-labelledby="team-results-heading">
+        <section class="teammates-results" aria-labelledby="team-results-heading" data-page="{{ page.number }}" data-total="{{ page.paginator.count }}">
             <div class="teammates-results-bar">
                 <h2 id="team-results-heading">{% if mine %}Teams for My Games{% else %}Discover Teams{% endif %}</h2>
                 <span data-team-count>{{ page.paginator.count }} team{{ page.paginator.count|pluralize }} found</span>
@@ -41,7 +42,7 @@
             {% endif %}
             {% if groups %}
                 {% for game, items in groups %}
-                    <section class="teammates-game-group">
+                    <section class="teammates-game-group" data-group="{{ game.pk }}">
                         <h3><a href="{% url 'game_detail' game.pk %}">{{ game.title }}</a></h3>
                         <p>From your GameHub library</p>
                         <div class="teammates-grid teammates-rows">{% for card in items %}{% include 'games/teammates/_card.html' %}{% endfor %}</div>
@@ -63,9 +64,13 @@
                 <nav class="teammates-pagination" aria-label="Team results pages">
                     {% if previous_url %}<a href="{{ previous_url }}" data-team-nav>Previous</a>{% endif %}
                     <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-                    {% if next_url %}<a href="{{ next_url }}" data-team-nav>Next</a>{% endif %}
+                    {% if next_url %}<a href="{{ next_url }}" data-next-page>Next</a>{% endif %}
                 </nav>
             {% endif %}
+            <div class="teammates-more" hidden data-team-more>
+                <span role="status" data-more-status></span>
+                <button type="button" class="teammates-button teammates-button-secondary" data-load-more>Load more teams</button>
+            </div>
         </section>
     </div>
 </div>

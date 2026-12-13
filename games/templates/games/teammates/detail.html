@@ -1,7 +1,7 @@
 {% extends 'games/teammates/layout.html' %}
 {% load static %}
 {% block teammates_content %}
-<p class="teammates-back">
+<p class="teammates-back" data-team-back data-scope="{{ navigation_scope }}" data-discover="{% url 'teammates:discover' %}" data-mine="{% url 'teammates:my_games' %}">
     {% if owner %}<a href="{% url 'teammates:my_listings' %}">Back to My Listings</a>
     {% elif participation %}<a href="{% url 'teammates:my_teams' %}">My Teams</a> · <a href="{% url 'teammates:discover' %}">Discover Teams</a>
     {% else %}<a href="{% url 'teammates:discover' %}">Back to Discover Teams</a>{% endif %}
@@ -109,5 +109,6 @@
     {{ role_definitions|json_script:'teammate-role-data' }}
     <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
 {% endif %}
+<script src="{% static 'games/js/teammates-navigation.js' %}" defer></script>
 <script src="{% static 'games/js/teammates-participation.js' %}" defer></script>
 {% endblock %}

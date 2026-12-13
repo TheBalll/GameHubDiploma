@@ -271,9 +271,11 @@
                     Login
                 </a>
 
+                {% if not teammates_local_demo %}
                 <a href="{% url 'register' %}" class="register-btn">
                     Register
                 </a>
+                {% endif %}
 
             {% endif %}
 

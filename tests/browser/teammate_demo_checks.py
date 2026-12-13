@@ -10,11 +10,21 @@ from django.test.utils import CaptureQueriesContext
 
 from games.models import Game, IgdbFeatureName, IgdbGameMetadata
 from games.services.community_catalog import related_game_ids
+from games.services.library_entries import add_catalog_game
 from games.services.teammate_builder import builder_catalog, builder_templates
 from games.services.teammate_discovery import card_data, visible_listings, with_cards
 from games.services.teammate_fit import playstyle_fit
 from games.teammate_models import TeamListing, TeamParticipation, TeamPosition, TeamReport
 from games.teammate_options import ROLES, GameMode, Playstyle, TeamObjective
+
+
+def prepare_split_group(demo):
+    """Put the two Star Foundry listings at positions 12 and 13 for one test viewer."""
+    pk = next(pk for pk, account in demo.accounts.items() if account.label == "Demo Moderator")
+    viewer = get_user_model().objects.get(pk=pk)
+    for title in ("Amber Quest", "Canopy Crown", "Cedar Station", "Clockwork Atlas", "Cloud Orchard",
+                  "Comet Relay", "Copper Sentinel", "Last Beacon", "Star Foundry"):
+        add_catalog_game(viewer, Game.objects.get(title=title).pk)
 
 
 def verify_catalog(demo):

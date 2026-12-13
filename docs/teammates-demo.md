@@ -22,11 +22,17 @@ python manage.py run_teammates_demo
 
 ## Първи преглед с Demo Player 01
 
-1. В **Discover Teams** има 38 обяви на 4 страници. Потърси `First Shift` за отбор само с организатор и две места за Builder. Сравни със `Skyline Cup Squad` с 11 заети от 12 места и с пълния `Docking Practice`. Провери филтрите за роли и размер. Изчисти ги и потърси `NoSuchDemoGame` за празен резултат.
+1. В **Discover Teams** има 38 обяви. При скролване се зареждат до 12 наведнъж. Включи **Show only teams with open places** за 35 резултата. Изчисти филтрите и напиши `First Shift` за отбор само с организатор и две места за Builder. Сравни със `Skyline Cup Squad` с 11 заети от 12 места и с пълния `Docking Practice`. Потърси `NoSuchDemoGame` за празен резултат.
 2. От **My Library** отвори **Teams for My Games**. Има 10 обяви за 8 игри. Star Foundry и Tideglass Arena имат по две обяви. Отвори заглавието Star Foundry за **Related Demo Teams** в Game Details. В **Communities** сравни [Sofia](http://127.0.0.1:8766/communities/c/sofia/) с три видими карти и четири резултата при отваряне на всички, и [Pleven](http://127.0.0.1:8766/communities/c/pleven/) без обяви.
 3. Провери **Playstyle Fit** по таблицата по-долу, преди да променяш състава на отборите.
 4. В **My Teams** прегледай Waiting for a reply (Crater Line Crew и Lighthouse Network), On a team (Trail of the Valley и Final Light) и Past activity. Историята съдържа отказ, оттегляне, напускане и приключило участие след архивиране.
 5. В **My Listings** Greenhouse Keepers и Corner Notes са отворени. Open Plan Studio чака преглед, Rhythm Break се нуждае от промени, Hilltop Couriers е затворена, а Snow Circuit е архивирана.
+
+## Проверка на навигацията
+
+1. В **Advanced filters** избери поне едно свободно място. Промени сортирането и скролвай до **All teams loaded**. Отвори отбор чрез корицата и се върни с **Back to Discover Teams**. Повтори през заглавието и бутона Back на браузъра. Провери филтрите, разгънатия панел и позицията.
+2. В **Teams for My Games** отвори **Find a role** и потърси Builder. След избора търсенето остава видимо. Използвай **Clear role**, за да премахнеш ролята. При изключен JavaScript използвай **Apply filters** и връзките за странициране.
+3. В **Edit Team** промени заглавието и опитай да напуснеш. Откажи напускането и върни първоначалното заглавие. Вече можеш да излезеш без предупреждение. Браузърът определя текста на диалога. Чернова не се записва.
 
 ## Примери за Playstyle Fit
 

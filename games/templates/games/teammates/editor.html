@@ -111,6 +111,7 @@
     </div>
 </dialog>
 {{ builder|json_script:'teammate-builder-data' }}
+{% if saved_setup %}{{ saved_setup|json_script:'teammate-saved-setup' }}{% endif %}
 {{ games|json_script:'teammate-editor-games' }}
 {{ roles|json_script:'teammate-role-data' }}
 <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>

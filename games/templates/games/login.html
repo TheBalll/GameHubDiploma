@@ -3,18 +3,31 @@
 {% load static %}
 
 {% block title %}Login | GameHub{% endblock %}
+{% block extra_css %}
+    {% if teammates_local_demo %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
+{% endblock %}
 
 {% block content %}
 
-<section class="auth-section">
+<section class="auth-section{% if teammates_local_demo %} teammates-login{% endif %}">
 
     <div class="auth-card">
 
         <div class="auth-header">
+            {% if teammates_local_demo %}
+            <p class="auth-label">LOCAL DEMO</p>
+            <h1>Sign in to GameHub</h1>
+            <p>Demo accounts are ready. No registration is needed.</p>
+            <ol>
+                <li>Start with <strong>Demo Player 01</strong>. Copy the exact username next to it in the terminal.</li>
+                <li>Enter the temporary password you chose when starting the demo.</li>
+            </ol>
+            {% else %}
             <p class="auth-label">WELCOME BACK</p>
             <h1>Login to GameHub</h1>
             <p>Continue your gaming journey.</p>
             {% if community_offline_demo %}<p>To enter the local demo, use one of the synthetic accounts shown in the terminal.</p>{% endif %}
+            {% endif %}
         </div>
 
         <form
@@ -71,10 +84,12 @@
 
         </form>
 
+        {% if not teammates_local_demo %}
         <p class="auth-switch">
             Don't have an account?
             <a href="{% url 'register' %}">Create one</a>
         </p>
+        {% endif %}
 
     </div>
 

@@ -39,6 +39,7 @@
             const description = finder.querySelector("[data-role-description]");
             const all = finder.querySelector("[data-all-roles]");
             const selected = widget.querySelector("[data-selected-role]");
+            const clear = widget.querySelector("[data-clear-role]");
             let showAll = false;
 
             function indicateRole() {
@@ -49,6 +50,10 @@
                 description.hidden = !description.textContent;
                 const label = select.value ? select.selectedOptions[0].textContent : select.options[0].textContent;
                 if (selected.textContent !== label) selected.textContent = label;
+                if (clear) {
+                    clear.hidden = !select.value;
+                    clear.setAttribute("aria-label", "Clear role: " + label);
+                }
             }
 
             function updateList() {
@@ -87,11 +92,22 @@
                 category.value = "";
                 updateList();
             });
-            finder.addEventListener("click", event => {
-                const button = event.target.closest("[data-pick-role]");
+            widget.addEventListener("click", event => {
+                const button = event.target.closest("[data-pick-role], [data-clear-role]");
                 if (!button) return;
-                select.value = button.dataset.pickRole;
+                select.value = button.dataset.pickRole || "";
+                if (button === clear) finder.querySelector("summary").focus({ preventScroll: true });
                 select.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+            finder.addEventListener("keydown", event => {
+                if (event.key === "Escape" && finder.open) {
+                    event.preventDefault();
+                    finder.open = false;
+                    finder.querySelector("summary").focus();
+                } else if (event.key === "ArrowDown" && event.target === search && !results.hidden) {
+                    event.preventDefault();
+                    results.querySelector("button")?.focus();
+                }
             });
             indicateRole();
         }

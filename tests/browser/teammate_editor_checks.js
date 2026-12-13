@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function checkEditor({ call, evaluate, until, navigate, click, heading, progress }) {
+module.exports = async function checkEditor({ call, evaluate, until, navigate, click, heading, warnings, discardNext, progress }) {
+    async function expectWarning(number) {
+        for (let i = 0; i < 60 && warnings() < number; i++) await new Promise(resolve => setTimeout(resolve, 50));
+        assert.equal(warnings(), number);
+    }
     async function activated(label) {
         await until(`document.querySelector('[data-editor-steps] [aria-current="step"]').textContent === ${JSON.stringify(label)}`);
         const visible = await evaluate(`["back", "next", "submit"].filter(action =>
@@ -36,6 +40,16 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
         .find(row => row.innerText.includes('Greenhouse Keepers')).querySelector('a[href$="/edit/"]').pathname`);
     await navigate(edit);
     await click("[data-editor-next]");
+    const savedTitle = await evaluate("document.querySelector('#id_title').value");
+    await fill("#id_title", "Unsaved change");
+    await click(".teammates-hero a");
+    await until("document.querySelector('#id_title')?.value === 'Unsaved change'");
+    await expectWarning(1);
+    await fill("#id_title", savedTitle);
+    await navigate("/teammates/my-listings/");
+    assert.equal(warnings(), 1);
+    await navigate(edit);
+    await click("[data-editor-next]");
     await click("[data-editor-next]");
     await heading("The suggestion keeps all occupied teammate places.");
     await click("[data-review-setup]");
@@ -49,7 +63,10 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
         .querySelector('[data-remove-position]').click()`);
     await click("[data-editor-submit]");
     await heading("Keep enough places for the roles already taken by your teammates.");
-    await navigate("/teammates/my-listings/");
+    await click("[data-position-row]:not([hidden]) [data-role-finder] summary");
+    discardNext();
+    await click(".teammates-hero a");
+    await expectWarning(2);
     await heading("3 waiting requests");
     progress("PASS H.10 primary account history, listings and occupied role protection on edit");
 
@@ -71,7 +88,16 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
         await click("[data-editor-back]");
     }
     progress("PASS H.10 single-player, missing metadata and confirmed multiplayer suggestions");
-    await navigate("/teammates/");
+    await evaluate("history.back()");
+    await expectWarning(3);
+    await evaluate("location.reload()");
+    await expectWarning(4);
+    await call("Page.close");
+    await expectWarning(5);
+    discardNext();
+    await click(".teammates-hero a");
+    await expectWarning(6);
+    await heading("3 waiting requests");
     await navigate("/teammates/create/");
     await activated("Choose a Game");
     await click("[data-editor-next]");
@@ -107,6 +133,8 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
     assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
     await click("[data-editor-submit]");
     await heading("Your listing was sent for review");
+    assert.equal(warnings(), 6);
+    progress("PASS H.10.1 native warnings on edit, navigation, Back, reload and invalid POST, clean undo and submit");
     const listing = await evaluate("location.pathname");
     assert.match(listing, /^\/teammates\/\d+\/$/);
     progress("PASS H.4 three steps, retained values, role picker, preview and create for review");

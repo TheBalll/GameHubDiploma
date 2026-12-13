@@ -30,7 +30,7 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
-from games.services.community_access import demo_viewer as community_demo_viewer, visible_game_cover
+from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
 from games.services.teammate_access import teammates_demo
 from games.services.compatibility_access import (
@@ -265,6 +265,9 @@ def game_detail(request, game_id):
     return response
 
 def register(request):
+    demo = demo_runtime(request)
+    if demo and demo.teammates_enabled:
+        return redirect("login")
     if request.user.is_authenticated:
         return redirect("home")
 

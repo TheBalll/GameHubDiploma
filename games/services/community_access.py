@@ -102,6 +102,7 @@ def community_navigation(request):
     allowed = approved_account(request.user, demo)
     teammates_allowed = bool(allowed and demo.teammates_enabled)
     return {"community_demo_available": allowed,
+            "teammates_local_demo": bool(demo and demo.teammates_enabled),
             "teammates_demo_available": teammates_allowed,
             "teammates_viewer_label": demo.accounts[request.user.pk].label if teammates_allowed else "",
             "community_offline_demo": demo is not None}

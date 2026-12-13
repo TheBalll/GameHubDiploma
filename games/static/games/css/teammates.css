@@ -1,3 +1,20 @@
+.teammates-login {
+    padding-block: 32px;
+    background: linear-gradient(120deg, #e8ebff, #f8faff 52%, #d7f6f1);
+}
+.teammates-login .auth-card { color: #17213b; background: white; border-color: #d6dcff; box-shadow: 0 10px 32px #212d6612; padding: 28px 34px; }
+.teammates-login .auth-header { margin-bottom: 20px; }
+.teammates-login .auth-header h1, .teammates-login .auth-field label { color: #17213b; }
+.teammates-login .auth-header p { color: #495774; font-size: .94rem; }
+.teammates-login .auth-header .auth-label { color: #087166; font-size: .8rem; }
+.teammates-login ol { text-align: left; font-size: .94rem; line-height: 1.45; background: #f0efff; border-radius: 12px; margin: 16px 0 0; padding: 14px 18px 14px 36px; }
+.teammates-login li + li { margin-top: 6px; }
+.teammates-login li::marker, .teammates-login strong { color: #362aa6; font-weight: 700; }
+.teammates-login .auth-field input { background: white; color: #17213b; border-color: #b9c5db; }
+.teammates-login :is(input, button):focus-visible { outline: 3px solid #005ebd; outline-offset: 2px; }
+.teammates-login .auth-submit-btn { background: #4338ca; }
+.teammates-login .auth-submit-btn:hover { background: #362aa6; }
+.teammates-login .auth-error { color: #a02338; }
 .teammates-module {
     --team-ink: #17213b;
     --team-muted: #495774;
@@ -101,9 +118,56 @@
 .teammates-tabs a:hover { color: var(--team-primary); text-decoration: none; }
 .teammates-tabs a[aria-current] { color: var(--team-primary-dark); box-shadow: inset 0 -3px var(--team-primary); }
 .teammates-discovery-layout { display: grid; grid-template-columns: minmax(274px, 20%) minmax(0, 1fr); align-items: start; gap: 24px; }
+.teammates-filters {
+    position: sticky;
+    top: 94px;
+    max-height: calc(100vh - 110px);
+    box-sizing: border-box;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #a7b0ce transparent;
+    scroll-padding-block: 10px;
+}
+.teammates-module .teammates-open-only {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 12px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    background: #e6f8f3;
+    color: #07584c;
+    cursor: pointer;
+    font: 650 .85rem/1.35 system-ui, sans-serif;
+}
+.teammates-module [data-open-only] { accent-color: #087c6e; width: 17px; height: 17px; min-height: 0; flex: none; }
+.teammates-more { display: grid; justify-items: center; gap: 10px; padding: 22px 0 0; color: var(--team-muted); }
+.teammates-module [data-clear-role] {
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--team-primary-dark);
+    text-decoration: underline;
+    cursor: pointer;
+}
+.teammates-module .teammates-card h3 a { text-decoration: none; color: inherit; }
+.teammates-module .teammates-card h3 a:hover { color: var(--team-primary-dark); text-decoration: underline; }
+.teammates-module .teammates-card-art { display: block; text-decoration: none; }
+.teammates-module .teammates-card-art:focus-visible { outline-offset: -5px; z-index: 1; }
+.teammates-card-art:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    z-index: 3;
+    border: 3px solid white;
+    box-shadow: 0 0 0 3px #005ebd;
+    border-radius: 6px;
+}
 .teammates-panel, .teammates-card { background: #fff; border: 1px solid var(--team-border); border-radius: var(--team-radius); }
 .teammates-panel { padding: 20px; box-shadow: 0 3px 14px #212d6609; }
 .teammates-filters .teammates-filter-actions { justify-content: space-between; }
+.teammates-filters [data-apply-filters][hidden] + .teammates-clear { font-weight: 650; }
 .teammates-filters .teammates-filter-actions button { flex-grow: 1; }
 .teammates-panel.teammates-filters h2, .teammates-detail-layout h2 { font-size: 1.15rem; margin-bottom: 15px; }
 .teammates-field { margin-bottom: 12px; }
@@ -137,6 +201,7 @@
 .teammates-filter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .teammates-clear { font-size: .88rem; }
 .teammates-results-bar { min-height: 35px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.teammates-results { scroll-margin-top: 94px; min-width: 0; }
 .teammates-results-bar span { color: var(--team-muted); font-size: .94rem; font-weight: 600; }
 .teammates-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 13px; }
 .teammates-chips a { color: #392bab; background: #e9e9ff; border-radius: 20px; padding: 7px 13px; font-size: .92rem; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
@@ -187,10 +252,11 @@
 .teammates-pagination a { background: #fff; border: 1px solid var(--team-border); border-radius: 8px; padding: 7px 12px; }
 .teammates-announcement:empty { display: none; }
 .teammates-page .teammates-feedback { scroll-margin-block: 96px 16px; }
-.teammates-announcement:not(:has(~ [aria-busy="true"])) {
+.teammates-announcement {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
-.teammates-announcement { color: var(--team-muted); margin: 0 0 8px; font-size: .88rem; }
+.teammates-module [aria-busy="true"] .teammates-results-bar [data-team-count] { color: var(--team-primary-dark); }
+.teammates-module [aria-busy="true"] .teammates-results-bar [data-team-count]::before { content: "Updating… "; }
 .teammates-feedback { background: #fff1dc; color: #703813; border-radius: 10px; padding: 10px 13px; margin: 0 0 12px; }
 .teammates-feedback .teammates-button { margin-left: 10px; }
 .teammates-back { margin: 0 0 14px; }

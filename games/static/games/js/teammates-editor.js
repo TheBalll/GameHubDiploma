@@ -40,6 +40,19 @@
     const placesField = row => row.querySelector("input[type=number]");
     const deleteField = row => row.querySelector("input[type=checkbox]");
     const selection = select => select.value ? select.selectedOptions[0].textContent : "";
+    let original;
+    function snapshot(saved) {
+        const values = ["game_id", "title", "description", "objective", "owner_role", "mode", "playstyle", "community_id"]
+            .map(name => (saved ? saved.fields[name] : field(name).value).replaceAll("\r\n", "\n"));
+        const positions = saved ? saved.positions : activeRows().map(row => [roleField(row).value, placesField(row).value]);
+        return JSON.stringify([values, positions.sort()]);
+    }
+
+    function warnBeforeLeaving(event) {
+        if (sending || snapshot() === original) return;
+        event.preventDefault();
+        event.returnValue = true;
+    }
 
     function clearError() {
         error.hidden = true;
@@ -153,6 +166,8 @@
         if (find("team-size").textContent !== capacity) find("team-size").textContent = capacity;
         find("preview-size").textContent = sizeText;
         addButton.disabled = activeRows().length >= maximum - 1;
+        if (snapshot() !== original) window.addEventListener("beforeunload", warnBeforeLeaving);
+        else window.removeEventListener("beforeunload", warnBeforeLeaving);
     }
 
     function enableRow(row) {
@@ -245,6 +260,8 @@
     const invalidStep = steps.findIndex(step => step.querySelector(".errorlist"));
     const firstStep = invalidStep >= 0 ? invalidStep : (find("editor-server-errors") ? steps.length - 1 : 0);
     showStep(firstStep, false);
+    const saved = document.getElementById("teammate-saved-setup");
+    original = snapshot(saved && JSON.parse(saved.textContent));
     updatePreview();
     form.addEventListener("input", updatePreview);
     form.addEventListener("change", updatePreview);

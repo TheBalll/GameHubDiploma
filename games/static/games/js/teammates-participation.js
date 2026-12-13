@@ -27,10 +27,4 @@
             }
         });
     }
-    addEventListener("pagehide", event => {
-        if (event.persisted) panel.hidden = true;
-    });
-    addEventListener("pageshow", event => {
-        if (event.persisted) location.reload();
-    });
 })();

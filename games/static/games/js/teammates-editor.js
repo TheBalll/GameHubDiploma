@@ -285,6 +285,8 @@
         submit.disabled = true;
         submit.textContent = "Submitting…";
     });
+    // The user already agreed to leave. Do not prompt again during session revalidation.
+    addEventListener("pagehide", () => window.removeEventListener("beforeunload", warnBeforeLeaving));
     addEventListener("pageshow", () => {
         sending = false;
         submit.disabled = false;

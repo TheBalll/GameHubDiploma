@@ -257,12 +257,40 @@ module.exports = async function checkUsability({
     await waitFor(10);
     assert.equal(await evaluate("sessionStorage.getItem('teammates.return')"), null);
     progress("PASS H.10.1 local login instructions, hidden registration and account-bound return state");
-    await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))");
-    assert.ok(await evaluate("document.querySelector('[data-team-discovery]').hidden"));
-    await call("Network.clearBrowserCookies");
-    await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
-    await until("document.readyState === 'complete' && !document.querySelector('[data-team-discovery]')");
-    assert.ok(responses.some(([url, status]) => url === origin + "/teammates/my-games/" && status === 404));
-    progress("PASS H.10.1 simulated persisted page rechecks access with an expired session");
+    async function checkExpiredSnapshot(selector) {
+        const path = await evaluate("location.pathname");
+        const visible = `document.querySelector(${JSON.stringify(selector)})?.getClientRects().length > 0`;
+        assert.ok(await evaluate(visible), path);
+        const before = responses.length;
+        await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))");
+        assert.equal(await evaluate(visible), false, path);
+        assert.ok(await evaluate("!document.body.getClientRects().length"), path);
+        await call("Network.clearBrowserCookies");
+        await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
+        await until(`document.readyState === 'complete' && !document.querySelector(${JSON.stringify(selector)})`);
+        assert.ok(responses.slice(before).some(([url, status]) => url === origin + path && status === 404), path);
+    }
+    await checkExpiredSnapshot("[data-team-discovery]");
+    await signIn("Demo Player 01", "/teammates/my-listings/");
+    const edit = await evaluate("document.querySelector('a[href$=\"/edit/\"]').pathname");
+    await checkExpiredSnapshot(".teammates-listings");
+    for (const path of [edit, "/teammates/create/"]) {
+        await signIn("Demo Player 01", path);
+        if (path === "/teammates/create/") {
+            // Return from a validation error by GET without replaying the POST.
+            await evaluate("document.querySelector('[data-team-editor]').submit()");
+            await until("document.readyState === 'complete' && !!document.querySelector('script[data-from-post]')");
+            await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))");
+            await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
+            await until("document.readyState === 'complete' && !!document.querySelector('[data-team-editor]') && !document.querySelector('script[data-from-post]')");
+        }
+        await checkExpiredSnapshot("[data-team-editor]");
+    }
+    await signIn("Demo Moderator", "/admin/games/teamlisting/");
+    const review = await evaluate("document.querySelector('#result_list a[href$=\"/change/\"]').pathname");
+    await checkExpiredSnapshot("#result_list");
+    await signIn("Demo Moderator", review);
+    await checkExpiredSnapshot(".teammates-review");
+    progress("PASS H.11 simulated persisted pages hide discovery, listings, editors and moderation before rechecking access");
     await signIn("Demo Player 01", "/teammates/");
 };

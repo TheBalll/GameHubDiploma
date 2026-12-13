@@ -23,6 +23,9 @@ class ReviewAdmin(admin.ModelAdmin):
     ordering = ("-created_at", "-pk")
     view_on_site = False
 
+    class Media:
+        js = ("games/js/teammates-session.js",)
+
     def has_module_permission(self, request):
         return self.has_view_permission(request)
 

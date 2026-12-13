@@ -147,6 +147,18 @@ class TeamAdminTests(ModerationFixture, TestCase):
     def grant(self, *permissions):
         self.staff.user_permissions.add(*Permission.objects.filter(content_type__app_label="games", codename__in=permissions))
 
+    def test_moderation_pages_include_session_revalidation(self):
+        self.approve()
+        report = self.report()
+        self.client.force_login(self.staff)
+        self.grant("view_teamlisting", "view_teamreport")
+        for path in (self.queue, self.reports, self.review,
+                     reverse("admin:games_teamreport_change", args=[report.pk])):
+            with self.subTest(path=path):
+                response = self.client.get(path, **LOCAL)
+                self.assertIn("no-store", response["Cache-Control"])
+                self.assertContains(response, "games/js/teammates-session.js", count=1)
+
     def test_staff_permissions_filters_readonly_and_safe_approval(self):
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(self.queue, **LOCAL).status_code, 403)

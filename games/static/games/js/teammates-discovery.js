@@ -262,13 +262,9 @@
         restoring = event.state?.teams?.scope === navigation.scope ? event.state.teams : null;
         load(new URL(location.href), "restore");
     });
-    addEventListener("pagehide", event => {
+    addEventListener("pagehide", () => {
         navigation.capture();
         cancel();
-        if (event.persisted) root.hidden = true;
-    });
-    addEventListener("pageshow", event => {
-        if (event.persisted) location.reload();
     });
 
     window.teammateRoles.setup(form);

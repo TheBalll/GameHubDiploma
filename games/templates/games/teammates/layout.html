@@ -9,4 +9,5 @@
         {% block teammates_content %}{% endblock %}
     </div>
 </section>
+<script src="{% static 'games/js/teammates-session.js' %}" defer{% if request.method == 'POST' %} data-from-post{% endif %}></script>
 {% endblock %}

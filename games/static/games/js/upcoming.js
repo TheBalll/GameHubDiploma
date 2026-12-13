@@ -4,12 +4,14 @@
 
     const find = name => section.querySelector('[data-upcoming-' + name + ']');
     const preview = section.dataset.mode === "preview";
+    const announced = section.dataset.mode === "announced";
     const grid = find("grid");
     const template = find("card");
     const form = find("form");
     const sentinel = find("sentinel");
     const more = find("more");
-    const defaults = {q: "", genre: "", platform: "", period: "next_12_months", sort: "date_asc"};
+    const defaults = announced ? {q: "", genre: "", platform: "", sort: "title_asc"}
+        : {q: "", genre: "", platform: "", period: "next_12_months", sort: "date_asc"};
     const fields = Object.keys(defaults);
     const monthPattern = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
     const customPeriod = "custom";
@@ -83,6 +85,10 @@
 
     function setFilterParams(params, selection) {
         params.delete("month");
+        if (announced) {
+            params.set("mode", "announced");
+            params.delete("period");
+        }
         for (const name of fields) {
             params.delete(name);
             const value = selection[name];
@@ -178,7 +184,7 @@
             platforms.append(item);
         }
         platforms.hidden = !platforms.children.length;
-        showText(field("date-scope"), platforms.children.length > 1 ? release.platform_name : "");
+        showText(field("date-scope"), !announced && platforms.children.length > 1 ? release.platform_name : "");
         renderLink(field("steam-link"), steamStoreURL(game.steam_store_url));
 
         const detailsButton = field("details-button");
@@ -195,7 +201,7 @@
             libraryButton.hidden = signedOut || !!label || game.library_action?.method !== "POST" || !localURL(game.library_action.url);
             detailsButton.disabled = libraryButton.disabled = !!working;
             detailsButton.textContent = working === "details" ? "Opening…" : "View Details";
-            libraryButton.textContent = working === "library" ? "Adding…" : "Add to My Library";
+            libraryButton.textContent = working === "library" ? "Adding…" : (announced ? "Plan to Play" : "Add to My Library");
             showText(field("library-status"), label);
         }
 
@@ -378,7 +384,7 @@
     }
 
     function awaitingMonth() {
-        return !!form && !selectedPeriod();
+        return !!form && !announced && !selectedPeriod();
     }
 
     function showMonthHint() {
@@ -421,7 +427,7 @@
             form.elements[name].replaceChildren(...values.map(([id, label]) => option(id, label)));
             choose(name, value);
         }
-        if (Array.isArray(available.months)) {
+        if (!announced && Array.isArray(available.months)) {
             monthsByYear = groupMonths(available.months);
             showCustomPeriod();
         }
@@ -453,7 +459,7 @@
         retryNext = false;
         syncMore();
         grid.setAttribute("aria-busy", "true");
-        state(cursor ? "Loading more releases…" : "Loading upcoming games…");
+        state(cursor ? "Loading more games…" : (announced ? "Loading announced games…" : "Loading upcoming games…"));
         try {
             const version = cursor?.version || catalogVersion;
             const response = await fetch(dataURL(selection, cursor, {version}), {
@@ -506,7 +512,7 @@
             for (const game of result.items) {
                 if (!game || !Number.isInteger(game.igdb_id) || game.igdb_id < 1
                     || typeof game.title !== "string" || !game.title.trim()
-                    || game.release?.precision === "TBD"
+                    || (game.release?.precision === "TBD") !== announced
                     || typeof game.release?.display_date !== "string" || !game.release.display_date.trim()) continue;
                 validItems += 1;
                 if (shown.has(game.igdb_id) || addedIds.has(game.igdb_id)) continue;
@@ -530,11 +536,13 @@
                     : "Interest data is unavailable for these games. Showing release date order.");
             }
             showText(find("notice"), notes.join(" "));
-            state(shown.size ? "" : (preview ? "No upcoming games are available right now." : "No upcoming games match your filters."));
+            const empty = announced ? "No announced games match your filters." : "No upcoming games match your filters.";
+            state(shown.size ? "" : (preview ? "No upcoming games are available right now." : empty));
         } catch {
             if (pending !== controller) return;
             retryNext = !!cursor;
-            state(cursor ? "Could not load more releases." : "Could not load upcoming games.", true);
+            const error = announced ? "Could not load announced games." : "Could not load upcoming games.";
+            state(cursor ? "Could not load more releases." : error, true);
         } finally {
             if (pending === controller) {
                 pending = null;
@@ -558,7 +566,7 @@
         syncMore();
         if (debounce) {
             grid.setAttribute("aria-busy", "true");
-            state("Loading upcoming games…");
+            state(announced ? "Loading announced games…" : "Loading upcoming games…");
             timer = setTimeout(() => {
                 timer = undefined;
                 loadPage();
@@ -572,10 +580,14 @@
         const params = new URLSearchParams(window.location.search);
         filters = {...defaults};
         for (const name of fields) filters[name] = params.get(name) || defaults[name];
-        const month = params.get("month");
-        filters.period = isSupportedMonth(month) ? month : presetPeriod(params.get("period"));
         form.elements.q.value = filters.q;
         for (const name of ["genre", "platform", "sort"]) choose(name, filters[name]);
+        if (announced) {
+            if (params.has("period") || params.has("month")) updateFilterURL();
+            return resetResults();
+        }
+        const month = params.get("month");
+        filters.period = isSupportedMonth(month) ? month : presetPeriod(params.get("period"));
         restorePeriod(filters.period);
         if ((params.has("month") && !isSupportedMonth(month)) ||
             (params.has("period") && filters.period !== params.get("period"))) updateFilterURL();
@@ -584,8 +596,8 @@
 
     function applyFilters(debounce = false) {
         const selection = Object.fromEntries(fields.map(name => [name, form.elements[name].value.trim() || defaults[name]]));
-        selection.period = selectedPeriod();
-        if (!selection.period || fields.every(name => selection[name] === filters[name])) return syncMore();
+        if (!announced) selection.period = selectedPeriod();
+        if ((!announced && !selection.period) || fields.every(name => selection[name] === filters[name])) return syncMore();
         filters = selection;
         updateFilterURL();
         return resetResults(debounce);
@@ -615,7 +627,7 @@
         find("clear").addEventListener("click", () => {
             form.elements.q.value = "";
             for (const name of ["genre", "platform", "sort"]) choose(name, defaults[name]);
-            restorePeriod(defaults.period);
+            if (!announced) restorePeriod(defaults.period);
             return applyFilters();
         });
         window.addEventListener("popstate", restoreFilters);

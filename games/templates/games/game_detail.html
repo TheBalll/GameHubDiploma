@@ -60,7 +60,7 @@
 
                 <p>
                     <strong>Release Year:</strong>
-                    {% if recommendation_preview and not game.release_year %}Unknown{% else %}{{ game.release_year }}{% endif %}
+                    {{ game.release_year|default:"Unknown" }}
                 </p>
             </div>
 

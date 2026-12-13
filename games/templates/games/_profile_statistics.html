@@ -1,0 +1,86 @@
+<section class="insights profile-section" aria-labelledby="insights-heading" data-statistics>
+    <div class="profile-section-header">
+        <h2 id="insights-heading">Your gaming stats</h2>
+        <span class="insight-private">Only you can see these stats</span>
+    </div>
+    <div class="insight-grid">
+        <article class="insight-card">
+            <h3>Total games</h3>
+            <strong class="insight-total">{{ stats.total }}</strong>
+            {% if stats.total %}
+                <p>{{ stats.saved }} in GameHub · {{ stats.steam }} on Steam</p>
+                <div data-chart data-total="{{ stats.total }}">
+                    <p data-value="{{ stats.gamehub_only }}">GameHub only <b>{{ stats.gamehub_only }}</b></p>
+                    <p data-value="{{ stats.overlap }}">On both <b>{{ stats.overlap }}</b></p>
+                    <p data-value="{{ stats.steam_only }}">Steam only <b>{{ stats.steam_only }}</b></p>
+                </div>
+                <small>Shared games count once. Known demos, add-ons and other non-game products are excluded.</small>
+            {% else %}
+                <p>Add your first game or sync your Steam library to get started.</p>
+            {% endif %}
+        </article>
+        <article class="insight-card">
+            <h3>Completion rate</h3>
+            {% if stats.saved %}
+                <strong class="insight-total">{{ stats.completion_rate|floatformat:"-1" }}%</strong>
+                <p>{{ stats.completed }} of {{ stats.saved }} GameHub games completed</p>
+                <div data-chart data-total="{{ stats.saved }}">
+                    {% for label, count in stats.statuses %}
+                        <p data-value="{{ count }}">{{ label }} <b>{{ count }}</b></p>
+                    {% endfor %}
+                </div>
+                <small>Includes games you plan to play. Steam-only games have no GameHub status.</small>
+            {% else %}
+                <p>Add games to your GameHub library to track completion.</p>
+            {% endif %}
+        </article>
+        <article class="insight-card">
+            <h3>Reviews written</h3>
+            <strong class="insight-total">{{ stats.reviews }}</strong>
+            {% if stats.rated %}
+                <p>Average rating <b>{{ stats.average|floatformat:1 }}/10</b></p>
+                <details>
+                    <summary>Rating distribution</summary>
+                    <div data-chart data-total="{{ stats.rated }}">
+                        {% for value, count in stats.distribution %}
+                            <p data-value="{{ count }}">{{ value }}/10 <b>{{ count }}</b></p>
+                        {% endfor %}
+                    </div>
+                </details>
+            {% else %}
+                <p>Rate a game to see your personal average.</p>
+            {% endif %}
+            <h4>Favorite genres</h4>
+            {% if stats.genres %}
+                <div data-chart>
+                    {% for label, count in stats.genres %}
+                        <p data-value="{{ count }}">{{ label }} <b>{{ count }}</b></p>
+                    {% endfor %}
+                </div>
+                <small>Games you rated 8–10. A genre needs at least two different games.</small>
+            {% else %}
+                <small>Genres appear when you rate at least two games in the same known genre 8/10 or higher.</small>
+            {% endif %}
+        </article>
+        <article class="insight-card">
+            <h3>Recorded Steam playtime</h3>
+            {% if stats.playtime %}
+                <strong class="insight-total">{{ stats.playtime }}</strong>
+                <p>Time available for {{ stats.recorded }} of {{ stats.steam }} Steam games</p>
+                <small>Based on your saved Steam data. Some games and hours may be missing.</small>
+                <h4>Most played on Steam</h4>
+                <ol>
+                    {% for title, duration in stats.most_played %}
+                        <li><p>{{ title }} <b>{{ duration }}</b></p></li>
+                    {% empty %}
+                        <li>No time played yet for games with recorded hours.</li>
+                    {% endfor %}
+                </ol>
+            {% elif stats.connected %}
+                <p>No Steam playtime is available yet. Check your Steam sync in My Library.</p>
+            {% else %}
+                <p>Connect Steam to see your recorded playtime and most played games.</p>
+            {% endif %}
+        </article>
+    </div>
+</section>

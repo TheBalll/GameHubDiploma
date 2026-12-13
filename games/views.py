@@ -1,5 +1,4 @@
 import re
-from collections import Counter
 from hashlib import sha256
 
 import requests
@@ -30,6 +29,9 @@ from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
 from games.services.library_entries import add_catalog_game
+from games.services.library_matching import library_matches
+from games.services.profile_activity import recent_activity
+from games.services.profile_statistics import profile_statistics
 from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
 from games.services.teammate_access import teammates_demo
@@ -40,7 +42,7 @@ from games.services.steam_sync import sync_status
 from games.services.retry_after import provider_retry_seconds
 from games.services.catalog_identity import CatalogConflict, confirmed_steam_igdb_links, write_catalog
 from games.services.steam_products import (
-    load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
+    load_steam_products, product_type_label, steam_catalog_link_matches,
 )
 from django.core.cache import cache
 from django.contrib.auth import get_user_model
@@ -470,14 +472,6 @@ def library(request):
 @require_GET
 def library_data(request):
 
-    # Normalize titles for exact comparison
-    def normalize_title(title):
-        return "".join(
-            character
-            for character in (title or "").casefold()
-            if character.isalnum()
-        )
-
     library_entries = list(
         LibraryEntry.objects
         .filter(user=request.user)
@@ -512,9 +506,6 @@ def library_data(request):
     games = []
 
     gamehub_games_by_id = {}
-    gamehub_games_by_steam_id = {}
-    gamehub_games_by_title = {}
-    ambiguous_titles = set()
     demo_access = community_demo_viewer(request)
 
     # Build the GameHub library
@@ -560,42 +551,9 @@ def library_data(request):
 
         gamehub_games_by_id[entry.game_id] = game_data
 
-        if entry.game.steam_id:
-            gamehub_games_by_steam_id[entry.game.steam_id] = game_data
-
-        title_key = normalize_title(entry.game.title)
-
-        if title_key in gamehub_games_by_title:
-            ambiguous_titles.add(title_key)
-        else:
-            gamehub_games_by_title[title_key] = entry.game
-
         games.append(game_data)
 
-    steam_title_counts = Counter(normalize_title(entry.name) for entry in steam_entries)
-    steam_link_counts = Counter(entry.game_id for entry in steam_entries if entry.game_id)
-    steam_catalog_games = {}
-    steam_matches = {}
-    matched_game_ids = set()
-
-    # Reserve AppID and unambiguous catalog links before considering titles.
-    for steam_entry in steam_entries:
-        app_id = steam_entry.steam_app_id
-        catalog_game = steam_entry.game
-        exact_required = non_game_product_type(products.get(app_id))
-        if not steam_catalog_link_matches(catalog_game, app_id, exact_required=exact_required) or (
-            catalog_game.steam_id is None and steam_link_counts[catalog_game.pk] > 1
-        ):
-            catalog_game = None
-        steam_catalog_games[app_id] = catalog_game
-
-        game_data = gamehub_games_by_steam_id.get(app_id)
-        if game_data is None and catalog_game:
-            game_data = gamehub_games_by_id.get(catalog_game.pk)
-
-        if game_data:
-            steam_matches[app_id] = game_data
-            matched_game_ids.add(game_data["id"])
+    steam_catalog_games, steam_matches = library_matches(library_entries, steam_entries, products)
 
     # Merge Steam games with existing GameHub entries
     for steam_entry in steam_entries:
@@ -634,24 +592,7 @@ def library_data(request):
             "steam_url": steam_url,
         }
 
-        # Only match by title when neither record identifies another app.
-        game_data = steam_matches.get(steam_entry.steam_app_id)
-        title_key = normalize_title(steam_entry.name)
-        title_match = gamehub_games_by_title.get(title_key)
-
-        if (
-            game_data is None
-            and steam_entry.game_id is None
-            and title_key
-            and title_key not in ambiguous_titles
-            and steam_title_counts[title_key] == 1
-            and steam_catalog_link_matches(
-                title_match, steam_entry.steam_app_id, exact_required=non_game_product_type(product),
-            )
-            and title_match.steam_id is None
-            and title_match.pk not in matched_game_ids
-        ):
-            game_data = gamehub_games_by_id[title_match.pk]
+        game_data = gamehub_games_by_id.get(steam_matches.get(steam_entry.steam_app_id))
 
         # Update an existing card instead of creating a duplicate
         if game_data:
@@ -1118,32 +1059,31 @@ def search_results(request):
 
 
 @login_required
+@require_GET
+@never_cache
 def profile(request):
-    user_profile, created = UserProfile.objects.get_or_create(
-        user=request.user
-    )
+    if request.headers.get("X-GameHub-Account", str(request.user.pk)) != str(request.user.pk):
+        return HttpResponseForbidden()
+    stats = profile_statistics(request.user)
+    if request.GET.get("fragment") == "statistics":
+        return render(request, "games/_profile_statistics.html", {"stats": stats})
 
-    user_reviews = Review.objects.filter(
-        user=request.user
-    ).select_related("game").order_by("-created_at")
-
-    library_entries = LibraryEntry.objects.filter(
-        user=request.user
-    ).select_related("game")
-
+    user_profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    reviews = Review.objects.filter(user=request.user).select_related("game").only(
+        "game__title", "rating", "comment", "created_at",
+    ).order_by("-created_at", "-pk")
+    library = LibraryEntry.objects.filter(user=request.user).select_related("game").only(
+        "game__title", "status",
+    ).order_by("-added_at", "-pk")
     context = {
         "user_profile": user_profile,
-        "user_reviews": user_reviews,
-        "library_entries": library_entries,
-        "reviews_count": user_reviews.count(),
-        "games_count": library_entries.count()
+        "user_reviews": Paginator(reviews, 5).get_page(request.GET.get("review_page", "1")[:10]),
+        "library_entries": library[:5],
+        "stats": stats,
+        "activity": recent_activity(request.user, request.GET.get("activity_page", "1")[:10]),
+        "compatibility_settings_available": demo_viewer(request),
     }
-
-    context["compatibility_settings_available"] = demo_viewer(request)
-    response = render(request, "games/profile.html", context)
-    if context["compatibility_settings_available"]:
-        add_never_cache_headers(response)
-    return response
+    return render(request, "games/profile.html", context)
 
 @login_required
 def edit_profile(request):

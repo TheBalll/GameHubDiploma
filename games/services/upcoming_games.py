@@ -6,6 +6,9 @@ from itertools import zip_longest
 import re
 from urllib.parse import urlsplit
 
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
+
 from .igdb import igdb_cover_url, query_igdb
 
 
@@ -28,6 +31,7 @@ TBD_FORMAT = "TBD"
 FULL_RELEASE = "Full Release"
 EARLY_ACCESS = "Early Access"
 CANCELLED = "Cancelled"
+validate_official_url = URLValidator(schemes=["https"])
 
 # One multiquery loads the reference tables independently of catalog refreshes.
 LOOKUP_QUERIES = (
@@ -110,6 +114,7 @@ class UpcomingCatalog:
     limited_sources: tuple[str, ...]
     complete: bool = True
     shared_steam_ids: frozenset[int] = frozenset()
+    announced: tuple[UpcomingGame, ...] = ()
 
     @property
     def limited(self):
@@ -439,6 +444,14 @@ def _normalize_game(row, lookups, today, end):
     if not releases:
         return None
 
+    first_release = _utc_date(row.get("first_release_date"))
+    has_released = bool(released_platforms) or (
+        game_status == "Released" and first_release is not None and first_release <= today
+    )
+    return _game_card(row, game_id, title, sorted(releases, key=lambda release: _release_key(release, today)), has_released)
+
+
+def _game_card(row, game_id, title, releases, has_released=False):
     slug = _name(row.get("slug"))
     slug = slug if slug and re.fullmatch(r"[a-z0-9]+(?:-+[a-z0-9]+)*", slug) else None
     igdb_url = f"https://www.igdb.com/games/{slug}" if slug else None
@@ -447,15 +460,87 @@ def _normalize_game(row, lookups, today, end):
     raw_genres = row.get("genres")
     raw_genres = raw_genres if isinstance(raw_genres, list) else []
     genres = {_name(item.get("name")) for item in raw_genres if isinstance(item, dict)} - {None}
-    first_release = _utc_date(row.get("first_release_date"))
     return UpcomingGame(
         game_id, title, slug, igdb_url, cover_url, tuple(sorted(genres, key=lambda name: (name.casefold(), name))),
-        tuple(sorted(releases, key=lambda release: _release_key(release, today))),
+        tuple(releases),
         background_url=_background_url(row), steam_app_ids=_igdb_steam_ids(row),
-        has_released=bool(released_platforms) or (
-            game_status == "Released" and first_release is not None and first_release <= today
-        ),
+        has_released=has_released,
     )
+
+
+def _has_announcement_source(row, shared_steam_ids):
+    """Require a public listing alongside IGDB's explicit undated release record."""
+    for site in _objects(row.get("websites")):
+        url = _name(site.get("url"))
+        if not url:
+            continue
+        app_id = _steam_app_id_from_url(url)
+        if app_id and app_id not in shared_steam_ids:
+            return True
+        kind = site.get("type")
+        if site.get("trusted") is not True or not isinstance(kind, dict) or str(kind.get("type", "")).casefold() != "official":
+            continue
+        try:
+            validate_official_url(url)
+            parts = urlsplit(url)
+            if (parts.username is None and parts.port in (None, 443) and parts.hostname
+                    and "." in parts.hostname and parts.hostname != "store.steampowered.com"):
+                return True
+        except (ValidationError, ValueError):
+            continue
+    return False
+
+
+def _announced_game(row, lookups, shared_steam_ids):
+    game_id = _reference_id(row, minimum=1)
+    title = _name(row.get("name"))
+    if not game_id or not title or lookups.game_types.get(_reference_id(row.get("game_type"))) not in ALLOWED_GAME_TYPES:
+        return None
+    if row.get("first_release_date") is not None or not _has_announcement_source(row, shared_steam_ids):
+        return None
+    if row.get("game_status") is not None and lookups.game_statuses.get(_reference_id(row["game_status"])) != "Announced":
+        return None
+    if not isinstance(row.get("release_dates"), list):
+        return None
+    platforms = {}
+    for record in row["release_dates"]:
+        release = _normalize_release(record, lookups)
+        # A dated release, cancellation or unclear record anywhere makes the claim unsafe.
+        if not release or release.window.precision != TBD_FORMAT or release.status != FULL_RELEASE:
+            return None
+        if release.region in REGIONS:
+            platforms[release.platform.id] = release
+    if not platforms:
+        return None
+    releases = sorted(platforms.values(), key=lambda item: (item.platform.name.casefold(), item.platform.id))
+    return _game_card(row, game_id, title, releases)
+
+
+def fetch_announced_games(lookups, *, today):
+    """Fetch one bounded selection only when the undated tab is opened."""
+    regions = _lookup_ids(lookups.release_date_regions, *REGIONS)
+    types = _lookup_ids(lookups.game_types, *ALLOWED_GAME_TYPES)
+    full = _lookup_ids(lookups.release_date_statuses, FULL_RELEASE)
+    tbd = _lookup_ids(lookups.date_formats, TBD_FORMAT)
+    response = query_igdb("games", (
+        f"fields {GAME_FIELDS},websites.type.type,websites.trusted; "
+        f"where game_type = {types} & first_release_date = null & websites != null "
+        f"& release_dates.release_region = {regions} & release_dates.status = {full} "
+        f"& release_dates.date_format = {tbd}; sort updated_at desc; limit {GAME_BATCH_SIZE};"
+    ))
+    if not isinstance(response, list):
+        raise ValueError("Invalid IGDB announcements response.")
+    rows = {}
+    for row in response[:GAME_BATCH_SIZE]:
+        game_id = _reference_id(row, minimum=1)
+        if not isinstance(row, dict) or not game_id or (game_id in rows and row != rows[game_id]):
+            raise ValueError("Incomplete or conflicting IGDB announcements.")
+        rows[game_id] = row
+    claims = Counter(app_id for row in rows.values() for app_id in _igdb_steam_ids(row))
+    shared = frozenset(app_id for app_id, count in claims.items() if count > 1)
+    games = tuple(game for row in rows.values() if (game := _announced_game(row, lookups, shared)))
+    limited = ("announced",) if len(response) >= GAME_BATCH_SIZE else ()
+    return UpcomingCatalog(today, (), (), limited, announced=games, shared_steam_ids=shared)
 
 
 def add_calendar_months(day, months):

@@ -1,7 +1,7 @@
 {% extends "games/base.html" %}
 {% load static %}
 
-{% block title %}Upcoming Games | GameHub{% endblock %}
+{% block title %}{% if announced %}Announced Games{% else %}Upcoming Games{% endif %} | GameHub{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
@@ -9,11 +9,20 @@
 
 {% block content %}
 <section id="upcoming-games" class="upcoming upcoming-page" data-upcoming
+         {% if announced %}data-mode="announced"{% endif %}
          data-url="{% url 'upcoming_data' %}" data-login-url="{% url 'login' %}"
          aria-labelledby="upcoming-title">
     <header class="upcoming-heading">
-        <h1 id="upcoming-title">Upcoming Games</h1>
-        <p>Explore a selection of upcoming releases over the next two years.</p>
+        <h1 id="upcoming-title">{% if announced %}Announced Games{% else %}Upcoming Games{% endif %}</h1>
+        <nav class="upcoming-sections" aria-label="Game releases">
+            <a href="{% url 'upcoming' %}"{% if not announced %} aria-current="page"{% endif %}>Upcoming Releases</a>
+            <a href="{% url 'upcoming' %}?mode=announced"{% if announced %} aria-current="page"{% endif %}>Announced Games</a>
+        </nav>
+        {% if announced %}
+            <p>IGDB lists these games with a planned release and an official site or Steam page. No release date has been set in IGDB yet.</p>
+        {% else %}
+            <p>Explore upcoming releases over the next two years. Months, quarters and years are estimates.</p>
+        {% endif %}
     </header>
 
     <form class="upcoming-filters" data-upcoming-form role="search" aria-label="Filter upcoming games">
@@ -29,6 +38,7 @@
             <span>Platform</span>
             <select name="platform"><option value="">All platforms</option></select>
         </label>
+        {% if not announced %}
         <label>
             <span>Release Period</span>
             <select name="period" aria-controls="upcoming-custom-period">
@@ -38,11 +48,16 @@
                 <option value="custom">Custom Period</option>
             </select>
         </label>
+        {% endif %}
         <label>
             <span>Sort By</span>
-            <select name="sort"><option value="date_asc">Release Date: Earliest First</option></select>
+            <select name="sort">
+                {% if announced %}<option value="title_asc">Title: A–Z</option>
+                {% else %}<option value="date_asc">Release Date: Earliest First</option>{% endif %}
+            </select>
         </label>
         <button type="button" class="upcoming-button" data-upcoming-clear>Clear Filters</button>
+        {% if not announced %}
         <fieldset id="upcoming-custom-period" class="upcoming-custom-period" aria-label="Custom Period"
                   data-upcoming-custom-period hidden disabled>
             <label>
@@ -55,6 +70,7 @@
             </label>
             <p id="upcoming-period-hint" data-upcoming-period-hint role="status" hidden></p>
         </fieldset>
+        {% endif %}
     </form>
     {{ release_months|json_script:"upcoming-month-options" }}
 

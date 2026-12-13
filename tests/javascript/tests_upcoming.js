@@ -85,7 +85,9 @@ const range = (start, end) => Array.from({length: end - start + 1}, (_, index) =
 
 function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/", months = availableFilters.months} = {}) {
     const root = new Element();
+    const announced = path.includes("mode=announced");
     root.dataset = {url: "/upcoming/data/", loginUrl: "/login/", mode: preview ? "preview" : ""};
+    if (announced) root.dataset.mode = "announced";
     const find = name => root.nodes["[data-upcoming-" + name + "]"];
     for (const name of ["grid", "card", "state", "message", "retry", "notice"]) {
         assert.match(resultsMarkup, new RegExp("data-upcoming-" + name + "(?![-\\w])"));
@@ -113,6 +115,13 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
             controls[name].children = [{value: current}];
         }
         controls.period.children = [...availableFilters.periods, {value: "custom", label: "Custom Period"}];
+        if (announced) {
+            delete controls.period;
+            delete controls.month;
+            delete controls.year;
+            controls.sort.value = "title_asc";
+            controls.sort.children = availableFilters.sorts.filter(item => item.value.startsWith("title_"));
+        }
         find("form").elements = controls;
     }
 
@@ -190,6 +199,36 @@ function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/
         },
     };
 }
+
+test("announced cards keep undated results separate through filters, pagination and Plan to Play", async () => {
+    const entry = id => ({...external(id), release: {precision: "TBD", display_date: "Release Date TBA"}});
+    const ui = setup([
+        catalog([entry(1), fixture(9)], more(2)), catalog([entry(1), entry(2)]),
+        catalog([entry(3)]), catalog([entry(1)]),
+        response({success: true, created: true, library_status: "plan_to_play", details_url: "/games/1/"}),
+    ], {path: "/upcoming/?mode=announced"});
+    await tick();
+    assert.equal(ui.cards().length, 1);
+    assert.equal(ui.field(ui.cards()[0], "date").textContent, "Release Date TBA");
+    assert.ok(ui.field(ui.cards()[0], "countdown").hidden);
+    ui.observer.fire();
+    await tick();
+    assert.equal(ui.cards().length, 2);
+    await ui.change("genre", "Puzzle");
+    assert.equal(ui.calls[2].url.searchParams.get("genre"), "Puzzle");
+    await ui.find("clear").fire("click");
+    for (const {url} of ui.calls) {
+        assert.equal(url.searchParams.get("mode"), "announced");
+        assert.equal(url.searchParams.has("period"), false);
+    }
+    assert.equal(ui.window.location.search, "?mode=announced");
+    const button = ui.field(ui.cards()[0], "library-button");
+    assert.equal(button.textContent, "Plan to Play");
+    await button.fire("click");
+    assert.equal(ui.calls[4].options.method, "POST");
+    assert.equal(ui.calls[4].options.body.get("token"), "example-token");
+    assert.equal(ui.field(ui.cards()[0], "library-status").textContent, "Plan to Play");
+});
 
 test("honors Retry-After while preserving earlier pages and retries the same cursor", async () => {
     const ui = setup([

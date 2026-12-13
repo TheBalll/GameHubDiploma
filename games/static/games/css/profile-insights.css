@@ -1,0 +1,78 @@
+.insights {
+    --insight-accent: #b6a1ff;
+    --insight-highlight: #5eead4;
+    --insight-muted: #b7b7cc;
+    scroll-margin-top: 100px;
+}
+
+.insight-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 18px;
+}
+
+.insight-card {
+    padding: 22px 24px;
+    background: #1b1b2b;
+    color: #efeffb;
+    border: 1px solid #37374d;
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+}
+
+.insight-card h3,
+.insight-card h4 { margin: 0 0 10px; font-size: 17px; }
+.insight-card h4 { margin-top: 20px; font-size: 15px; }
+.insight-total { color: var(--insight-highlight); font-size: 30px; }
+.insight-private, .insight-card small, .insight-card time {
+    color: var(--insight-muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+.insight-card p {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 9px 0;
+    line-height: 1.45;
+    color: #d3d3e6;
+}
+.insight-card b { color: white; white-space: nowrap; }
+.insight-card [data-chart] { margin: 14px 0; font-size: 14px; }
+.insight-card .insight-bar {
+    display: block;
+    height: 6px;
+    border-radius: 5px;
+    background: linear-gradient(90deg, var(--insight-accent), var(--insight-highlight)) left / var(--share) 100% no-repeat #36364d;
+}
+.insight-card summary { cursor: pointer; padding: 6px 0; color: var(--insight-accent); }
+.insight-card ol { margin: 0; padding-left: 20px; }
+.insight-card ol li::marker { color: var(--insight-highlight); }
+.insight-timeline { margin: 10px 0 0; padding: 0; list-style: none; }
+.insight-timeline li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 20px;
+    padding: 13px 0;
+    border-top: 1px solid #37374d;
+}
+.insight-timeline time { flex: none; }
+.insight-pages {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 18px;
+    color: #cbcbe2;
+    margin-top: 18px;
+}
+.insights a, .insight-pages a { color: #b6a1ff; text-underline-offset: 3px; }
+.insights a:hover, .insight-pages a:hover, .insight-card summary:hover { color: #fff; }
+.insights :focus-visible, .insight-pages a:focus-visible {
+    outline: 3px solid #5eead4;
+    outline-offset: 4px;
+}
+#my-reviews { scroll-margin-top: 100px; }
+[data-statistics-message]:not(:empty) { margin-top: 10px; color: #ffd399; }

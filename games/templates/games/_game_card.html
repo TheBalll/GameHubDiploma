@@ -37,7 +37,7 @@
 
             <p>
                 <strong>Released:</strong>
-                {{ game.release_year }}
+                {{ game.release_year|default:"Unknown" }}
             </p>
         </div>
     </div>

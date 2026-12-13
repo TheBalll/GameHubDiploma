@@ -1,0 +1,34 @@
+<section class="insights profile-section" id="recent-activity" aria-labelledby="activity-heading">
+    <div class="profile-section-header">
+        <h2 id="activity-heading">Recent activity</h2>
+        <span class="insight-private">Only you</span>
+    </div>
+    <div class="insight-card">
+        <small>Based on saved records with known dates. Removed items no longer appear.</small>
+        <ul class="insight-timeline">
+            {% for event in activity %}
+                <li>
+                    <span>
+                        {% if event.kind == "steam_connected" %}
+                            Connected Steam
+                        {% elif event.kind == "library" %}
+                            Added <a href="{% url 'game_detail' event.game_id %}">{{ event.title }}</a> to My Library
+                        {% elif event.kind == "review" %}
+                            Reviewed <a href="{% url 'game_detail' event.game_id %}#reviews">{{ event.title }}</a>
+                        {% endif %}
+                    </span>
+                    <time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"j M Y, H:i T" }}</time>
+                </li>
+            {% empty %}
+                <li>Add a game or write a review to see it here.</li>
+            {% endfor %}
+        </ul>
+        {% if activity.has_other_pages %}
+            <nav class="insight-pages" aria-label="Recent activity">
+                {% if activity.has_previous %}<a href="?activity_page={{ activity.previous_page_number }}&amp;review_page={{ user_reviews.number }}#recent-activity">Newer activity</a>{% endif %}
+                <span>Page {{ activity.number }} of {{ activity.paginator.num_pages }}</span>
+                {% if activity.has_next %}<a href="?activity_page={{ activity.next_page_number }}&amp;review_page={{ user_reviews.number }}#recent-activity">Older activity</a>{% endif %}
+            </nav>
+        {% endif %}
+    </div>
+</section>

@@ -5,6 +5,7 @@
 {% block title %}My Profile | GameHub{% endblock %}
 
 {% block extra_css %}
+    <link rel="stylesheet" href="{% static 'games/css/profile-insights.css' %}">
     {% if compatibility_settings_available %}
         <link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">
     {% endif %}
@@ -86,21 +87,12 @@
         <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>
     {% endif %}
 
-    <!-- PROFILE STATISTICS -->
-    <div class="profile-stats">
-
-        <div class="profile-stat-card">
-            <span>{{ games_count }}</span>
-            <p>Games in Library</p>
-        </div>
-
-        <div class="profile-stat-card">
-            <span>{{ reviews_count }}</span>
-            <p>Reviews Written</p>
-        </div>
-
+    <div data-profile-insights data-account="{{ request.user.pk }}">
+        {% include "games/_profile_statistics.html" %}
+        <p role="status" data-statistics-message></p>
+        {% include "games/_profile_activity.html" %}
     </div>
-
+    <script defer src="{% static 'games/js/profile-insights.js' %}"></script>
 
     <!-- MY GAME LIBRARY -->
     <div class="profile-section">
@@ -145,7 +137,7 @@
 
 
     <!-- MY REVIEWS -->
-    <div class="profile-section">
+    <div class="profile-section" id="my-reviews">
 
         <div class="profile-section-header">
 
@@ -186,6 +178,13 @@
             {% endfor %}
 
         </div>
+        {% if user_reviews.has_other_pages %}
+            <nav class="insight-pages" aria-label="My reviews">
+                {% if user_reviews.has_previous %}<a href="?review_page={{ user_reviews.previous_page_number }}&amp;activity_page={{ activity.number }}#my-reviews">Newer reviews</a>{% endif %}
+                <span>Page {{ user_reviews.number }} of {{ user_reviews.paginator.num_pages }}</span>
+                {% if user_reviews.has_next %}<a href="?review_page={{ user_reviews.next_page_number }}&amp;activity_page={{ activity.number }}#my-reviews">Older reviews</a>{% endif %}
+            </nav>
+        {% endif %}
 
     </div>
 

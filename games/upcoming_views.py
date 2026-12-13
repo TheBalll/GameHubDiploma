@@ -19,6 +19,7 @@ from .models import LibraryEntry, SteamIgdbIdentity
 from .services.library_entries import add_igdb_game_to_library, catalog_game_ids_for_igdb
 from .services.catalog_identity import CatalogConflict
 from .services.upcoming_catalog import (
+    ANNOUNCED_SORTS,
     MAX_PAGE,
     PAGE_SIZE,
     PERIODS,
@@ -47,7 +48,9 @@ class UpcomingQuery(forms.Form):
     period = forms.ChoiceField(required=False, choices=PERIODS)
     month = forms.RegexField(required=False, regex=r"\A[0-9]{4}-(?:0[1-9]|1[0-2])\Z", max_length=7)
     sort = forms.ChoiceField(required=False, choices=SORTS)
-    mode = forms.ChoiceField(required=False, choices=(("catalog", "Catalog"), ("preview", "Preview")))
+    mode = forms.ChoiceField(required=False, choices=(
+        ("catalog", "Catalog"), ("preview", "Preview"), ("announced", "Announced"),
+    ))
     page = forms.IntegerField(required=False, min_value=1, max_value=MAX_PAGE)
     version = forms.RegexField(required=False, regex=r"\A[0-9a-f]{32}\.[0-9]{4}-[0-9]{2}-[0-9]{2}\Z", max_length=43)
 
@@ -80,6 +83,11 @@ class UpcomingQuery(forms.Form):
             self.add_error("page", "The preview has only one page.")
         if page > 1 and data.get("igdb_id") is not None:
             self.add_error("page", "An individual game has only one page.")
+        if data.get("mode") == "announced":
+            if data.get("month") or data.get("period"):
+                raise forms.ValidationError("Announced games have no release period yet.")
+            if data.get("sort") and data["sort"] not in dict(ANNOUNCED_SORTS):
+                self.add_error("sort", "Choose a title order for announced games.")
         return data
 
 
@@ -87,9 +95,11 @@ class UpcomingQuery(forms.Form):
 @ensure_csrf_cookie
 def upcoming(request):
     today = timezone.now().astimezone(UTC).date()
+    announced = request.GET.get("mode") == "announced"
     return render(request, "games/upcoming.html", {
+        "announced": announced,
         "periods": PERIODS,
-        "release_months": list(release_month_choices(today)),
+        "release_months": [] if announced else list(release_month_choices(today)),
     })
 
 
@@ -126,7 +136,7 @@ def _steam_store_urls(games, shared_steam_ids):
     return urls
 
 
-def _card_data(game, user, game_id, library_status, steam_store_url):
+def _card_data(game, user, game_id, library_status, steam_store_url, *, announced=False):
     if game_id is not None:
         details = {"kind": "local", "method": "GET", "url": reverse("game_detail", args=[game_id])}
     elif user.is_authenticated:
@@ -137,7 +147,8 @@ def _card_data(game, user, game_id, library_status, steam_store_url):
         details = None
 
     if not user.is_authenticated:
-        library = {"kind": "sign_in", "method": "GET", "url": reverse("login", query={"next": reverse("upcoming")})}
+        destination = reverse("upcoming", query={"mode": "announced"} if announced else None)
+        library = {"kind": "sign_in", "method": "GET", "url": reverse("login", query={"next": destination})}
     elif game_id is not None:
         library = {"kind": "local", "method": "POST", "url": reverse("add_to_library", args=[game_id])}
     else:
@@ -185,8 +196,9 @@ def upcoming_data(request):
     if demo_runtime(request):
         return JsonResponse({"status": "offline_demo"})
     data = form.cleaned_data
+    announced = data["mode"] == "announced"
     try:
-        read = get_cached_catalog(version=data["version"] or None)
+        read = get_cached_catalog(version=data["version"] or None, announced=announced)
     except CatalogChanged:
         return JsonResponse({"status": "catalog_changed", "restart": True}, status=409)
     except CatalogUnavailable as error:
@@ -196,13 +208,14 @@ def upcoming_data(request):
         )
 
     preview = data["mode"] == "preview"
+    default_sort = "title_asc" if announced else ("most_anticipated" if preview else "date_asc")
     filters = {
         "q": data["q"], "genre": data["genre"], "platform": data["platform"],
-        "period": data["period"] or "next_12_months",
-        "sort": data["sort"] or ("most_anticipated" if preview else "date_asc"),
+        "period": "" if announced else data["period"] or "next_12_months",
+        "sort": data["sort"] or default_sort,
         "month": data["month"],
     }
-    catalog = select_catalog(read, **filters, igdb_id=data["igdb_id"], preview=preview)
+    catalog = select_catalog(read, **filters, igdb_id=data["igdb_id"], preview=preview, announced=announced)
     page = data["page"] or 1
     page_size = PREVIEW_SIZE if preview else PAGE_SIZE
     start, stop = (page - 1) * page_size, page * page_size
@@ -220,7 +233,7 @@ def upcoming_data(request):
     cards = [
         _card_data(
             game, request.user, local.get(game.igdb_id), statuses.get(local.get(game.igdb_id)),
-            steam_urls.get(game.igdb_id),
+            steam_urls.get(game.igdb_id), announced=announced,
         )
         for game in games
     ]

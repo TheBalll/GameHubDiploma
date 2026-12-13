@@ -24,7 +24,7 @@ test("ignores delayed suggestions and recovers after a malformed response", asyn
     let finish;
     const responses = [
         new Promise(resolve => { finish = resolve; }),
-        {ok: true, json: async () => ({games: [{id: 2, title: "Current"}]})},
+        {ok: true, json: async () => ({games: [{id: 2, title: "Current", genre: "Puzzle", release_year: 0}]})},
         {ok: true, json: async () => ({invalid: true})},
         {ok: true, json: async () => ({games: []})},
     ];
@@ -40,6 +40,7 @@ test("ignores delayed suggestions and recovers after a malformed response", asyn
     finish({ok: true, json: async () => ({games: [{id: 1, title: "Delayed"}]})});
     await pending;
     assert.equal(results.children[0].children[0].textContent, "Current");
+    assert.equal(results.children[0].children[1].textContent, "Puzzle • Unknown");
 
     await input.input();
     assert.equal(results.children[0].textContent, "Search is temporarily unavailable.");

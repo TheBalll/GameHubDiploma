@@ -60,7 +60,7 @@ if (searchInput && searchResults) {
 
             const info = document.createElement('span');
             info.className = 'search-result-info';
-            info.textContent = `${game.genre} • ${game.release_year}`;
+            info.textContent = `${game.genre} • ${game.release_year || "Unknown"}`;
 
             link.appendChild(title);
             link.appendChild(info);

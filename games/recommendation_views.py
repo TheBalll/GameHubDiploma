@@ -74,7 +74,7 @@ def _source_titles(user, items):
     return titles
 
 
-def _reason_text(item, titles):
+def _reason_text(item, titles, *, demo_access=False):
     features = [reason for reason in item.reasons if reason.code in FEATURE_LABELS]
     if not features:
         return None
@@ -113,6 +113,8 @@ def _reason_text(item, titles):
     )
     if similar_id is not None:
         if similar_id == anchor_id and not reason.labels:
+            if demo_access:
+                return f"{text} The demo catalog also lists it as similar."
             return f"{text} IGDB also lists it as similar."
         return f"{text} Similar to {titles[similar_id]}."
     return text
@@ -134,7 +136,7 @@ def _card_data(item, user, titles, personalized, demo_access=False):
         "release_year": item.release_year,
         "source": item.source,
         "match_score": item.match_score if personalized else None,
-        "reason": _reason_text(item, titles) if personalized else None,
+        "reason": _reason_text(item, titles, demo_access=demo_access) if personalized else None,
         "game_url": details_url,
         "add_url": reverse("add_to_library" if local else "add_recommended_igdb_game", args=[target.id]),
         "add_token": None if local else signing.dumps(token_data, salt=ADD_TOKEN_SALT),

@@ -41,6 +41,7 @@ class CommunityDemo:
     accounts: dict[int, DemoAccount]
     assets: Path
     teammates_enabled: bool = False
+    complete: bool = False
 
 
 def database_identity(path):
@@ -102,6 +103,7 @@ def community_navigation(request):
     allowed = approved_account(request.user, demo)
     teammates_allowed = bool(allowed and demo.teammates_enabled)
     return {"community_demo_available": allowed,
+            "complete_demo": bool(demo and demo.complete),
             "teammates_local_demo": bool(demo and demo.teammates_enabled),
             "teammates_demo_available": teammates_allowed,
             "teammates_viewer_label": demo.accounts[request.user.pk].label if teammates_allowed else "",

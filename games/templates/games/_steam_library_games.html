@@ -16,7 +16,11 @@
                         </div>
 
                         <img
+                            {% if complete_demo %}
+                            src="{{ item.entry.game.background_image }}"
+                            {% else %}
                             src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{{ item.entry.steam_app_id }}/library_600x900.jpg"
+                            {% endif %}
                             data-fallback="{% if item.catalog_link %}{{ item.entry.game.background_image }}{% endif %}"
                             alt="{{ item.entry.name }} cover"
                             loading="lazy"
@@ -62,7 +66,7 @@
                                 View in GameHub ↗
                             </a>
 
-                        {% else %}
+                        {% elif not complete_demo %}
 
                             <a
                                 href="https://store.steampowered.com/app/{{ item.entry.steam_app_id }}/"

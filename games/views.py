@@ -554,6 +554,7 @@ def library_data(request):
         games.append(game_data)
 
     steam_catalog_games, steam_matches = library_matches(library_entries, steam_entries, products)
+    offline = bool(demo_access and demo_runtime(request).complete)
 
     # Merge Steam games with existing GameHub entries
     for steam_entry in steam_entries:
@@ -570,13 +571,13 @@ def library_data(request):
             playtime_display = f"{playtime_hours:g} {unit}"
 
         # Generate the Steam store URL
-        steam_url = (
+        steam_url = None if offline else (
             f"https://store.steampowered.com/"
             f"app/{steam_entry.steam_app_id}/"
         )
 
         # Generate the Steam cover URL
-        steam_image = (
+        steam_image = "" if offline else (
             "https://shared.fastly.steamstatic.com/"
             f"store_item_assets/steam/apps/{steam_entry.steam_app_id}/"
             "library_600x900.jpg"
@@ -970,7 +971,7 @@ def search_results(request):
     external_unavailable = False
     # Only search external APIs when there is a query
     # and no active genre filter.
-    if query and not genre:
+    if query and not genre and not (demo_access and demo_runtime(request).complete):
         key = sha256(query.casefold().encode()).hexdigest()
         external_results = []
         for source, fetch in (("igdb", search_igdb_games), ("steam", search_steam_games)):

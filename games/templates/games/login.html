@@ -20,7 +20,11 @@
             <p>Demo accounts are ready. No registration is needed.</p>
             <ol>
                 <li>Start with <strong>Demo Player 01</strong>. Copy the exact username next to it in the terminal.</li>
+                {% if complete_demo %}
+                <li>Use the players' password. Demo Moderator and Demo Admin each use their own temporary password.</li>
+                {% else %}
                 <li>Enter the temporary password you chose when starting the demo.</li>
+                {% endif %}
             </ol>
             {% else %}
             <p class="auth-label">WELCOME BACK</p>

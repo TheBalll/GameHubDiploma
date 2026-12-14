@@ -532,7 +532,10 @@
             if (coverage) showText(coverage, result.limited ? "Release listings may be incomplete." : "");
             else if (result.limited) notes.push("Some upcoming releases may be missing.");
             if (form && selection.sort === "most_anticipated" && result.total) {
-                notes.push(result.has_interest ? "Using Steam wishlist interest via IGDB where available."
+                const source = section.dataset.simulatedInterest === "true"
+                    ? "Using simulated wishlist interest for this demo."
+                    : "Using Steam wishlist interest via IGDB where available.";
+                notes.push(result.has_interest ? source
                     : "Interest data is unavailable for these games. Showing release date order.");
             }
             showText(find("notice"), notes.join(" "));

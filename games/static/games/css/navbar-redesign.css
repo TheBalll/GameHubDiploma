@@ -135,6 +135,19 @@
     transform: rotate(180deg);
 }
 
+.demo-notice {
+    background: #192139;
+    color: #d3dcf9;
+    padding: 8px 3%;
+    text-align: center;
+    font-size: 14px;
+}
+
+.demo-notice strong {
+    margin-right: 10px;
+    color: #7deacf;
+}
+
 .navbar .friends-nav-menu {
     position: absolute;
     top: calc(100% + 13px);

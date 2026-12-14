@@ -83,11 +83,12 @@ const catalog = (items, fields = {}) => response({
 const more = next => ({pagination: {has_more: true, next_page: next}});
 const range = (start, end) => Array.from({length: end - start + 1}, (_, index) => fixture(index + start));
 
-function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/", months = availableFilters.months} = {}) {
+function setup(replies, {preview = false, hasObserver = true, path = "/upcoming/", months = availableFilters.months, demo = false} = {}) {
     const root = new Element();
     const announced = path.includes("mode=announced");
     root.dataset = {url: "/upcoming/data/", loginUrl: "/login/", mode: preview ? "preview" : ""};
     if (announced) root.dataset.mode = "announced";
+    if (demo) root.dataset.simulatedInterest = "true";
     const find = name => root.nodes["[data-upcoming-" + name + "]"];
     for (const name of ["grid", "card", "state", "message", "retry", "notice"]) {
         assert.match(resultsMarkup, new RegExp("data-upcoming-" + name + "(?![-\\w])"));
@@ -480,6 +481,14 @@ test("renders a confirmed Steam button under the other actions and rejects untru
     assert.equal(ui.field(first, "image").hidden, false);
     assert.ok(others.every(card => ui.field(card, "steam-link").hidden && !ui.field(card, "steam-link").href));
     assert.equal(ui.calls.length, 1);
+});
+
+test("the offline demo identifies simulated wishlist interest", async () => {
+    const ui = setup([catalog([local(1)]), catalog([local(1)], {has_interest: true})], {demo: true});
+    await tick();
+    await ui.change("sort", "most_anticipated");
+    await tick();
+    assert.match(ui.find("notice").textContent, /simulated wishlist interest/);
 });
 
 test("restores a specific month, then pins combined sorting, pagination and clear", async () => {

@@ -42,7 +42,12 @@
                     Username
                 </label>
 
-                {{ user_form.username }}
+                {% if complete_demo %}
+                    <input id="id_username" name="username" value="{{ user.username }}" readonly>
+                    <small>Demo usernames are fixed. Use fictional details only.</small>
+                {% else %}
+                    {{ user_form.username }}
+                {% endif %}
 
                 {% if user_form.username.errors %}
                     <div class="profile-js-error" role="alert">
@@ -86,6 +91,7 @@
 
             </div>
 
+            {% if not complete_demo %}
             <!-- PROFILE PICTURE -->
             <div class="edit-profile-field">
 
@@ -195,6 +201,7 @@
 
             </div>
 
+            {% endif %}
             <!-- AJAX STATUS MESSAGE -->
             <p
                 id="profileFormMessage"

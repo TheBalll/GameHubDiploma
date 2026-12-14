@@ -37,7 +37,7 @@ def create_accounts(password):
 
 
 @contextmanager
-def provision_demo(port, password, *, progress=None, teammates=False):
+def provision_demo(port, password, *, progress=None, teammates=False, complete=False):
     if not 1024 <= port <= 65535:
         raise ValueError("Choose a local port between 1024 and 65535.")
     tell = progress if progress is not None else lambda message: None
@@ -49,14 +49,20 @@ def provision_demo(port, password, *, progress=None, teammates=False):
             pass
         assets = root / "assets"
         assets.mkdir()
-        demo = CommunityDemo(path, database_identity(path), {}, assets, teammates_enabled=teammates)
+        demo = CommunityDemo(path, database_identity(path), {}, assets, teammates_enabled=teammates, complete=complete)
         database_settings = connection.settings_dict
         old_name = database_settings["NAME"]
         old_options = database_settings["OPTIONS"]
+        if connection.in_atomic_block:
+            raise RuntimeError("Start the demo in a separate process outside any active transaction.")
         connection.close()
+        if connection.connection is not None:
+            raise RuntimeError("Start the demo in a new process with a closed database connection.")
         database_settings["NAME"] = path
         database_settings["OPTIONS"] = {**old_options, "timeout": 0.25}
         cookie_prefix = "gamehub_teammates_demo" if teammates else "gamehub_community_demo"
+        if complete:
+            cookie_prefix = f"gamehub_demo_{token_hex(8)}"
         try:
             with override_settings(
                 COMMUNITY_DEMO=demo, DEBUG=True, ALLOWED_HOSTS=["127.0.0.1", "localhost", "[::1]"],
@@ -68,6 +74,10 @@ def provision_demo(port, password, *, progress=None, teammates=False):
             ), patch("requests.sessions.Session.send", side_effect=ConnectionError("External HTTP is disabled in this demo.")):
                 if not verified_demo_database(demo):
                     raise RuntimeError("The temporary demo database could not be verified.")
+                with connection.cursor() as cursor:
+                    opened = cursor.execute("PRAGMA database_list").fetchone()[2]
+                    if not opened or not path.samefile(opened):
+                        raise RuntimeError("The active SQLite connection does not match the demo database.")
                 tell("Applying migrations...")
                 call_command("migrate", interactive=False, verbosity=0)
                 tell("Creating synthetic accounts...")

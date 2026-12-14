@@ -8,6 +8,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}">
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
+{% if complete_demo %}<style>.gh-home .gh-hero::before { background-image: none; }</style>{% endif %}
 {% endblock %}
 
 {% block content %}

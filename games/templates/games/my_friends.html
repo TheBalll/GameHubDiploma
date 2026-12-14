@@ -17,7 +17,12 @@
             <h1>My Friends</h1>
 
             <p class="friends-page-description">
-                Stay connected with your gaming friends.
+                {% if complete_demo %}
+                    Open a friend's profile and expand Gaming Compatibility to compare shared games.
+                    Both demo accounts must allow sharing.
+                {% else %}
+                    Stay connected with your gaming friends.
+                {% endif %}
             </p>
         </div>
     </div>

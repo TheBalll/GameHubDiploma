@@ -22,7 +22,7 @@
         {% if steam_account %}
             <div data-steam-connection-details>
                 <dl class="steam-integration-details steam-connection-details">
-                    <div><dt>Steam ID</dt><dd>{{ steam_account.steam_id }}</dd></div>
+                    <div><dt>{% if complete_demo %}Simulated account{% else %}Steam ID{% endif %}</dt><dd>{{ steam_account.steam_id }}</dd></div>
                     <div><dt>Connected on</dt><dd>{{ steam_account.connected_at|date:"M j, Y" }}</dd></div>
                 </dl>
                 <div class="steam-integration-actions">
@@ -32,8 +32,10 @@
                         <input type="hidden" name="enabled" value="{% if steam_sync.auto_sync_enabled %}false{% else %}true{% endif %}">
                         <button type="submit" class="steam-integration-button" data-steam-toggle>{% if steam_sync.auto_sync_enabled %}Disable Auto Sync{% else %}Enable Auto Sync{% endif %}</button>
                     </form>
+                    {% if not complete_demo %}
                     <a class="steam-integration-button" href="https://steamcommunity.com/profiles/{{ steam_account.steam_id }}/"
                        target="_blank" rel="noopener noreferrer">View Steam Profile</a>
+                    {% endif %}
                     <button type="button" class="steam-integration-button" data-steam-disconnect-open>Disconnect Steam</button>
                 </div>
             </div>
@@ -71,6 +73,8 @@
                     </form>
                 </div>
             </dialog>
+        {% elif complete_demo %}
+            <p>This offline demo cannot connect a real account. Restart the demo to restore simulated connections.</p>
         {% else %}
             <form method="post" action="{% url 'steam_connect' %}" class="steam-connect-form">
                 {% csrf_token %}

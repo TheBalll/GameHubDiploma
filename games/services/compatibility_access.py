@@ -11,6 +11,7 @@ from games.models import (
 )
 
 from .database import serialized_write
+from .community_access import demo_viewer as verified_viewer
 
 Mode = UserProfile.CompatibilitySharingMode
 
@@ -30,6 +31,8 @@ def _isolated_database():
 
 
 def demo_viewer(request):
+    if getattr(settings, "COMMUNITY_DEMO", None) is not None and not verified_viewer(request):
+        return False
     if (
         not settings.DEBUG
         or not request.user.is_authenticated
@@ -48,11 +51,18 @@ def demo_viewer(request):
 
 
 def demo_pair(request, friend_id):
-    return (
+    allowed = (
         demo_viewer(request)
         and friend_id in settings.COMPATIBILITY_DEMO_USER_IDS
         and friend_id != request.user.pk
     )
+    demo = getattr(settings, "COMMUNITY_DEMO", None)
+    if not allowed or demo is None:
+        return allowed
+    account = demo.accounts.get(friend_id)
+    return bool(account and UserProfile.objects.filter(
+        user_id=friend_id, user__username=account.username, user__is_active=True,
+    ).exists())
 
 
 def _between(first, second, *, outgoing, incoming):

@@ -193,7 +193,8 @@ def upcoming_data(request):
     form = UpcomingQuery(request.GET)
     if not form.is_valid():
         return JsonResponse({"status": "invalid_query", "errors": form.errors.get_json_data()}, status=400)
-    if demo_runtime(request):
+    demo = demo_runtime(request)
+    if demo and not getattr(demo, "complete", False):
         return JsonResponse({"status": "offline_demo"})
     data = form.cleaned_data
     announced = data["mode"] == "announced"

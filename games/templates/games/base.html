@@ -27,6 +27,7 @@
             <span class="logo-text">GameHub</span>
         </a>
 
+        {% if not complete_demo or user.is_authenticated %}
         <!-- NAVIGATION LINKS -->
         <div class="nav-links">
 
@@ -82,7 +83,7 @@
 
                         <a href="{% url 'my_friends' %}"
                            class="{% if request.resolver_match.url_name == 'my_friends' %}active{% endif %}">
-                            My Friends
+                            My Friends{% if complete_demo %} &amp; Compatibility{% endif %}
                         </a>
 
                         <a href="{% url 'find_friends' %}"
@@ -137,6 +138,9 @@
 
             </div>
 
+            {% else %}
+            <div class="nav-right">
+            {% endif %}
             <!-- USER ACCOUNT -->
             {% if user.is_authenticated %}
 
@@ -232,6 +236,14 @@
                         <a href="{% url 'steam_settings' %}" class="profile-menu-link">
                             <span>Connected Accounts</span>
                         </a>
+                        {% if complete_demo %}
+                            {% if user.steam_account %}
+                                <a href="{% url 'steam_library' %}" class="profile-menu-link">Steam Library</a>
+                            {% endif %}
+                            {% if user.is_staff %}
+                                <a href="{% url 'admin:index' %}" class="profile-menu-link">Django Admin</a>
+                            {% endif %}
+                        {% endif %}
 
                         <div class="profile-menu-divider"></div>
 
@@ -285,6 +297,11 @@
 
     <!-- PAGE CONTENT -->
     <main>
+        {% if complete_demo %}
+        <div class="demo-notice">
+            <strong>Offline demo</strong> Fictional accounts, games and events. Steam and IGDB are simulated.
+        </div>
+        {% endif %}
         {% block content %}
         {% endblock %}
     </main>
@@ -308,9 +325,13 @@
             <div class="footer-links">
 
                 <a href="{% url 'home' %}">Home</a>
+                {% if not complete_demo or user.is_authenticated %}
                 <a href="{% url 'games_list' %}">Games</a>
+                {% endif %}
                 {% if community_demo_available %}<a href="{% url 'community:catalog' %}">Communities</a>{% endif %}
-                <a href="#">About</a>
+                {% if complete_demo %}
+                    {% if user.is_authenticated %}<a href="{% url 'teammates:discover' %}">Teammates</a>{% endif %}
+                {% else %}<a href="#">About</a>{% endif %}
 
             </div>
 

@@ -14,7 +14,11 @@
         <div><dt>Auto Sync</dt><dd data-steam-auto>{% if steam_sync.auto_sync_enabled %}Enabled{% else %}Disabled{% endif %}</dd></div>
     </dl>
     <p class="steam-integration-note" data-steam-connected {% if not steam_sync.connected %}hidden{% endif %}>
-        Only titles shared through the Steam API can be synced.
+        {% if complete_demo %}
+            Sync uses fictional games and playtime stored in this temporary demo.
+        {% else %}
+            Only titles shared through the Steam API can be synced.
+        {% endif %}
     </p>
     <div class="steam-integration-feedback">
         <span class="steam-integration-spinner" aria-hidden="true"></span>
@@ -32,6 +36,6 @@
     </div>
     {% if not steam_managed_here %}
         <a class="steam-integration-button steam-integration-primary" data-steam-disconnected
-           {% if steam_sync.connected %}hidden{% endif %} href="{% url 'steam_settings' %}">Connect Steam</a>
+           {% if steam_sync.connected %}hidden{% endif %} href="{% url 'steam_settings' %}">{% if complete_demo %}Connected Accounts{% else %}Connect Steam{% endif %}</a>
     {% endif %}
 </section>

@@ -9,6 +9,7 @@
 
 {% block content %}
 <section id="upcoming-games" class="upcoming upcoming-page" data-upcoming
+         {% if complete_demo %}data-simulated-interest="true"{% endif %}
          {% if announced %}data-mode="announced"{% endif %}
          data-url="{% url 'upcoming_data' %}" data-login-url="{% url 'login' %}"
          aria-labelledby="upcoming-title">
@@ -18,7 +19,9 @@
             <a href="{% url 'upcoming' %}"{% if not announced %} aria-current="page"{% endif %}>Upcoming Releases</a>
             <a href="{% url 'upcoming' %}?mode=announced"{% if announced %} aria-current="page"{% endif %}>Announced Games</a>
         </nav>
-        {% if announced %}
+        {% if announced and complete_demo %}
+            <p>These fictional games are planned, with no release date set yet.</p>
+        {% elif announced %}
             <p>IGDB lists these games with a planned release and an official site or Steam page. No release date has been set in IGDB yet.</p>
         {% else %}
             <p>Explore upcoming releases over the next two years. Months, quarters and years are estimates.</p>

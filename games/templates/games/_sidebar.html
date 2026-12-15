@@ -1,0 +1,113 @@
+{% load static %}
+
+<aside class="gh-sidebar gh-theme">
+    <a class="gh-brand" href="{% url 'home' %}" aria-label="GameHub home" title="GameHub home">
+        <img class="gh-brand-mark" src="{% static 'games/favicon.svg' %}" width="36" height="36" alt="">
+        <span class="gh-nav-label">GameHub</span>
+    </a>
+    <nav id="dashboard-navigation" class="gh-sidebar-nav" aria-label="Main navigation">
+        {% with route=request.resolver_match.url_name namespace=request.resolver_match.namespace page=request.resolver_match.kwargs.page %}
+            {% url 'home' as home_url %}
+            <section class="gh-nav-group" aria-labelledby="nav-discover">
+                <h2 id="nav-discover" class="gh-nav-group-title">Discover</h2>
+                {% if route == 'home' %}
+                    {% include "games/_dashboard_link.html" with href=home_url label="Home" icon="home" active=True only %}
+                {% else %}
+                    {% include "games/_dashboard_link.html" with href=home_url label="Home" icon="home" only %}
+                {% endif %}
+                {% if not complete_demo or user.is_authenticated %}
+                    {% url 'games_list' as catalog_url %}
+                    {% url 'upcoming' as upcoming_url %}
+                    {% if route == 'games_list' or route == 'search_results' or route == 'game_detail' or route == 'recommended_igdb_details' %}
+                        {% include "games/_dashboard_link.html" with href=catalog_url label="Explore Games" icon="discover" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=catalog_url label="Explore Games" icon="discover" only %}
+                    {% endif %}
+                    {% if route == 'upcoming' %}
+                        {% include "games/_dashboard_link.html" with href=upcoming_url label="Upcoming Games" icon="calendar" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=upcoming_url label="Upcoming Games" icon="calendar" only %}
+                    {% endif %}
+                {% endif %}
+            </section>
+            {% if user.is_authenticated %}
+                {% url 'library' as library_url %}
+                {% url 'steam_library' as steam_url %}
+                <section class="gh-nav-group" aria-labelledby="nav-collection">
+                    <h2 id="nav-collection" class="gh-nav-group-title">My Collection</h2>
+                    {% if route == 'library' %}
+                        {% include "games/_dashboard_link.html" with href=library_url label="My Library" icon="library" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=library_url label="My Library" icon="library" only %}
+                    {% endif %}
+                    {% if route == 'steam_library' %}
+                        {% include "games/_dashboard_link.html" with href=steam_url label="Steam Library" icon="steam" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=steam_url label="Steam Library" icon="steam" only %}
+                    {% endif %}
+                </section>
+                {% url 'my_friends' as friends_url %}
+                <section class="gh-nav-group" aria-labelledby="nav-community">
+                    <h2 id="nav-community" class="gh-nav-group-title">Community</h2>
+                    {% if route == 'my_friends' or route == 'find_friends' or route == 'friend_requests_page' or route == 'public_profile' %}
+                        {% include "games/_dashboard_link.html" with href=friends_url label="Friends" icon="team" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=friends_url label="Friends" icon="team" only %}
+                    {% endif %}
+                    {% if presentation_available %}
+                        {% url 'presentation_continue' 'communities/' as communities_url %}
+                        {% url 'presentation_continue' 'teammates/' as teammates_url %}
+                        {% url 'presentation_continue' 'friends/' as compatibility_url %}
+                        {% if page|slice:":12" == 'communities/' %}
+                            {% include "games/_dashboard_link.html" with href=communities_url label="Communities" icon="community" active=True only %}
+                        {% else %}
+                            {% include "games/_dashboard_link.html" with href=communities_url label="Communities" icon="community" only %}
+                        {% endif %}
+                        {% if page|slice:":10" == 'teammates/' %}
+                            {% include "games/_dashboard_link.html" with href=teammates_url label="Teammates" icon="team" active=True only %}
+                        {% else %}
+                            {% include "games/_dashboard_link.html" with href=teammates_url label="Teammates" icon="team" only %}
+                        {% endif %}
+                        {% if page|slice:":8" == 'friends/' or page|slice:":14" == 'compatibility/' or page|slice:":6" == 'users/' %}
+                            {% include "games/_dashboard_link.html" with href=compatibility_url label="Gaming Compatibility" icon="compatibility" active=True only %}
+                        {% else %}
+                            {% include "games/_dashboard_link.html" with href=compatibility_url label="Gaming Compatibility" icon="compatibility" only %}
+                        {% endif %}
+                    {% else %}
+                        {% if community_demo_available %}
+                            {% url 'community:catalog' as communities_url %}
+                            {% if namespace == 'community' %}
+                                {% include "games/_dashboard_link.html" with href=communities_url label="Communities" icon="community" active=True only %}
+                            {% else %}
+                                {% include "games/_dashboard_link.html" with href=communities_url label="Communities" icon="community" only %}
+                            {% endif %}
+                        {% endif %}
+                        {% if teammates_demo_available %}
+                            {% url 'teammates:discover' as teammates_url %}
+                            {% if namespace == 'teammates' %}
+                                {% include "games/_dashboard_link.html" with href=teammates_url label="Teammates" icon="team" active=True only %}
+                            {% else %}
+                                {% include "games/_dashboard_link.html" with href=teammates_url label="Teammates" icon="team" only %}
+                            {% endif %}
+                        {% endif %}
+                    {% endif %}
+                </section>
+                {% url 'profile' as profile_url %}
+                {% url 'steam_settings' as settings_url %}
+                <section class="gh-nav-group" aria-labelledby="nav-account">
+                    <h2 id="nav-account" class="gh-nav-group-title">Account</h2>
+                    {% if route == 'profile' or route == 'edit_profile' %}
+                        {% include "games/_dashboard_link.html" with href=profile_url label="My Profile" icon="profile" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=profile_url label="My Profile" icon="profile" only %}
+                    {% endif %}
+                    {% if route == 'steam_settings' %}
+                        {% include "games/_dashboard_link.html" with href=settings_url label="Settings" icon="settings" active=True only %}
+                    {% else %}
+                        {% include "games/_dashboard_link.html" with href=settings_url label="Settings" icon="settings" only %}
+                    {% endif %}
+                </section>
+            {% endif %}
+        {% endwith %}
+    </nav>
+</aside>

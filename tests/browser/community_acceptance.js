@@ -216,7 +216,7 @@ async function main(config) {
         await seen("Veliko Tarnovo Gaming");
         pass(1, "Communities Catalog");
 
-        await fill("input[name=q]", "Varna");
+        await fill(".community-filters input[name=q]", "Varna");
         await select("select[name=city]", "Varna");
         await click(".community-filters button", "Search");
         await gone("Sofia Gaming");
@@ -247,7 +247,7 @@ async function main(config) {
         pass(5, "Leave Community");
 
         await navigate(interests);
-        await fill("input[name=q]", "Amber");
+        await fill(".community-filters input[name=q]", "Amber");
         await click(".community-filters button", "Find games");
         await seen("Amber Quest");
         await action("Add interest", "Interest saved.");
@@ -417,7 +417,7 @@ async function main(config) {
         await login(player, "/communities/");
         await call("Fetch.enable", { patterns: [{ urlPattern: config.origin + "/communities/?*" }] });
         networkFault = { search: "q=Varna" };
-        await fill("input[name=q]", "Varna");
+        await fill(".community-filters input[name=q]", "Varna");
         await click(".community-filters button", "Search");
         await seen("Loading", "[data-community-status]");
         await seen("Could not load this section.", "[data-community-error]");
@@ -441,7 +441,7 @@ async function main(config) {
         await navigate("/games/2/");
         await seen("Star Foundry", "body");
         await until("document.querySelector('.game-detail-cover img')?.naturalWidth > 0", "approved game artwork");
-        await click(".nav-links a", "My Library");
+        await click("#dashboard-navigation a", "My Library");
         await seen("Star Foundry", "body");
         await seen("Astral Switchyard", "body");
         send({ progress: "PASS G.12 explained recommendations and recommended-game Plan to Play" });

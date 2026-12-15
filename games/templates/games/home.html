@@ -6,132 +6,59 @@
 {% block title %}Discover Games | GameHub{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}">
+<link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}?v=modern-dark">
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
-{% if complete_demo %}<style>.gh-home .gh-hero::before { background-image: none; }</style>{% endif %}
 {% endblock %}
 
 {% block content %}
 
-<div class="gh-home">
+<div class="gh-home gh-theme">
 
-    
- <!-- DYNAMIC FEATURED GAME -->
- <section class="gh-hero">
-
-    {% with cover=featured_game.background_image|visible_game_cover:community_demo_available %}
-    {% if cover %}
-
-        <!-- DYNAMIC BACKGROUND -->
-        <img
-            src="{{ cover }}"
-            alt=""
-            class="gh-hero-background"
-        >
-
-        <!-- FEATURED GAME POSTER -->
-        <div class="gh-hero-poster">
-            <img
-                src="{{ cover }}"
-                alt="{{ featured_game.title }} cover"
-            >
-        </div>
-
-    {% endif %}
-    {% endwith %}
-
-    <!-- HERO CONTENT -->
-    <div class="gh-hero-content">
-
-        <p class="gh-eyebrow">
-            <span class="gh-live-dot"></span>
-            FEATURED GAME
-        </p>
-
+    <section class="gh-hero gh-panel" aria-labelledby="featured-game-title">
         {% if featured_game %}
-
-            <!-- DYNAMIC GAME TITLE -->
-            <h1 class="gh-hero-game-title">
-                {{ featured_game.title }}
-            </h1>
-
-            <!-- DYNAMIC GAME DESCRIPTION -->
-            <p class="gh-hero-description">
-                {{ featured_game.description|default:"Discover this game on GameHub."|truncatewords:35 }}
-            </p>
-
-            <!-- GAME METADATA -->
-            <div class="gh-hero-meta">
-
-                {% if featured_game.genre %}
-                    <span class="gh-hero-genre">
-                        {{ featured_game.genre|truncatechars:45 }}
-                    </span>
+            {% with cover=featured_game.background_image|visible_game_cover:community_demo_available %}
+                {% if cover %}
+                    <img class="gh-hero-backdrop" src="{{ cover }}" alt="">
+                    <div class="gh-hero-poster" aria-hidden="true">
+                        <span class="gh-image-fallback">Cover unavailable</span>
+                        <img src="{{ cover }}" alt="">
+                    </div>
                 {% endif %}
-
-                {% if featured_game.release_year %}
-                    <span class="gh-hero-year">
-                        {{ featured_game.release_year }}
-                    </span>
-                {% endif %}
-
-            </div>
-
-            <!-- HERO ACTIONS -->
-            <div class="gh-hero-actions">
-
-                <a
-                    href="{% url 'game_detail' featured_game.id %}"
-                    class="gh-button gh-button-primary"
-                >
-                    View Game
-                    <span aria-hidden="true">↗</span>
-                </a>
-
-                <a
-                    href="{% url 'games_list' %}"
-                    class="gh-button gh-button-secondary"
-                >
-                    Explore Games
-                    <span aria-hidden="true">→</span>
-                </a>
-
-            </div>
-
-        {% else %}
-
-            <!-- FALLBACK WHEN DATABASE IS EMPTY -->
-            <h1>
-                Discover your next
-                <span>favorite game.</span>
-            </h1>
-
-            <p class="gh-hero-description">
-                Explore incredible worlds, discover new games
-                and connect with players.
-            </p>
-
-            <div class="gh-hero-actions">
-
-                <a
-                    href="{% url 'games_list' %}"
-                    class="gh-button gh-button-primary"
-                >
-                    Explore Games
-                </a>
-
-            </div>
-
+            {% endwith %}
         {% endif %}
 
-        <p class="gh-hero-footnote">
-            Discover games. Connect gamers.
-        </p>
-
-    </div>
-
- </section>
-
+        <div class="gh-hero-content">
+            {% if featured_game %}
+                <p class="gh-eyebrow">Featured Game</p>
+                <h1 id="featured-game-title">{{ featured_game.title }}</h1>
+                <p class="gh-hero-description">
+                    {{ featured_game.description|default:"Discover this game on GameHub."|truncatewords:35 }}
+                </p>
+                {% if featured_game.genre or featured_game.release_year %}
+                    <div class="gh-hero-meta">
+                        {% if featured_game.genre %}
+                            <span class="gh-hero-genre gh-badge">{{ featured_game.genre|truncatechars:90 }}</span>
+                        {% endif %}
+                        {% if featured_game.release_year %}
+                            <span class="gh-hero-year">{{ featured_game.release_year }}</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <div class="gh-hero-actions">
+                    <a href="{% url 'game_detail' featured_game.id %}" class="gh-button-ui gh-button-ui--primary">
+                        View Game <span aria-hidden="true">&rarr;</span>
+                    </a>
+                    <a href="{% url 'games_list' %}" class="gh-button-ui">Explore Games</a>
+                </div>
+            {% else %}
+                <h1 id="featured-game-title">Discover your next favorite game.</h1>
+                <p class="gh-hero-description">Browse the catalog, read reviews, and build your game library.</p>
+                <div class="gh-hero-actions">
+                    <a href="{% url 'games_list' %}" class="gh-button-ui gh-button-ui--primary">Explore Games</a>
+                </div>
+            {% endif %}
+        </div>
+    </section>
 
     <!-- QUICK ACCESS -->
     <nav class="gh-shortcuts" aria-label="Explore GameHub">
@@ -139,10 +66,8 @@
         <!-- DISCOVER GAMES -->
         <a
             href="{% url 'games_list' %}"
-            class="gh-shortcut gh-shortcut-purple"
+            class="gh-shortcut gh-panel"
         >
-
-            <span class="gh-shortcut-symbol">01</span>
 
             <span class="gh-shortcut-copy">
                 <strong>Discover Games</strong>
@@ -158,10 +83,8 @@
             <!-- MY LIBRARY -->
             <a
                 href="{% url 'library' %}"
-                class="gh-shortcut gh-shortcut-cyan"
+                class="gh-shortcut gh-panel"
             >
-
-                <span class="gh-shortcut-symbol">02</span>
 
                 <span class="gh-shortcut-copy">
                     <strong>My Library</strong>
@@ -175,10 +98,8 @@
             <!-- FIND GAMERS -->
             <a
                 href="{% if presentation_available %}{% url 'presentation_continue' 'friends/' %}{% else %}{% url 'find_friends' %}{% endif %}"
-                class="gh-shortcut gh-shortcut-pink"
+                class="gh-shortcut gh-panel"
             >
-
-                <span class="gh-shortcut-symbol">03</span>
 
                 <span class="gh-shortcut-copy">
                     {% if presentation_available %}
@@ -199,10 +120,8 @@
             <!-- LOGIN TO LIBRARY -->
             <a
                 href="{% url 'login' %}"
-                class="gh-shortcut gh-shortcut-cyan"
+                class="gh-shortcut gh-panel"
             >
-
-                <span class="gh-shortcut-symbol">02</span>
 
                 <span class="gh-shortcut-copy">
                     <strong>My Library</strong>
@@ -216,10 +135,8 @@
             <!-- JOIN GAMEHUB -->
             <a
                 href="{% url 'register' %}"
-                class="gh-shortcut gh-shortcut-pink"
+                class="gh-shortcut gh-panel"
             >
-
-                <span class="gh-shortcut-symbol">03</span>
 
                 <span class="gh-shortcut-copy">
                     <strong>Find Gamers</strong>
@@ -286,7 +203,7 @@
                     <!-- GAME CARD -->
                     <a
                         href="{% url 'game_detail' game.id %}"
-                        class="gh-game-tile"
+                        class="gh-panel gh-game-tile"
                     >
 
                         <!-- GAME COVER -->
@@ -362,7 +279,7 @@
         {% else %}
 
             <!-- EMPTY CATALOG -->
-            <div class="gh-empty">
+            <div class="gh-state gh-state--empty">
 
                 The catalog is empty.
                 Add games in Django Admin to see them here.
@@ -403,7 +320,7 @@
                     <!-- COMMUNITY GAME CARD -->
                     <a
                         href="{% url 'game_detail' game.id %}"
-                        class="gh-pick"
+                        class="gh-pick gh-panel"
                     >
 
                         <!-- GAME IMAGE -->
@@ -468,7 +385,7 @@
     {% endif %}
 
     <!-- COMMUNITY CALL TO ACTION -->
-    <section class="gh-community-cta">
+    <section class="gh-community-cta gh-panel">
 
         <div>
 
@@ -492,7 +409,7 @@
 
             <a
                 href="{% url 'my_friends' %}"
-                class="gh-button gh-button-primary"
+                class="gh-button-ui gh-button-ui--primary"
             >
                 My Friends ↗
             </a>
@@ -501,7 +418,7 @@
 
             <a
                 href="{% url 'register' %}"
-                class="gh-button gh-button-primary"
+                class="gh-button-ui gh-button-ui--primary"
             >
                 Create Account ↗
             </a>
@@ -515,6 +432,7 @@
 {% if user.is_authenticated %}
     <script src="{% static 'games/js/recommendations.js' %}?v=match-explanation" defer></script>
 {% endif %}
+<script src="{% static 'games/js/home-hero.js' %}" defer></script>
 <script src="{% static 'games/js/upcoming.js' %}" defer></script>
 
 {% endblock %}

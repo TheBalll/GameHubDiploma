@@ -10,8 +10,10 @@
     <title>{% block title %}GameHub{% endblock %}</title>
 
     <link rel="icon" type="image/svg+xml" href="{% static 'games/favicon.svg' %}">
-    <link rel="stylesheet" href="{% static 'games/css/style.css' %}?v=similar-game-rows">
-    <link rel="stylesheet" href="{% static 'games/css/navbar-redesign.css' %}?v=desktop-profile-fit">
+    <link rel="stylesheet" href="{% static 'games/css/style.css' %}?v=similar-game-rows-dashboard">
+    <link rel="stylesheet" href="{% static 'games/css/design-system.css' %}?v=dark">
+    <link rel="stylesheet" href="{% static 'games/css/navbar-redesign.css' %}?v=dark">
+    <script src="{% static 'games/js/dashboard-shell.js' %}?v=1"></script>
     {% if presentation_available %}
         <script src="{% static 'games/js/presentation.js' %}?v=presentation-navigation" data-placeholder="{% static 'games/cover-placeholder.svg' %}"></script>
     {% endif %}
@@ -23,415 +25,48 @@
 
 <body>
 
-    <!-- NAVBAR -->
-    <nav class="navbar{% if teammates_demo_available or presentation_available %} navbar-teammates-demo{% endif %}">
-
-        <a href="{% url 'home' %}" class="logo">
-            <span class="logo-icon">G</span>
-            <span class="logo-text">GameHub</span>
-        </a>
-
-        {% if not complete_demo or user.is_authenticated %}
-        <!-- NAVIGATION LINKS -->
-        <div class="nav-links">
-
-            <a href="{% url 'home' %}"
-               class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">
-                Home
-            </a>
-
-            <a href="{% url 'games_list' %}"
-               class="{% if request.resolver_match.url_name == 'games_list' %}active{% endif %}">
-                Games
-            </a>
-
-            <a href="{% url 'upcoming' %}"{% if request.resolver_match.url_name == 'upcoming' %} class="active" aria-current="page"{% endif %}>
-                Upcoming
-            </a>
-
-            <!-- FRIENDS DROPDOWN -->
-            {% if user.is_authenticated %}
-
-                <div class="friends-nav-dropdown" id="friendsNavDropdown">
-
-                    <button
-                        type="button"
-                        class="friends-nav-button {% if request.resolver_match.url_name == 'my_friends' or request.resolver_match.url_name == 'find_friends' or request.resolver_match.url_name == 'friend_requests_page' %}active{% endif %}"
-                        id="friendsNavButton"
-                        aria-expanded="false"
-                        aria-controls="friendsNavMenu"
-                        aria-haspopup="true"
-                    >
-                        Friends
-
-                        <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="m6 9 6 6 6-6"/>
-                        </svg>
-                    </button>
-
-                    <div
-                        class="friends-nav-menu"
-                        id="friendsNavMenu"
-                        hidden
-                    >
-
-                        <a href="{% url 'my_friends' %}"
-                           class="{% if request.resolver_match.url_name == 'my_friends' %}active{% endif %}">
-                            My Friends{% if complete_demo %} &amp; Compatibility{% endif %}
-                        </a>
-
-                        {% if presentation_available %}
-                            <a href="{% url 'presentation_continue' 'friends/' %}">Gaming Compatibility · Demo Data</a>
-                        {% endif %}
-                        <a href="{% url 'find_friends' %}"
-                           class="{% if request.resolver_match.url_name == 'find_friends' %}active{% endif %}">
-                            Find Friends
-                        </a>
-
-                        <a href="{% url 'friend_requests_page' %}"
-                           class="{% if request.resolver_match.url_name == 'friend_requests_page' %}active{% endif %}">
-                           Friend Requests
-                        </a>
-
-                    </div>
-
-                </div>
-
-            {% endif %}
-
-            {% if presentation_available %}
-                <a href="{% url 'presentation_continue' 'communities/' %}" class="nav-community">Communities</a>
-                <a href="{% url 'presentation_continue' 'teammates/' %}">Teammates</a>
-            {% elif community_demo_available %}
-                <a href="{% url 'community:catalog' %}" class="nav-community{% if request.resolver_match.namespace == 'community' %} active{% endif %}">Communities</a>
-            {% endif %}
-            {% if teammates_demo_available %}
-                <a href="{% url 'teammates:discover' %}"{% if request.resolver_match.namespace == 'teammates' %} class="active"{% endif %}>Teammates</a>
-            {% endif %}
-
-            <a href="{% url 'library' %}"
-               class="{% if request.resolver_match.url_name == 'library' %}active{% endif %}">
-                My Library
-            </a>
-
-        </div>
-
-        <!-- RIGHT SIDE -->
-        <div class="nav-right">
-
-            <!-- SEARCH -->
-            <div class="search-container">
-
-                <input
-                    type="text"
-                    class="search-bar"
-                    id="game-search"
-                    placeholder="Search games..."
-                    autocomplete="off"
-                    aria-label="Search games"
-                >
-
-                <div
-                    id="search-results"
-                    class="search-results"
-                ></div>
-
-            </div>
-
-            {% else %}
-            <div class="nav-right">
-            {% endif %}
-            <!-- USER ACCOUNT -->
-            {% if user.is_authenticated %}
-
-                <div class="profile-dropdown" id="profileDropdown">
-
-                    <button
-                        type="button"
-                        class="nav-profile"
-                        id="profileDropdownButton"
-                        aria-expanded="false"
-                        aria-controls="profileDropdownMenu"
-                        aria-haspopup="true"
-                    >
-
-                        <!-- PROFILE AVATAR -->
-                        <span class="nav-profile-avatar">
-
-                            {% if user.profile.avatar %}
-
-                                <img
-                                    src="{{ user.profile.avatar.url }}"
-                                    alt="{{ user.profile.profile_name|default:user.username }}'s profile picture"
-                                    class="nav-profile-avatar-image"
-                                >
-
-                            {% elif user.profile.profile_name %}
-
-                                {{ user.profile.profile_name|first|upper }}
-
-                            {% else %}
-
-                                {{ user.username|first|upper }}
-
-                            {% endif %}
-
-                        </span>
-
-                        <!-- PROFILE NAME -->
-                        <span class="nav-profile-name">
-                            {{ teammates_viewer_label|default:user.profile.profile_name|default:user.username }}
-                        </span>
-
-                        <!-- DROPDOWN ARROW -->
-                        <svg
-                            class="nav-profile-arrow"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="m6 9 6 6 6-6"/>
-                        </svg>
-
-                    </button>
-
-                    <!-- PROFILE DROPDOWN MENU -->
-                    <div
-                        class="profile-dropdown-menu"
-                        id="profileDropdownMenu"
-                        hidden
-                    >
-
-                        <!-- MY PROFILE -->
-                        <a
-                            href="{% url 'profile' %}"
-                            class="profile-menu-link"
-                        >
-
-                            <svg
-                                width="18"
-                                height="18"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                aria-hidden="true"
-                            >
-                                <circle cx="12" cy="8" r="4"/>
-                                <path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
-                            </svg>
-
-                            <span>My Profile</span>
-
-                        </a>
-
-                        <a href="{% url 'steam_settings' %}" class="profile-menu-link">
-                            <span>Connected Accounts</span>
-                        </a>
-                        {% if complete_demo or presentation_available %}
-                            {% if user.steam_account %}
-                                <a href="{% url 'steam_library' %}" class="profile-menu-link">Steam Library</a>
-                            {% endif %}
-                            {% if user.is_staff %}
-                                <a href="{% url 'admin:index' %}" class="profile-menu-link">Django Admin</a>
-                            {% endif %}
-                        {% endif %}
-
-                        <div class="profile-menu-divider"></div>
-
-                        <!-- LOGOUT -->
-                        <form method="post" action="{% url 'logout' %}">
-                            {% csrf_token %}
-                            <button
-                                type="submit"
-                                class="profile-menu-link profile-dropdown-logout"
-                            >
-                                <svg
-                                    width="18"
-                                    height="18"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                                    <path d="m16 17 5-5-5-5"/>
-                                    <path d="M21 12H9"/>
-                                </svg>
-                                <span>Logout</span>
-                            </button>
-                        </form>
-
-                    </div>
-
-                </div>
-
-            {% else %}
-
-                <a href="{% url 'login' %}" class="login-btn">
-                    Login
-                </a>
-
-                {% if not teammates_local_demo %}
-                <a href="{% url 'register' %}" class="register-btn">
-                    Register
-                </a>
-                {% endif %}
-
-            {% endif %}
-
-        </div>
-
-    </nav>
-
-    <!-- PAGE CONTENT -->
-    <main>
-        {% if complete_demo %}
-        <div class="demo-notice">
-            <strong>Offline demo</strong> Fictional accounts, games and events. Steam and IGDB are simulated.
-        </div>
-        {% endif %}
-        {% block content %}
-        {% endblock %}
-    </main>
-
-    <!-- FOOTER -->
-    <footer class="footer">
-
-        <div class="footer-content">
-
-            <div class="footer-about">
-
-                <h2>GameHub</h2>
-
-                <p>
-                    Discover games, share your reviews
-                    and connect with other gamers.
-                </p>
-
-            </div>
-
-            <div class="footer-links">
-
-                <a href="{% url 'home' %}">Home</a>
+    <a class="gh-skip-link" href="#main-content">Skip to content</a>
+    <div class="gh-shell">
+        {% include "games/_sidebar.html" %}
+        <div class="gh-shell-content">
+            <header class="gh-site-header gh-theme">
+                <button class="gh-button-ui gh-sidebar-toggle" type="button" data-sidebar-toggle hidden
+                        aria-label="Collapse sidebar" title="Collapse sidebar"
+                        aria-expanded="true" aria-controls="dashboard-navigation">
+                    <span aria-hidden="true">&#8676;</span>
+                </button>
                 {% if not complete_demo or user.is_authenticated %}
-                <a href="{% url 'games_list' %}">Games</a>
+                    <form class="gh-global-search" role="search" aria-label="Global search" action="{% url 'search_results' %}">
+                        <input type="search" class="gh-control" id="game-search" name="q" placeholder="Search games"
+                               autocomplete="off" aria-label="Search games">
+                        <div id="search-results" class="search-results gh-popover"></div>
+                    </form>
                 {% endif %}
-                {% if community_demo_available %}<a href="{% url 'community:catalog' %}">Communities</a>{% endif %}
+                <div class="gh-account">
+                    {% include "games/_account_menu.html" %}
+                </div>
+            </header>
+            <main id="main-content" class="gh-main" tabindex="-1">
                 {% if complete_demo %}
-                    {% if user.is_authenticated %}<a href="{% url 'teammates:discover' %}">Teammates</a>{% endif %}
+                    <div class="demo-notice">
+                        <strong>Offline demo</strong> Fictional accounts, games and events. Steam and IGDB are simulated.
+                    </div>
                 {% endif %}
-
-            </div>
-
+                {% block content %}{% endblock %}
+            </main>
+            <footer class="gh-site-footer gh-theme">
+                <span><strong>GameHub</strong> <small>&copy; 2026</small></span>
+                <nav aria-label="Footer navigation">
+                    <a href="{% url 'home' %}">Home</a>
+                    {% if not complete_demo or user.is_authenticated %}
+                        <a href="{% url 'games_list' %}">Explore Games</a>
+                    {% endif %}
+                </nav>
+            </footer>
         </div>
+    </div>
 
-        <div class="footer-bottom">
-            <p>&copy; 2026 GameHub. All rights reserved.</p>
-        </div>
-
-    </footer>
-
-    <!-- SEARCH SCRIPT -->
-    <script src="{% static 'games/js/search.js' %}"></script>
-
-    <!-- NAVIGATION DROPDOWNS SCRIPT -->
-    <script>
-
-        // Initialize an accessible dropdown menu
-        function initializeDropdown(containerId, buttonId, menuId) {
-
-            const container = document.getElementById(containerId);
-            const button = document.getElementById(buttonId);
-            const menu = document.getElementById(menuId);
-
-            if (!container || !button || !menu) {
-                return null;
-            }
-
-            function closeDropdown() {
-                menu.hidden = true;
-                button.setAttribute("aria-expanded", "false");
-                container.classList.remove("open");
-            }
-
-            button.addEventListener("click", function () {
-
-                const isOpen = !menu.hidden;
-
-                document.dispatchEvent(
-                    new CustomEvent("gamehub:close-dropdowns")
-                );
-
-                if (!isOpen) {
-                    menu.hidden = false;
-                    button.setAttribute("aria-expanded", "true");
-                    container.classList.add("open");
-                }
-
-            });
-
-            document.addEventListener("click", function (event) {
-
-                if (!container.contains(event.target)) {
-                    closeDropdown();
-                }
-
-            });
-
-            document.addEventListener("keydown", function (event) {
-
-                if (event.key === "Escape" && !menu.hidden) {
-                    closeDropdown();
-                    button.focus();
-                }
-
-            });
-
-            document.addEventListener(
-                "gamehub:close-dropdowns",
-                closeDropdown
-            );
-
-            return closeDropdown;
-        }
-
-        // Initialize profile dropdown
-        initializeDropdown(
-            "profileDropdown",
-            "profileDropdownButton",
-            "profileDropdownMenu"
-        );
-
-        // Initialize friends dropdown
-        initializeDropdown(
-            "friendsNavDropdown",
-            "friendsNavButton",
-            "friendsNavMenu"
-        );
-
-    </script>
+    <script src="{% static 'games/js/search.js' %}" defer></script>
 
     {% block steam_integration %}
     {% if steam_sync or request.session.steam_login_sync_pending or request.session.steam_initial_sync_pending or request.session.steam_enrichment_pending %}

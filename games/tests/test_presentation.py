@@ -58,6 +58,28 @@ class LocalPresentationTests(TestCase):
             self.assertEqual(self.client.post("/sandbox/teammates/create/").status_code, 403)
             exchange.assert_not_called()
 
+    @override_settings(GAMEHUB_PRESENTATION=False)
+    def test_dashboard_links_respect_authentication_and_staff_permissions(self):
+        guest = self.client.get('/')
+        for path in ('/games/', '/upcoming/', '/login/', '/register/'):
+            self.assertContains(guest, f'href="{path}"')
+        for path in ('/steam/library/', '/library/', '/profile/', '/admin/'):
+            self.assertNotContains(guest, f'href="{path}"')
+
+        self.sign_in()
+        home = self.client.get('/')
+        for path in ('/games/', '/upcoming/', '/library/', '/steam/library/', '/friends/', '/profile/', '/steam/'):
+            self.assertEqual(self.nav_href(home, 'gh-sidebar-nav', path), path)
+        self.assertNotContains(home, 'href="/presentation/teammates/"')
+        self.assertNotContains(home, 'href="/admin/"')
+        self.assertContains(home, 'name="q"')
+        self.assertContains(self.client.get('/search/', {'q': 'Test'}), 'href="/games/" aria-current="page"')
+        self.assertContains(self.client.get('/friends/'), 'href="/friends/requests/"')
+
+        self.owner.is_staff = True
+        self.owner.save(update_fields=['is_staff'])
+        self.assertContains(self.client.get('/'), 'href="/admin/"')
+
     def test_request_boundary_does_not_copy_the_normal_session(self):
         self.sign_in()
         with patch("games.presentation._exchange", return_value=(200, "html", "")) as exchange:
@@ -124,7 +146,7 @@ class LocalPresentationTests(TestCase):
         original_name = connection.settings_dict["NAME"]
         self.sign_in()
         self.assertContains(self.client.get("/friends/"), "/presentation/friends/")
-        before = self.nav_href(self.client.get('/'), 'navbar', '/teammates/')
+        before = self.nav_href(self.client.get('/'), 'gh-sidebar-nav', '/teammates/')
         self.assertRedirects(self.client.get(before), '/demo/teammates/', fetch_redirect_response=False)
         profiles = self.client.get("/demo/friends/")
         self.assertContains(profiles, "Private preferences")
@@ -143,7 +165,7 @@ class LocalPresentationTests(TestCase):
             self.assertContains(self.client.get("/demo/" + url), "Demo Data")
         teams = self.client.get("/demo/teammates/?q=First+Shift", HTTP_X_TEAMMATES_FRAGMENT="1")
         self.assertContains(teams, "First Shift")
-        self.assertNotContains(teams, 'class="navbar')
+        self.assertNotContains(teams, 'class="gh-site-header')
         compare = self.post("/demo/teammates/compare/", {
             "q": "First Shift", "fit-role": "flex", "fit-mode": "co_op",
             "fit-playstyle": "strategic", "fit-objective": "training",
@@ -178,7 +200,7 @@ class LocalPresentationTests(TestCase):
         preview = self.client.get("/sandbox/teammates/games/1/", HTTP_X_TEAMMATES_FRAGMENT="1")
         for value in ('data-game-preview="1"', "Game 0", "Co-operative", "82.0/100", "image0.jpg"):
             self.assertContains(preview, value)
-        for value in ("addToLibraryForm", "Similar Games", "Your Practice Teams", 'class="navbar'):
+        for value in ("addToLibraryForm", "Similar Games", "Your Practice Teams", 'class="gh-site-header'):
             self.assertNotContains(preview, value)
         full_page = self.client.get("/sandbox/games/1/")
         self.assertContains(full_page, 'class="community-card" href="/sandbox/games/2/"', count=1)
@@ -262,7 +284,7 @@ class LocalPresentationTests(TestCase):
                 self.assertContains(game, created.url + "edit/")
 
     def nav_href(self, response, nav_class, href_suffix):
-        nav = re.search(rb'<nav class="' + re.escape(nav_class.encode()) + rb'[^"]*".*?</nav>',
+        nav = re.search(rb'<nav[^>]* class="' + re.escape(nav_class.encode()) + rb'[^"]*".*?</nav>',
                         response.content, re.S)
         self.assertIsNotNone(nav, nav_class)
         href = re.search(rb'href="([^"]*' + re.escape(href_suffix.encode()) + rb')"', nav[0])
@@ -271,8 +293,8 @@ class LocalPresentationTests(TestCase):
 
     def assert_active_navigation(self, detail, *team_titles):
         for suffix in ('/', '/library/'):
-            normal_page = self.client.get(self.nav_href(detail, 'navbar', suffix))
-            resume = self.nav_href(normal_page, 'navbar', '/teammates/')
+            normal_page = self.client.get(self.nav_href(detail, 'gh-sidebar-nav', suffix))
+            resume = self.nav_href(normal_page, 'gh-sidebar-nav', '/teammates/')
             redirect = self.client.get(resume)
             self.assertIn("no-store", redirect["Cache-Control"])
             self.assertRedirects(redirect, '/sandbox/teammates/', fetch_redirect_response=False)

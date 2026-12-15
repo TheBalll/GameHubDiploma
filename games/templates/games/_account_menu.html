@@ -1,0 +1,32 @@
+{% if user.is_authenticated %}
+    <div class="gh-profile" id="profileDropdown">
+        <button class="gh-button-ui gh-profile-trigger" type="button" id="profileDropdownButton"
+                aria-expanded="false" aria-controls="profileDropdownMenu">
+            <span class="gh-profile-avatar" aria-hidden="true">
+                {% if user.profile.avatar %}
+                    <img src="{{ user.profile.avatar.url }}" alt="">
+                {% else %}
+                    {{ user.profile.profile_name|default:user.username|first|upper }}
+                {% endif %}
+            </span>
+            <span class="gh-profile-name">{{ teammates_viewer_label|default:user.profile.profile_name|default:user.username }}</span>
+            <span aria-hidden="true">⌄</span>
+        </button>
+        <div class="gh-profile-menu gh-popover" id="profileDropdownMenu" hidden>
+            <a href="{% url 'profile' %}">My Profile</a>
+            <a href="{% url 'steam_settings' %}">Connected Accounts</a>
+            {% if user.is_active and user.is_staff %}
+                <a href="{% url 'admin:index' %}">Django Admin</a>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit">Logout</button>
+            </form>
+        </div>
+    </div>
+{% else %}
+    <a class="gh-button-ui" href="{% url 'login' %}">Login</a>
+    {% if not teammates_local_demo %}
+        <a class="gh-button-ui gh-button-ui--primary" href="{% url 'register' %}">Register</a>
+    {% endif %}
+{% endif %}

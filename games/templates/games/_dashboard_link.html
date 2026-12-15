@@ -1,0 +1,5 @@
+<a class="gh-nav-link" href="{{ href }}"{% if active %} aria-current="page"{% endif %}
+   aria-label="{{ label }}" title="{{ label }}">
+    {% include "games/teammates/_icon.html" with icon=icon only %}
+    <span class="gh-nav-label">{{ label }}</span>
+</a>

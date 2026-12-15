@@ -12,6 +12,35 @@ from django.utils.dateparse import parse_datetime
 from games.models import Game, LibraryEntry, SteamAccount, SteamOwnedGame
 
 
+class FeaturedGameHomeTests(TestCase):
+    def test_featured_game_uses_catalog_art_and_details(self):
+        image = "https://images.example.com/cover.jpg"
+        game = Game.objects.create(
+            title="Featured catalog game", genre="Adventure", release_year=2025,
+            description="A short game description.", background_image=image,
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, f'<img class="gh-hero-backdrop" src="{image}" alt="">', html=True)
+        self.assertContains(response, f'<h1 id="featured-game-title">{game.title}</h1>', html=True)
+        self.assertContains(response, game.description)
+        self.assertContains(response, '<span class="gh-hero-genre gh-badge">Adventure</span>', html=True)
+        self.assertContains(response, '<span class="gh-hero-year">2025</span>', html=True)
+        self.assertContains(response, f'href="{reverse("game_detail", args=[game.pk])}"')
+
+    def test_featured_game_with_protected_art_omits_image_in_normal_mode(self):
+        image = "/games-demo-assets/private-cover.png"
+        game = Game.objects.create(title="Catalog game", release_year=2025, background_image=image)
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, f'<h1 id="featured-game-title">{game.title}</h1>', html=True)
+        self.assertContains(response, f'href="{reverse("game_detail", args=[game.pk])}"')
+        self.assertNotContains(response, image)
+        self.assertNotContains(response, 'class="gh-hero-backdrop"')
+
+
 class MyLibraryTests(TestCase):
     @classmethod
     def setUpTestData(cls):

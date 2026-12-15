@@ -128,7 +128,7 @@ module.exports = async function checkUsability({
             const panel = document.querySelector('[data-team-filters]');
             const rect = panel.getBoundingClientRect();
             const focus = document.activeElement.getBoundingClientRect();
-            const nav = document.querySelector('.navbar').getBoundingClientRect();
+            const nav = document.querySelector('.gh-site-header').getBoundingClientRect();
             return rect.top >= nav.bottom && rect.top < nav.bottom + 32 && rect.bottom <= innerHeight && focus.bottom <= rect.bottom &&
                 document.documentElement.scrollWidth <= innerWidth && panel.scrollWidth <= panel.clientWidth + 1;
         })()`);

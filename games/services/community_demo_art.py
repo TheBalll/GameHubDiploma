@@ -68,7 +68,8 @@ def demo_cover(directory, slug, label, genre, index, *, banner=False):
     background, ink, light = palette(index)
     image = Image.new("RGB", (width, height), background)
     draw = ImageDraw.Draw(image)
-    SCENES[genre](draw, width, height, ink, light, Random(index * 103 + banner))
+    scene = next((SCENES[tag.strip()] for tag in genre.split(",") if tag.strip() in SCENES), landscape)
+    scene(draw, width, height, ink, light, Random(index * 103 + banner))
     draw.rectangle((0, height - 49, width, height), fill="#171626")
     draw.text((18, height - 39), label, fill="#ffffff", font_size=25)
     path = directory / f"{slug}.png"

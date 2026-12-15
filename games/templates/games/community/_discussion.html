@@ -16,7 +16,7 @@
         {% endif %}
     {% endif %}
     {% if post.author_id == user.id %}
-        {% if membership %}<a href="{% url 'community:edit_post' community.slug post.id %}">Edit Post</a>{% endif %}
+        {% if membership and not presentation_readonly %}<a href="{% url 'community:edit_post' community.slug post.id %}">Edit Post</a>{% endif %}
         {% url 'community:remove_own' 'post' post.id as remove_url %}
         {% include "games/community/_button.html" with action=remove_url label="Delete Post" confirmation="Remove your post from the community?" %}
     {% else %}
@@ -33,7 +33,7 @@
         <p class="community-prose">{{ comment.content }}</p>
         <div class="community-actions">
             {% if comment.author_id == user.id %}
-                {% if membership %}<a href="{% url 'community:edit_comment' community.slug post.id comment.id %}">Edit Comment</a>{% endif %}
+                {% if membership and not presentation_readonly %}<a href="{% url 'community:edit_comment' community.slug post.id comment.id %}">Edit Comment</a>{% endif %}
                 {% url 'community:remove_own' 'comment' comment.id as remove_url %}
                 {% include "games/community/_button.html" with action=remove_url label="Delete Comment" confirmation="Remove this comment?" %}
             {% else %}
@@ -44,7 +44,7 @@
     </article>
     {% empty %}<p>No published comments yet.</p>{% endfor %}
     {% include "games/community/_pagination.html" with result=comments %}
-    {% if comment_form %}
+    {% if comment_form and not presentation_readonly %}
     <form method="post" action="{% url 'community:post_action' community.slug post.id 'comment' %}" class="community-form" data-community-action>
         {% csrf_token %}
         {{ comment_form.as_p }}

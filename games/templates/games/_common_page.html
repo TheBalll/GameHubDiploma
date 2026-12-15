@@ -1,0 +1,14 @@
+{% extends presentation_layout|default:"games/base.html" %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">{% endblock %}
+{% block content %}
+<section class="compatibility-page">
+    <h1>Common Games</h1>
+    <ul>{% for game in common_games %}
+        <li>{% if game.details_url %}<a href="{{ game.details_url }}">{{ game.title }}</a>{% else %}{{ game.title }}{% endif %}</li>
+    {% empty %}<li>No common games to show.</li>{% endfor %}</ul>
+    {% if previous %}<a href="?common_page={{ previous }}">Previous games</a>{% endif %}
+    {% if pagination.next_url %}<a href="?common_page={{ next }}">Next games</a>{% endif %}
+    <a href="{% url 'compatibility_details' friend_id %}">Back to comparison</a>
+</section>
+{% endblock %}

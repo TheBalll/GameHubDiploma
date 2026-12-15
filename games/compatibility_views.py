@@ -29,8 +29,23 @@ def _shared_friendship(request, friend_id):
 def compatibility_details(request, friend_id):
     if not demo_pair(request, friend_id):
         return not_found(request, None)
-    if _shared_friendship(request, friend_id) is None:
+    friendship = _shared_friendship(request, friend_id)
+    if friendship is None:
         return forbidden(request, None)
+    if "common_page" in request.GET:
+        number = request.GET.get("common_page", "")
+        if not number.isascii() or not number.isdecimal() or len(number) > 8:
+            return not_found(request, None)
+        first, second = build_compatibility_profiles(request.user.pk, friend_id, with_metadata=False)
+        try:
+            page = common_game_page(first, second, friend_id=friend_id, page_number=int(number))
+        except InvalidPage:
+            return not_found(request, None)
+        if _shared_friendship(request, friend_id) != friendship:
+            return forbidden(request, None)
+        return render(request, "games/_common_page.html", {
+            **page, "previous": int(number) - 1, "next": int(number) + 1, "friend_id": friend_id,
+        })
     people = User.objects.select_related("profile").in_bulk((request.user.pk, friend_id))
     if len(people) != 2:
         return not_found(request, None)

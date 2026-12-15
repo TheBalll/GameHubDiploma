@@ -21,7 +21,7 @@
 <section class="community-panel" data-genre-mosaic>
     <h2>Community Gaming DNA</h2>
     <h3>Gaming Interests</h3>
-    {% if membership %}<a href="{% url 'community:interests' community.slug %}">Manage my gaming interests</a>{% endif %}
+    {% if membership and not presentation_readonly %}<a href="{% url 'community:interests' community.slug %}">Manage my gaming interests</a>{% endif %}
     <h3>Published Gaming Genres</h3>
     {% if popular_genres %}
         <p class="community-subtle">Published community snapshot. Each tile represents a genre. Select one to highlight related popular games.</p>

@@ -14,7 +14,7 @@ from games.teammate_models import ListingState, TeamListing, TeamReport
 
 from .community_actions import InvalidInput, StaleSubmission
 from .community_catalog import eligible_games
-from .teammate_access import active_demo_ids
+from .teammate_access import active_demo_ids, moderated_listings
 from .teammate_actions import active_positions, cancel_pending, check_revision, validate_positions, write_team
 from .teammate_discovery import visible_listings
 
@@ -39,7 +39,7 @@ def review_queue(model, user, demo):
         return TeamReport.objects.filter(team__owner_id__in=accounts, reporter_id__in=accounts).exclude(
             team__owner=user,
         ).exclude(reporter=user).select_related("team__game", "team__community")
-    return TeamListing.objects.filter(owner_id__in=accounts).exclude(owner=user).select_related("game", "community")
+    return moderated_listings(TeamListing.objects.filter(owner_id__in=accounts)).exclude(owner=user).select_related("game", "community")
 
 
 def can_review(user, model, *, change):

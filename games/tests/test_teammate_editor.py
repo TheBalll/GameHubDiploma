@@ -28,6 +28,22 @@ class TeammateEditorTests(TestCase):
         self.client.force_login(self.owner)
         self.create = reverse("teammates:create")
 
+    def test_game_preview_is_read_only_scoped_and_excludes_library_actions(self):
+        url = reverse("teammates:game_preview", args=[self.game.pk])
+        editor = self.client.get(self.create, **LOCAL)
+        self.assertContains(editor, 'aria-controls="editor-game-dialog"')
+        self.assertContains(editor, 'teammates-editor.js?v=presentation-readiness')
+        self.assertContains(editor, 'teammates-game-picker.js?v=presentation-readiness')
+        self.assertNotContains(editor, 'target="_blank"')
+        preview = self.client.get(url, **LOCAL)
+        self.assertContains(preview, f'data-game-preview="{self.game.pk}"')
+        self.assertContains(preview, self.game.title)
+        self.assertNotContains(preview, "addToLibraryForm")
+        self.assertEqual(preview.context["navigation_scope"], editor.context["navigation_scope"])
+        self.assertIn("no-store", preview["Cache-Control"])
+        self.assertEqual(self.client.post(url, **LOCAL).status_code, 405)
+        self.assertEqual(Client().get(url, **LOCAL).status_code, 404)
+
     def data(self, *, team=None, roles=(("support", 2),), **values):
         data = {
             "game_id": self.game.pk, "objective": "training", "title": "Editor test listing",

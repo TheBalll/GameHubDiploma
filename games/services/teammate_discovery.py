@@ -9,7 +9,7 @@ from games.teammate_options import ROLES
 from .community_access import asset_path
 from .community_catalog import canonical_games, eligible_games
 from .teammate_actions import configured_positions
-from .teammate_access import active_demo_ids
+from .teammate_access import active_demo_ids, moderated_listings, practice_team, practice_teams
 from .teammate_participation import team_composition
 
 
@@ -24,7 +24,7 @@ CAPACITIES = {"small": (2, 4), "medium": (5, 8), "large": (9, 12)}
 
 def visible_listings(demo, *, accounts=None):
     valid_owners = active_demo_ids(demo) if accounts is None else accounts
-    return TeamListing.objects.filter(
+    return moderated_listings(TeamListing.objects.all()).filter(
         Q(community__isnull=True) | Q(community__is_active=True), owner_id__in=valid_owners,
         lifecycle=ListingState.OPEN, moderation_status=Moderation.APPROVED,
     )
@@ -91,10 +91,17 @@ def with_cards(query):
     ))
 
 
+def practice_cards(user, *, game=None):
+    listings = practice_teams(user)
+    if game is not None:
+        listings = listings.filter(game=game)
+    return [card_data(team) for team in with_cards(listings)]
+
+
 def card_data(team, library_game=None):
     game = library_game or team.game
     return {
-        "team": team, "game": game, "cover": asset_path(game.background_image),
+        "practice": practice_team(team), "team": team, "game": game, "cover": asset_path(game.background_image),
         **team_composition(team),
         "library_game": library_game,
     }

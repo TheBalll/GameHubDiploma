@@ -1,142 +1,30 @@
 
-{% extends 'games/base.html' %}
+{% extends presentation_layout|default:'games/base.html' %}
 {% load static %}
-{% load community_display %}
 
 {% block title %}{{ game.title }} | GameHub{% endblock %}
 
 {% block extra_css %}
-{% if community_demo_available %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endif %}
-{% if teammates_demo_available and not recommendation_preview %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
+{% if community_demo_available or similar %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endif %}
+{% if teammates_demo_available and not recommendation_preview %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endif %}
 {% endblock %}
 
 {% block content %}
 
-<section class="game-detail">
+<section class="game-detail{% if presentation_layout %} game-detail-presentation{% endif %}">
 
     <!-- BACK TO GAMES -->
-    {% if recommendation_preview %}
+    {% if presentation_layout %}
+        <a href="{% url 'teammates:discover' %}" class="back-link" data-presentation-back>Back to teams</a>
+    {% elif recommendation_preview %}
         <a href="{% url 'home' %}#recommendations-title" class="back-link">Back to Recommendations</a>
     {% else %}
         <a href="{% url 'games_list' %}" class="back-link">Back to Games</a>
     {% endif %}
-    
 
- <!-- GAME INFORMATION -->
- <div class="game-detail-card">
+    {% include "games/_game_overview.html" %}
 
-     <div class="game-detail-hero">
-
-        <!-- GAME COVER -->
-        <div class="game-detail-cover">
-            {% with cover=game.background_image|visible_game_cover:community_demo_available %}
-            {% if cover %}
-                <img
-                    src="{{ cover }}"
-                    alt="{{ game.title }} cover"
-                >
-            {% else %}
-                <div class="game-detail-no-cover">
-                    No cover available
-                </div>
-            {% endif %}
-            {% endwith %}
-        </div>
-
-        <!-- GAME DETAILS -->
-        <div class="game-detail-main">
-
-            <span class="game-genre">
-                {{ game.genre }}
-            </span>
-
-            <h1>{{ game.title }}</h1>
-
-            <div class="game-detail-info">
-                <p>
-                    <strong>Developer:</strong>
-                    {{ game.developer }}
-                </p>
-
-                <p>
-                    <strong>Release Year:</strong>
-                    {{ game.release_year|default:"Unknown" }}
-                </p>
-            </div>
-
-            <!-- ADD TO LIBRARY -->
-            {% if user.is_authenticated %}
-
-                <form
-                    id="addToLibraryForm"
-                    method="post"
-                    {% if recommendation_preview %}
-                        action="{{ recommendation_add_url }}"
-                        data-status-url="{{ recommendation_status_url }}"
-                    {% else %}
-                        action="{% url 'add_to_library' game.id %}"
-                    {% endif %}
-                >
-                    {% csrf_token %}
-                    {% if recommendation_preview %}
-                        <input type="hidden" name="token" value="{{ recommendation_add_token }}">
-                    {% endif %}
-
-                    <button
-                        type="submit"
-                        id="addToLibraryButton"
-                        class="add-library-btn"
-                        {% if is_in_library %}disabled{% endif %}
-                    >
-                        {% if is_in_library %}
-                            Added to Library
-                        {% else %}
-                            Add to Library
-                        {% endif %}
-                    </button>
-                </form>
-
-                <p
-                    id="addToLibraryMessage"
-                    role="status"
-                    aria-live="polite"
-                    hidden
-                ></p>
-                {% if recommendation_preview %}
-                    <a id="libraryAddRefreshLink" href="{% url 'home' %}#recommendations-title" hidden>Refresh Recommendations</a>
-                    <a id="libraryAddSignInLink" href="{{ recommendation_login_url }}" hidden>Sign In</a>
-                {% endif %}
-
-            {% else %}
-
-                <a
-                    href="{% url 'login' %}"
-                    class="add-library-btn"
-                >
-                    Login to Add to Library
-                </a>
-
-            {% endif %}
-
-        </div>
-
-    </div>
-
-    <!-- DESCRIPTION -->
-    <div class="game-detail-about">
-
-        <h2>About this game</h2>
-
-        <p class="game-detail-description">
-            {{ game.description }}
-        </p>
-
-    </div>
-
-  </div>
-
-         
-    {% if not recommendation_preview %}
+    {% if not recommendation_preview and not presentation_layout %}
     <!-- REVIEWS -->
     <div class="reviews-section" id="reviews">
 
@@ -315,8 +203,7 @@
     {% endif %}
 
     {% endif %}
-</section>
-
+{% if similar %}{% include 'games/_similar_games.html' %}{% endif %}
 {% if community_demo_available and not recommendation_preview %}
     {% include "games/community/_related_discussions.html" %}
 {% endif %}
@@ -326,8 +213,14 @@
     {% include 'games/teammates/_related_panel.html' with teams_url=teams_url scope='game' object_id=game.pk %}
     <script src="{% static 'games/js/teammates-related.js' %}" defer></script>
 {% endif %}
+{% if practice_teams %}
+    <div class="teammates-module teammates-embedded">
+        {% include 'games/teammates/_practice_teams.html' %}
+    </div>
+{% endif %}
+</section>
 
-{% if not recommendation_preview %}
+{% if not recommendation_preview and not presentation_layout %}
 <!-- EDIT REVIEW MODAL -->
 <div
     id="editReviewModal"
@@ -515,6 +408,6 @@
 ></script>
 {% endif %}
 
-<script src="{% static 'games/js/add-to-library.js' %}" defer></script>
+{% if not presentation_layout %}<script src="{% static 'games/js/add-to-library.js' %}" defer></script>{% endif %}
 
 {% endblock %}

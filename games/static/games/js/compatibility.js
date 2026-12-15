@@ -18,6 +18,9 @@
     let active;
     let next;
     const seen = new Set();
+    const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+        if (next && !active && entries.some(entry => entry.isIntersecting)) void load(next, true);
+    }, {rootMargin: "200px"}) : null;
 
     function element(tag, text, className) {
         const node = document.createElement(tag);
@@ -37,6 +40,7 @@
     }
 
     function clearResults() {
+        observer?.disconnect();
         active?.abort();
         active = undefined;
         next = null;
@@ -90,7 +94,9 @@
         }
         field("empty").hidden = seen.size !== 0;
         next = readUrl(data.pagination.next_url);
-        more.hidden = !next;
+        more.hidden = !next || Boolean(observer);
+        pageMessage.textContent = !next && seen.size ? "All common games loaded." : "";
+        if (observer && next) observer.observe(pageMessage);
     }
 
     function render(data) {
@@ -147,9 +153,10 @@
         const controller = new AbortController();
         active = controller;
         if (append) {
+            observer?.disconnect();
             more.disabled = true;
             more.textContent = "Loading…";
-            pageMessage.textContent = "";
+            pageMessage.textContent = "Loading more games…";
         } else {
             showState("Loading comparison…");
         }
@@ -176,8 +183,9 @@
         } catch {
             if (active !== controller) return;
             if (append) {
-                clearResults();
-                showState("Could not load more games. Try again to refresh the comparison.", true);
+                pageMessage.textContent = "Could not load more games.";
+                more.hidden = false;
+                more.textContent = "Try again";
             } else {
                 clearResults();
                 showState("Could not load the comparison.", true);
@@ -186,7 +194,7 @@
             if (active === controller) {
                 active = undefined;
                 more.disabled = false;
-                more.textContent = "Load More";
+                if (more.textContent !== "Try again") more.textContent = "Load More";
             }
         }
     }

@@ -1,0 +1,50 @@
+    <div class="profile-section" id="my-reviews">
+
+        <div class="profile-section-header">
+
+            <h2>My Reviews</h2>
+
+        </div>
+
+        <div class="profile-items">
+
+            {% for review in user_reviews %}
+
+                <div class="profile-item">
+
+                    <h3>
+                        <a href="{% url 'game_detail' review.game.id %}">
+                            {{ review.game.title }}
+                        </a>
+                    </h3>
+
+                    <span class="profile-rating">
+                        {{ review.rating }}/10
+                    </span>
+
+                    <p>{{ review.comment }}</p>
+
+                    <small>
+                        {{ review.created_at|date:"d M Y" }}
+                    </small>
+
+                </div>
+
+            {% empty %}
+
+                <p class="profile-empty">
+                    You haven't written any reviews yet.
+                </p>
+
+            {% endfor %}
+
+        </div>
+        {% if user_reviews.has_other_pages %}
+            <nav class="insight-pages" aria-label="My reviews">
+                {% if user_reviews.has_previous %}<a href="?review_page={{ user_reviews.previous_page_number }}&amp;activity_page={{ activity.number }}#my-reviews">Newer reviews</a>{% endif %}
+                <span>Page {{ user_reviews.number }} of {{ user_reviews.paginator.num_pages }}</span>
+                {% if user_reviews.has_next %}<a href="?review_page={{ user_reviews.next_page_number }}&amp;activity_page={{ activity.number }}#my-reviews">Older reviews</a>{% endif %}
+            </nav>
+        {% endif %}
+
+    </div>

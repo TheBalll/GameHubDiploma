@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 import os
 import re
+import sys
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -27,6 +28,7 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
 DEBUG = os.getenv("DJANGO_DEBUG", "").strip().casefold() in {"1", "true", "yes", "on"}
+GAMEHUB_PRESENTATION = sys.argv[1:2] == ["runserver"] and os.getenv("GAMEHUB_PRESENTATION") == "1"
 
 
 def _environment_list(name):

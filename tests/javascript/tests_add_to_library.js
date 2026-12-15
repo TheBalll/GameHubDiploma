@@ -5,7 +5,7 @@ const {join} = require("node:path");
 const {Script} = require("node:vm");
 
 const script = new Script(readFileSync(join(__dirname, "../../games/static/games/js/add-to-library.js"), "utf8"));
-const markup = readFileSync(join(__dirname, "../../games/templates/games/game_detail.html"), "utf8");
+const markup = readFileSync(join(__dirname, "../../games/templates/games/_game_overview.html"), "utf8");
 const preview = "/recommendations/igdb/42/?ticket=preview";
 const add = "/recommendations/igdb/42/add/";
 const canonical = "/games/27/";

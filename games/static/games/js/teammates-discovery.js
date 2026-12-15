@@ -25,6 +25,7 @@
     let retry;
     let restoring;
     let denied = false;
+    let fitChanged = false;
 
     function cancel() {
         clearTimeout(timer);
@@ -169,6 +170,7 @@
                     navigation.capture();
                     history.pushState(null, "", destination);
                 }
+                fitChanged = false;
                 updateFilters(fragment.querySelector("form"), mode !== "filter");
                 section.replaceWith(page);
                 section = page;
@@ -219,7 +221,7 @@
             if (selection && !(name === "sort" && selection === "newest")) url.searchParams.set(name, selection);
         }
         const previous = new URLSearchParams(location.search);
-        const submitFit = compare || previous.has("compare") || [...previous.keys()].some(key => key.startsWith("fit-"));
+        const submitFit = compare || fitChanged || previous.has("compare") || [...previous.keys()].some(key => key.startsWith("fit-"));
         if (submitFit) data.set("compare", "1");
         else if (previous.has("fit")) url.searchParams.set("fit", previous.get("fit"));
         const run = () => load(url, "filter", submitFit ? data : null);
@@ -233,7 +235,11 @@
     form.addEventListener("change", event => {
         const control = event.target;
         if (control === quick) places.value = quick.checked ? "1" : "";
-        else if (!control.matches("select[name]") || control.name.startsWith("fit-")) return;
+        else if (!control.matches("select[name]")) return;
+        else if (control.name.startsWith("fit-")) {
+            fitChanged = true;
+            return filter(true, true);
+        }
         quick.checked = Boolean(places.value);
         filter();
     });

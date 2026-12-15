@@ -37,17 +37,18 @@
             const mode = game.modes[0];
             suggestion = { owner: template.owner, roles: places, playstyle: variant.playstyle, mode };
             suggestRoles(form);
-            const summary = [game.title, label("objective", objective), label("playstyle", variant.playstyle),
-                size + " people"].join(" · ");
+            const goal = label("objective", objective);
+            const style = label("playstyle", variant.playstyle);
+            const summary = [game.title, goal, ...(style === goal ? [] : [style]), size + " people"].join(" · ");
             const lineup = ["Organizer · " + roles[template.owner][0],
                 ...Object.entries(places).map(([role, count]) => roles[role][0] + " × " + count)].join("  /  ");
             find("template-source").textContent = game.template === "general"
-                ? "Limited genre information. Here is a generic demo template."
+                ? "General team setup. Choose responsibilities that suit your group."
                 : template.label + " demo template";
             find("template-summary").textContent = summary;
             find("template-roles").textContent = lineup;
             find("template-mode").textContent = mode ? "Suggested session · " + label("mode", mode)
-                : "No verified session type. Keep your current choice or change it in Advanced settings.";
+                : "No verified team mode. Your chosen format is a practice scenario.";
             find("setup-description").textContent = summary + ". " + lineup;
             find("setup-mode").textContent = mode ? "The session type will change to " + label("mode", mode) + "."
                 : "Your session type stays the same.";
@@ -64,7 +65,7 @@
         find("apply-setup").addEventListener("click", () => {
             applySetup(suggestion);
             dialog.close();
-            status.textContent = "Suggestion applied. Review or edit your team before submitting it for review.";
+            status.textContent = "Suggestion applied. You can still edit the roles and places.";
         });
         field("game_id").addEventListener("change", update);
         field("objective").addEventListener("change", update);

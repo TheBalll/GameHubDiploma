@@ -174,15 +174,20 @@
 
             <!-- FIND GAMERS -->
             <a
-                href="{% url 'find_friends' %}"
+                href="{% if presentation_available %}{% url 'demo_page' 'friends/' %}{% else %}{% url 'find_friends' %}{% endif %}"
                 class="gh-shortcut gh-shortcut-pink"
             >
 
                 <span class="gh-shortcut-symbol">03</span>
 
                 <span class="gh-shortcut-copy">
-                    <strong>Find Gamers</strong>
-                    <small>Connect with other players</small>
+                    {% if presentation_available %}
+                        <strong>Gaming Compatibility</strong>
+                        <small>Compare shared games with a sample player</small>
+                    {% else %}
+                        <strong>Find Gamers</strong>
+                        <small>Connect with other players</small>
+                    {% endif %}
                 </span>
 
                 <span class="gh-shortcut-arrow">↗</span>

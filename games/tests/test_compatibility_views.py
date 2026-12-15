@@ -62,6 +62,13 @@ class CompatibilityDataTests(TestCase):
     def data(self, **params):
         return self.client.get(self.data_url, params, **LOCAL)
 
+    def test_common_games_without_javascript_still_require_consent(self):
+        self.assertEqual(self.client.get(self.page_url, {"common_page": 1}, **LOCAL).status_code, 403)
+        self.allow_both()
+        self.assertContains(self.client.get(self.page_url, {"common_page": 1}, **LOCAL), "Next games")
+        self.assertContains(self.client.get(self.page_url, {"common_page": 2}, **LOCAL), "Previous games")
+        self.assertEqual(self.client.get(self.page_url, {"common_page": 0}, **LOCAL).status_code, 404)
+
     def test_details_and_read_only_data_expose_only_shared_results_and_paginate(self):
         self.allow_both()
         profile = self.client.get(self.profile_url, **LOCAL)

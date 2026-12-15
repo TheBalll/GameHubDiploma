@@ -84,6 +84,11 @@ def provision_demo(port, password, *, progress=None, teammates=False, complete=F
                 players, organizer, roster = create_accounts(password)
                 demo.accounts.update(roster)
                 tell("Seeding games and communities...")
+                if complete and getattr(settings, "PRESENTATION_CHILD", False):
+                    from .presentation_catalog import seed_presentation
+                    seed_presentation(demo, players, organizer)
+                    yield demo
+                    return
                 games = seed_catalog(assets, port, teammates=teammates)
                 communities, members = seed_communities(assets, players, games)
                 seed_discussions(players, games, communities, members)

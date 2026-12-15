@@ -25,7 +25,7 @@
     {% empty %}<p class="community-empty">No demo events match this selection.</p>{% endfor %}
 </div>
 {% include "games/community/_pagination.html" with result=events %}
-{% if event_form %}
+{% if event_form and not presentation_readonly %}
 <section class="community-panel">
     <h2>Submit a Demo Event</h2>
     <p>Use a sample schedule and gaming activities. The event appears after moderator approval.</p>

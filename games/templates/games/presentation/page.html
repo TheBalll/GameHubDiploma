@@ -1,0 +1,20 @@
+{% extends "games/base.html" %}
+{% load static %}
+{% block title %}Demo Data | GameHub{% endblock %}
+{% block content %}
+<nav class="demo-notice presentation-bar" aria-label="Demo Data">
+    <strong>Demo Data</strong>
+    {% if sandbox %}Temporary sandbox
+        <a href="{% url 'demo_page' other_page %}">Return to read-only demo</a>
+        <span> · Private changes stay in this sandbox.</span>
+    {% else %}Read-only
+        <a href="{% url 'sandbox_page' other_page %}">Try in sandbox</a>
+    {% endif %}
+    <a href="{{ social_prefix }}friends/">Gaming Compatibility</a>
+    <a href="{% url 'sandbox_page' 'teammates/create/' %}">Smart Team Builder{% if not sandbox %} · Sandbox{% endif %}</a>
+</nav>
+{# Only HTML rendered by the private Django process with its own escaped templates. #}
+{{ social_html|safe }}
+<script src="{% static 'games/js/teammates-session.js' %}" defer{% if request.method == 'POST' %} data-from-post{% endif %}></script>
+{% endblock %}
+{% block steam_integration %}{% endblock %}

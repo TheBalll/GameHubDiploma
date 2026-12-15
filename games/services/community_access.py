@@ -6,17 +6,22 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
 from django.db import connection
+from django.urls import get_script_prefix
 
 
 ASSET_PATH = re.compile(r"\A/games-demo-assets/[a-z0-9-]+\.png\Z")
 
 
 def asset_path(url):
+    if getattr(settings, "PRESENTATION_CHILD", False) and url in getattr(settings, "PRESENTATION_COVERS", ()):
+        return url
     try:
         parts = urlsplit(url or "")
         if parts.hostname not in {None, "127.0.0.1", "::1", "localhost"}:
             return ""
-        return parts.path if ASSET_PATH.fullmatch(parts.path) else ""
+        if not ASSET_PATH.fullmatch(parts.path):
+            return ""
+        return get_script_prefix().rstrip("/") + parts.path if getattr(settings, "PRESENTATION_CHILD", False) else parts.path
     except ValueError:
         return ""
 
@@ -65,18 +70,28 @@ def verified_demo_database(demo):
         return False
 
 
-def demo_runtime(request):
-    demo = getattr(settings, "COMMUNITY_DEMO", None)
-    if demo is None or not settings.DEBUG or request.META.get("REMOTE_ADDR") not in {"127.0.0.1", "::1"}:
-        return None
+def local_request(request):
+    if not settings.DEBUG or request.META.get("REMOTE_ADDR") not in {"127.0.0.1", "::1"}:
+        return False
     if any(name.lower().startswith("x-forwarded-") or name.lower() in {"forwarded", "x-real-ip", "via"}
            for name in request.headers):
-        return None
+        return False
     try:
         host = urlsplit("//" + request.get_host()).hostname
     except (DisallowedHost, ValueError):
-        return None
-    if host not in {"127.0.0.1", "::1", "localhost"} or not verified_demo_database(demo):
+        return False
+    return host in {"127.0.0.1", "::1", "localhost"}
+
+
+def presentation_allowed(request):
+    return bool(settings.GAMEHUB_PRESENTATION and not getattr(settings, "COMMUNITY_DEMO", None)
+                and local_request(request) and request.user.is_authenticated and request.user.is_active
+                and request.session.session_key)
+
+
+def demo_runtime(request):
+    demo = getattr(settings, "COMMUNITY_DEMO", None)
+    if demo is None or not local_request(request) or not verified_demo_database(demo):
         return None
     return demo
 
@@ -103,6 +118,9 @@ def community_navigation(request):
     allowed = approved_account(request.user, demo)
     teammates_allowed = bool(allowed and demo.teammates_enabled)
     return {"community_demo_available": allowed,
+            "presentation_available": presentation_allowed(request),
+            "presentation_layout": "games/presentation/fragment.html" if getattr(settings, "PRESENTATION_CHILD", False) else "",
+            "presentation_readonly": getattr(settings, "PRESENTATION_READONLY", False),
             "complete_demo": bool(demo and demo.complete),
             "teammates_local_demo": bool(demo and demo.teammates_enabled),
             "teammates_demo_available": teammates_allowed,

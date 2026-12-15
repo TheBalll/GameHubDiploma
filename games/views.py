@@ -28,6 +28,7 @@ from django.utils import timezone
 from games.models import Game
 from games.services.steam import search_steam_games
 from games.services.game_import import import_game_from_steam
+from games.services.game_details import game_overview, similar_catalog_games
 from games.services.library_entries import add_catalog_game
 from games.services.library_matching import library_matches
 from games.services.profile_activity import recent_activity
@@ -253,8 +254,10 @@ def game_detail(request, game_id):
     own_review = next((review for review in reviews if review.user_id == request.user.pk), None)
     is_in_library = request.user.is_authenticated and LibraryEntry.objects.filter(user=request.user, game=game).exists()
     review_conflict = request.method == "POST" and own_review is not None
+    overview = game_overview(game)
     response = render(request, "games/game_detail.html", {
-        "game": game,
+        **overview,
+        "similar": similar_catalog_games(game, overview["facts"]),
         "reviews": reviews,
         "form": form,
         "own_review": own_review,
@@ -1065,23 +1068,28 @@ def search_results(request):
 def profile(request):
     if request.headers.get("X-GameHub-Account", str(request.user.pk)) != str(request.user.pk):
         return HttpResponseForbidden()
-    stats = profile_statistics(request.user)
-    if request.GET.get("fragment") == "statistics":
-        return render(request, "games/_profile_statistics.html", {"stats": stats})
-
-    user_profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    fragment = request.GET.get("fragment")
+    if fragment == "statistics":
+        return render(request, "games/_profile_statistics.html", {"stats": profile_statistics(request.user)})
     reviews = Review.objects.filter(user=request.user).select_related("game").only(
         "game__title", "rating", "comment", "created_at",
     ).order_by("-created_at", "-pk")
+    pages = {
+        "user_reviews": Paginator(reviews, 5).get_page(request.GET.get("review_page", "1")[:10]),
+        "activity": recent_activity(request.user, request.GET.get("activity_page", "1")[:10]),
+    }
+    if fragment in {"activity", "reviews"}:
+        return render(request, f"games/_profile_{fragment}.html", pages)
+
+    user_profile, _ = UserProfile.objects.get_or_create(user=request.user)
     library = LibraryEntry.objects.filter(user=request.user).select_related("game").only(
         "game__title", "status",
     ).order_by("-added_at", "-pk")
     context = {
+        **pages,
         "user_profile": user_profile,
-        "user_reviews": Paginator(reviews, 5).get_page(request.GET.get("review_page", "1")[:10]),
         "library_entries": library[:5],
-        "stats": stats,
-        "activity": recent_activity(request.user, request.GET.get("activity_page", "1")[:10]),
+        "stats": profile_statistics(request.user),
         "compatibility_settings_available": demo_viewer(request),
     }
     return render(request, "games/profile.html", context)

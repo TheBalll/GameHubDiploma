@@ -1,7 +1,7 @@
-{% extends 'games/base.html' %}
+{% extends presentation_layout|default:'games/base.html' %}
 {% load static %}
 {% block title %}Looking for Teammates | GameHub{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endblock %}
 {% block content %}
 <section class="teammates-module teammates-page" aria-labelledby="teammates-heading">
     <div class="teammates-shell">
@@ -9,5 +9,5 @@
         {% block teammates_content %}{% endblock %}
     </div>
 </section>
-<script src="{% static 'games/js/teammates-session.js' %}" defer{% if request.method == 'POST' %} data-from-post{% endif %}></script>
+{% if not presentation_layout %}<script src="{% static 'games/js/teammates-session.js' %}" defer{% if request.method == 'POST' %} data-from-post{% endif %}></script>{% endif %}
 {% endblock %}

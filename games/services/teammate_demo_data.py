@@ -243,9 +243,9 @@ CONFIRMED = {
 }
 
 
-def seed_participation(team, players):
+def seed_participation(team, players, role_map=None):
     def request(number, role):
-        return submit_request(players[number], team.pk, role, uuid4(), team.updated_at)
+        return submit_request(players[number], team.pk, role_map[role] if role_map else role, uuid4(), team.updated_at)
 
     def accept(number, role):
         entry = request(number, role)
@@ -263,7 +263,7 @@ def seed_participation(team, players):
         change_participation(players[1], team.pk, accept(1, "competitor").pk, ParticipationState.LEFT)
 
 
-def seed_team_discovery(demo):
+def seed_team_discovery(demo, *, games=None, profiles=None):
     if (not settings.DEBUG or getattr(settings, "COMMUNITY_DEMO", None) is not demo
             or not demo.teammates_enabled or not verified_demo_database(demo)):
         raise ValueError("Team fixtures require the protected Teammates demo.")
@@ -273,7 +273,8 @@ def seed_team_discovery(demo):
     roster = {account.label: users[pk] for pk, account in demo.accounts.items()}
     players = {n: roster[f"Demo Player {n:02}"] for n in range(1, 58)}
     moderator = roster["Demo Moderator"]
-    games = {game.title: game for game in Game.objects.all()}
+    if games is None:
+        games = {game.title: game for game in Game.objects.all()}
     topics = {topic.slug: topic.pk for topic in Community.objects.filter(slug__in=TOPICS)}
     community_ids = {title: topics[slug] for slug, titles in TOPICS.items() for title in titles}
 
@@ -286,6 +287,16 @@ def seed_team_discovery(demo):
         teams = {}
         for game, title, description, goal, mode, style, owner_role, roles in DISCOVERY_TEAMS:
             owner = players[1] if title in PLAYER_LISTINGS else roster["Demo Organizer"]
+            role_map = None
+            if profiles is not None:
+                from .presentation_catalog import adapt_team
+                setup = adapt_team(profiles[games[game].pk], roles, goal, mode, style)
+                if not setup:
+                    continue
+                goal, mode, style, role_map = setup
+                owner_role = "team_leader"
+                roles = {role_map[key]: count for key, count in roles.items()}
+                description = f"Join a {GameMode(mode).label.lower()} practice session. Roles describe how we plan to work together."
             draft = ListingDraft(games[game].pk, title, description, goal, mode, style, owner_role, community_ids.get(title))
             team = create_listing(owner, draft, roles, uuid4())
             if title in PENDING_REVIEW:
@@ -294,7 +305,7 @@ def seed_team_discovery(demo):
             team = review_item(moderator, TeamListing, team.pk, decision, team.updated_at)
             if decision == Moderation.REJECTED:
                 continue
-            seed_participation(team, players)
+            seed_participation(team, players, role_map)
             teams[title] = team
 
         for title, number, category, decision in (
@@ -303,6 +314,8 @@ def seed_team_discovery(demo):
             ("Museum Clues", 18, "spam", None),
             ("Mirror Maze", 19, "other", None),
         ):
+            if profiles is not None and title not in teams:
+                continue
             team = teams[title]
             report_listing(players[number], team.pk, category, team.updated_at)
             if decision:

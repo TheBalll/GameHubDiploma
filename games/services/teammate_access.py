@@ -24,3 +24,23 @@ def require_teammate_account(user):
 def active_demo_ids(demo):
     users = get_user_model().objects.filter(pk__in=demo.accounts, is_active=True).values_list("pk", "username")
     return [pk for pk, username in users if demo.accounts[pk].username == username]
+
+
+def practice_team(team):
+    seeded = getattr(settings, "PRESENTATION_SEEDED_TEAMS", None)
+    return seeded is not None and (team is None or team.pk not in seeded)
+
+
+def moderated_listings(query):
+    seeded = getattr(settings, "PRESENTATION_SEEDED_TEAMS", None)
+    return query if seeded is None else query.filter(pk__in=seeded)
+
+
+def practice_teams(user):
+    from games.teammate_models import TeamListing
+
+    seeded = getattr(settings, "PRESENTATION_SEEDED_TEAMS", None)
+    if seeded is None:
+        return TeamListing.objects.none()
+    require_teammate_account(user)
+    return TeamListing.objects.filter(owner=user).exclude(pk__in=seeded).select_related("game").order_by("-updated_at", "-pk")

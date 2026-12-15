@@ -3,11 +3,13 @@
 {% block teammates_content %}
 <header class="teammates-hero teammates-discover-hero">
     <div>
-        <p class="teammates-demo">Synthetic demo</p>
+        <p class="teammates-demo">{% if presentation_layout %}Sample teams and session formats{% else %}Synthetic demo{% endif %}</p>
         <h1 id="teammates-heading">Looking for Teammates</h1>
-        <p>{% if mine %}Explore demo teams for games saved in your library.{% else %}Choose a game, check open roles and find a demo team that fits how you play.{% endif %}</p>
+        <p>{% if mine and presentation_layout %}Explore teams for the sample player's library.{% elif mine %}Explore demo teams for games saved in your library.{% else %}Choose a game, check open roles and find a demo team that fits how you play.{% endif %}</p>
     </div>
-    {% if mine %}
+    {% if presentation_readonly %}
+        <a class="teammates-button" href="/sandbox/teammates/create/">Create Team in sandbox</a>
+    {% elif mine and not presentation_layout %}
         <a class="teammates-button teammates-button-secondary" href="{% url 'library' %}">Open My Library</a>
     {% else %}
         <a class="teammates-button" href="{% url 'teammates:create' %}">{% include 'games/teammates/_icon.html' with icon='add' %}Create Team</a>

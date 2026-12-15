@@ -89,6 +89,8 @@ def seed_people(users, games, now):
     FriendRequest.objects.create(sender=users["Demo Player 04"], receiver=player)
     FriendRequest.objects.create(sender=player, receiver=users["Demo Player 05"])
 
+    if not games:
+        return
     collection = (*LIBRARIES[MAIN], *EXTRA_SHELF)
     shelves = {
         MAIN: collection,
@@ -106,7 +108,13 @@ def seed_people(users, games, now):
             )
             LibraryEntry.objects.filter(pk=entry.pk).update(added_at=now - timedelta(days=2 * (len(titles) - i)))
 
+    reviewed = set()
     for index, (title, score, comment) in enumerate(REVIEWS):
+        if games[title].pk in reviewed:
+            continue
+        reviewed.add(games[title].pk)
+        if getattr(settings, "PRESENTATION_CHILD", False):
+            comment = "A memorable game from my sample collection."
         review = Review.objects.create(user=player, game=games[title], rating=score, comment=comment)
         Review.objects.filter(pk=review.pk).update(created_at=now - timedelta(hours=5 + 13 * index))
     comments = (
@@ -116,7 +124,11 @@ def seed_people(users, games, now):
     )
     for i, label in enumerate(SHARING[1:]):
         titles = shelves[label]
+        reviewed = set()
         for j, title in enumerate(titles[:10]):
+            if games[title].pk in reviewed:
+                continue
+            reviewed.add(games[title].pk)
             score = (9, 8, 10, 7, 8, 9)[(i + j) % 6]
             if title == "Prism Rivals":
                 score = 10 if i == 2 else 4

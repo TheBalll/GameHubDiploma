@@ -22,12 +22,64 @@
     const find = name => form.querySelector(`[data-${name}]`);
     const field = name => form.elements.namedItem(name);
     const gameCatalog = JSON.parse(document.getElementById("teammate-editor-games").textContent);
+    const previewDialog = document.getElementById("editor-game-dialog");
+    const previewButton = find("editor-details");
+    const gameContent = previewDialog.querySelector("[data-game-content]");
+    const gameStatus = previewDialog.querySelector("[data-game-status]");
+    const gameRetry = previewDialog.querySelector("[data-game-retry]");
+    let previewRequest;
+
+    async function showGame() {
+        const selected = field("game_id").value;
+        const game = gameCatalog[selected];
+        if (!game) return;
+        previewRequest?.abort();
+        const request = new AbortController();
+        previewRequest = request;
+        gameContent.hidden = gameRetry.hidden = true;
+        gameContent.replaceChildren();
+        gameStatus.textContent = "Loading game details…";
+        if (!previewDialog.open) previewDialog.showModal();
+        previewDialog.querySelector("[data-game-close]").focus({preventScroll: true});
+        try {
+            const response = await fetch(game.details, {
+                headers: {"X-Teammates-Fragment": "1"}, cache: "no-store", redirect: "error",
+                signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
+            });
+            if (!response.ok) throw new Error();
+            const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+            if (request !== previewRequest || !previewDialog.open) return;
+            const overview = doc.querySelector("[data-game-preview]");
+            if (overview?.dataset.gamePreview !== selected || overview.dataset.scope !== previewDialog.dataset.scope ||
+                field("game_id").value !== selected) throw new Error();
+            gameContent.append(overview);
+            gameContent.hidden = false;
+            gameContent.scrollTop = 0;
+            gameStatus.textContent = "";
+        } catch {
+            if (request !== previewRequest) return;
+            gameStatus.textContent = "Could not load game details. Check your connection or sign in again.";
+            gameRetry.hidden = false;
+        }
+    }
+
+    previewButton.addEventListener("click", showGame);
+    gameRetry.addEventListener("click", showGame);
+    previewDialog.querySelector("[data-game-close]").addEventListener("click", () => previewDialog.close());
+    previewDialog.addEventListener("close", () => {
+        previewRequest?.abort();
+        previewRequest = null;
+        gameContent.replaceChildren();
+        previewButton.focus({preventScroll: true});
+    });
+    addEventListener("pagehide", () => previewDialog.close());
     const steps = [...form.querySelectorAll("[data-editor-step]")];
     const progress = document.querySelector("[data-editor-steps]");
     const countField = field("positions-TOTAL_FORMS");
     const rows = find("position-rows");
     const addButton = find("add-position");
     const submit = find("editor-submit");
+    const submitLabel = submit.textContent;
     const error = find("editor-error");
     let invalidControl;
     const maximum = Number(form.dataset.maxSize);
@@ -74,6 +126,7 @@
         find("editor-next").hidden = index === steps.length - 1;
         submit.hidden = index !== steps.length - 1;
         clearError();
+        find("editor-next").textContent = index === 0 ? "Next: Choose Your Goal" : "Next: Build Your Team";
         if (focus) steps[index].querySelector("h2").focus();
     }
 
@@ -93,6 +146,11 @@
     }
 
     function validate(index) {
+        const search = find("game-search");
+        if (index === 0 && search && (!field("game_id").value || search.value.trim())) {
+            showStep(0, false);
+            return showError("Select a game from the search results.", find("game-search"));
+        }
         for (const control of steps[index].querySelectorAll("input, textarea, select")) {
             if (!control.closest("[data-position-row]")?.hidden && !control.validity.valid) {
                 showStep(index, false);
@@ -121,7 +179,9 @@
         if (!game?.cover) {
             tile.hidden = true;
             tile.removeAttribute("src");
-        } else if (tile.getAttribute("src") !== game.cover) {
+            delete tile.dataset.cover;
+        } else if (tile.dataset.cover !== game.cover) {
+            tile.dataset.cover = game.cover;
             tile.hidden = false;
             tile.src = game.cover;
         }
@@ -135,7 +195,7 @@
         find("team-preview").querySelector("article").hidden = !game;
         gameTile(selectedGame.querySelector("img"), game);
         find("editor-game-title").textContent = game?.title || "";
-        find("editor-game-genre").textContent = game?.genre || "";
+        find("editor-game-genre").textContent = [game?.year, game?.genre].filter(Boolean).join(" \u00b7 ");
         gameTile(find("preview-cover"), game);
         find("preview-game").textContent = game?.title || "Choose a game";
         find("preview-title").textContent = field("title").value.trim() || "Your team title";
@@ -162,10 +222,10 @@
             showRole(role, count === 1 ? "1 place" : `${count} places`);
         }
         const sizeText = size === 1 ? "Organizer only" : `${size} people including the organizer`;
-        const capacity = `${sizeText} · Up to ${maximum} people`;
+        const capacity = `Team size: ${sizeText} · Up to ${maximum} people`;
         if (find("team-size").textContent !== capacity) find("team-size").textContent = capacity;
         find("preview-size").textContent = sizeText;
-        addButton.disabled = activeRows().length >= maximum - 1;
+        addButton.disabled = size >= maximum || activeRows().length >= maximum - 1;
         if (snapshot() !== original) window.addEventListener("beforeunload", warnBeforeLeaving);
         else window.removeEventListener("beforeunload", warnBeforeLeaving);
     }
@@ -217,21 +277,32 @@
         addButton.focus();
     });
 
-    if (find("game-search")) {
-        const search = find("game-search");
-        const gameSelect = field("game_id");
-        const options = [...gameSelect.options];
-        find("game-search-wrap").hidden = false;
-        search.addEventListener("input", () => {
-            const term = search.value.trim().toLowerCase();
-            const chosen = gameSelect.value;
-            const matches = options.filter(option => option.value && option.textContent.toLowerCase().includes(term));
-            gameSelect.replaceChildren(...options.filter(option => !option.value || option.value === chosen || matches.includes(option)));
-            gameSelect.value = chosen;
-            find("game-search-note").textContent = term && !matches.length ? "No games found. Try a different name." : "";
-        });
-        search.addEventListener("keydown", event => { if (event.key === "Enter") event.preventDefault(); });
+    function titleSuggestions() {
+        const panel = find("title-suggestions");
+        const game = gameCatalog[field("game_id").value];
+        const goal = field("objective");
+        panel.querySelectorAll("button").forEach(button => button.remove());
+        panel.hidden = !game || !goal.value;
+        if (panel.hidden) return;
+        const label = selection(goal);
+        const title = field("title");
+        for (const suffix of [label + " Crew", label + " Together"]) {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "teammates-button teammates-button-secondary";
+            option.textContent = game.title.slice(0, title.maxLength - suffix.length - 3) + " - " + suffix;
+            option.addEventListener("click", () => {
+                title.value = option.textContent;
+                title.dispatchEvent(new Event("input", {bubbles: true}));
+                title.focus();
+            });
+            panel.append(option);
+        }
     }
+
+    field("game_id").addEventListener("change", titleSuggestions);
+    field("objective").addEventListener("change", titleSuggestions);
+    titleSuggestions();
 
     form.noValidate = true;
     progress.hidden = false;
@@ -290,6 +361,6 @@
     addEventListener("pageshow", () => {
         sending = false;
         submit.disabled = false;
-        submit.textContent = "Submit for review";
+        submit.textContent = submitLabel;
     });
 })();

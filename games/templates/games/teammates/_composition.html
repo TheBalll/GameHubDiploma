@@ -27,7 +27,7 @@
                     {% endfor %}
                 </ul>
                 <details><summary>About this role</summary><p>{{ role.description }}</p></details>
-                {% if can_request and role.available %}
+                {% if can_request and role.available and not presentation_readonly %}
                     <button class="teammates-button teammates-button-secondary" type="button" data-choose-role="{{ role.role }}" hidden>Choose {{ role.name }}</button>
                 {% endif %}
             </article>

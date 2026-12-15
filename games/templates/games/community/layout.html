@@ -1,9 +1,9 @@
-{% extends "games/base.html" %}
+{% extends presentation_layout|default:"games/base.html" %}
 {% load static %}
 {% block title %}Communities | GameHub{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'games/css/community.css' %}">
-{% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
+{% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endif %}
 {% endblock %}
 {% block content %}
 <main class="community-module" data-community-root>
@@ -11,9 +11,9 @@
         <a href="{% url 'community:catalog' %}">Discover Communities</a>
         <a href="{% url 'community:catalog' %}?scope=mine">My Communities</a>
         <a href="{% url 'community:all_events' %}">Events &amp; Tournaments</a>
-        <a href="{% url 'community:contributions' %}">My Contributions</a>
+        {% if not presentation_readonly %}<a href="{% url 'community:contributions' %}">My Contributions</a>{% endif %}
     </nav>
-    <p class="community-demo-note">Local demo with synthetic accounts and sample events.</p>
+    <p class="community-demo-note">{% if presentation_layout %}Profiles, discussions and events are fictional. Library actions use the sample player.{% else %}Local demo with synthetic accounts and sample events.{% endif %}</p>
     <div class="community-messages" data-community-status role="status" aria-live="polite">
         {% for message in messages %}<p>{{ message }}</p>{% endfor %}
     </div>

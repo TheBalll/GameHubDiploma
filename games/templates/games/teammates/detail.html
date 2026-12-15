@@ -2,14 +2,15 @@
 {% load static %}
 {% block teammates_content %}
 <p class="teammates-back" data-team-back data-scope="{{ navigation_scope }}" data-discover="{% url 'teammates:discover' %}" data-mine="{% url 'teammates:my_games' %}">
-    {% if owner %}<a href="{% url 'teammates:my_listings' %}">Back to My Listings</a>
+    {% if card.practice %}<a href="{% url 'teammates:my_teams' %}">My Teams</a> · <a href="{% url 'teammates:my_listings' %}">My Listings</a>
+    {% elif owner %}<a href="{% url 'teammates:my_listings' %}">Back to My Listings</a>
     {% elif participation %}<a href="{% url 'teammates:my_teams' %}">My Teams</a> · <a href="{% url 'teammates:discover' %}">Discover Teams</a>
     {% else %}<a href="{% url 'teammates:discover' %}">Back to Discover Teams</a>{% endif %}
 </p>
 <header class="teammates-hero teammates-detail-hero">
     {% include 'games/teammates/_thumbnail.html' %}
     <div>
-        <p class="teammates-demo">Synthetic demo</p>
+        <p class="teammates-demo">{% if presentation_layout %}Sample team and session format{% else %}Synthetic demo{% endif %}</p>
         <p>{{ card.game.title }}</p>
         <h1 id="teammates-heading">{{ card.team.title }}</h1>
         <p>{{ card.team.get_objective_display }} · {{ card.team.get_mode_display }} · {{ card.team.get_playstyle_display }}</p>
@@ -25,13 +26,17 @@
         {% if not owner %}
             <form method="post" id="team-fit" action="{% url 'teammates:compare_team' card.team.pk %}">
                 {% csrf_token %}
-                {% if card.fit %}{% include 'games/teammates/_fit_result.html' with expanded=True %}{% endif %}
+                <div data-fit-output aria-live="polite">
+                    {% if card.fit %}{% include 'games/teammates/_fit_result.html' with expanded=True %}{% endif %}
+                </div>
                 {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game.pk }}"><p>Selected game · {{ selected_game.title }}</p>{% endif %}
                 {% if invalid_scope %}<p class="teammates-feedback">The selected game is no longer available. Check fit again without it.</p>{% endif %}
                 {% include 'games/teammates/_preferences.html' with compact=True %}
-                {% if fit_active or fit_form.errors or selected_game %}<a href="{% url 'teammates:detail' card.team.pk %}#team-fit">Clear preferences</a>{% endif %}
+                <a data-fit-clear href="{% url 'teammates:detail' card.team.pk %}#team-fit"{% if not fit_active and not fit_form.errors and not selected_game %} hidden{% endif %}>Clear preferences</a>
             </form>
-            {% if reported %}
+            {% if presentation_readonly %}
+                <p>Open the sandbox to try participation and reporting.</p>
+            {% elif reported %}
                 <p class="teammates-review-note">You reported this version of the listing.</p>
             {% else %}
                 <details class="teammates-report">
@@ -48,12 +53,12 @@
     </section>
     <div>
     {% include 'games/teammates/_composition.html' %}
-{% if owner %}
-    {% include 'games/teammates/_team_requests.html' %}
+{% if not presentation_readonly and owner %}
+    {% if not card.practice %}{% include 'games/teammates/_team_requests.html' %}{% endif %}
     <section class="teammates-panel teammates-management">
-        <h2>Manage listing</h2>
-        <p><strong>{{ status_text }}</strong>{% if card.team.lifecycle != 'open' %} · {{ card.team.get_moderation_status_display }}{% endif %}</p>
-        {% if card.team.lifecycle == 'closed' %}
+        <h2>{% if card.practice %}Manage practice team{% else %}Manage listing{% endif %}</h2>
+        <p><strong>{{ status_text }}</strong>{% if not card.practice and card.team.lifecycle != 'open' %} · {{ card.team.get_moderation_status_display }}{% endif %}</p>
+        {% if not card.practice and card.team.lifecycle == 'closed' %}
             {% if card.team.community_id and not card.team.community.is_active %}<p>Choose an active community topic before reopening this listing.</p>
             {% elif card.team.moderation_status != 'approved' %}<p>You can reopen the listing after approval and when a place is free.</p>
             {% elif not card.available %}<p>A place needs to open before you can reopen this listing.</p>{% endif %}
@@ -76,9 +81,9 @@
                 <button type="submit" class="teammates-button" data-listing-submit></button>
             </form>
         </dialog>
-        <script src="{% static 'games/js/teammates-editor.js' %}" defer></script>
+        <script src="{% static 'games/js/teammates-editor.js' %}?v=presentation-readiness" defer></script>
     {% endif %}
-{% else %}
+{% elif not presentation_readonly %}
     <section class="teammates-panel teammates-management" aria-labelledby="team-participation-heading">
         <h2 id="team-participation-heading">Your participation</h2>
         {% if can_request %}<p class="teammates-field-help">Choose an open role and send a request. The organizer confirms your place.</p>{% endif %}
@@ -106,6 +111,7 @@
     </div>
 </div>
 {% if not owner %}
+    <script src="{% static 'games/js/teammates-fit.js' %}" defer></script>
     {{ role_definitions|json_script:'teammate-role-data' }}
     <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
 {% endif %}

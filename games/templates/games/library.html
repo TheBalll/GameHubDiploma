@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'games/css/library.css' %}">
-{% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}">{% endif %}
+{% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -65,7 +65,7 @@
         </span>
         <div class="library-header-copy">
             <h1>My Library</h1>
-            <p>Track your progress and manage your games.</p>
+            <p>See your GameHub and synced Steam games together. Track progress, ratings and playtime in one place.</p>
         </div>
     </header>
 

@@ -18,7 +18,7 @@
     {% empty %}<li>No published discussions match your selection.</li>{% endfor %}</ul>
     {% include "games/community/_pagination.html" with result=posts %}
 </section>
-{% if post_form %}
+{% if post_form and not presentation_readonly %}
 <section class="community-panel">
     <h2>Start a Discussion</h2>
     <p>Posts are reviewed before they appear in the community. Keep the discussion about games.</p>

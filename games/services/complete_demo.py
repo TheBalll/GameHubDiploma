@@ -90,6 +90,10 @@ def complete_demo(port, password, staff_password, admin_password, *, progress=No
         AUTHENTICATION_BACKENDS=["games.services.complete_demo.DemoBackend"],
         IGDB_CLIENT_ID="", IGDB_CLIENT_SECRET="", STEAM_API_KEY="", STEAM_OPENID_ENDPOINT="",
     ), provision_demo(port, password, progress=progress, teammates=True, complete=True) as demo:
+        if getattr(settings, "PRESENTATION_CHILD", False):
+            with override_settings(COMPATIBILITY_DEMO_USER_IDS=frozenset(demo.accounts)):
+                yield demo
+            return
         seed_team_discovery(demo)
         if progress:
             progress("Preparing personal profiles, friends and simulated libraries...")

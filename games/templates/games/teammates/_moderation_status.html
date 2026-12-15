@@ -1,4 +1,6 @@
-{% if card.team.lifecycle != 'archived' %}
+{% if card.practice %}
+    <p class="teammates-review-note">Private practice team · Only visible in this sandbox. No requests or review.</p>
+{% elif card.team.lifecycle != 'archived' %}
     {% if card.team.moderation_status == 'pending' %}
         <p class="teammates-review-note">Under review. Only you and the moderation team can see this listing.</p>
     {% elif card.team.moderation_status == 'rejected' %}

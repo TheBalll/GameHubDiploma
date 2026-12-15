@@ -34,6 +34,21 @@ class RecentActivityTests(TestCase):
         SteamAccount.objects.create(user=self.other, steam_id="test-account")
         self.assertEqual(list(recent_activity(self.owner)), [])
 
+    def test_personal_page_fragments_keep_both_page_numbers_and_check_account(self):
+        for i in range(16):
+            Review.objects.create(user=self.owner, game=game(f"Title {i}"), rating=7)
+        self.client.force_login(self.owner)
+        for part, marker, excluded in (("reviews", "my-reviews", "recent-activity"),
+                                       ("activity", "recent-activity", "my-reviews")):
+            url = f"/profile/?fragment={part}&activity_page=2&review_page=2"
+            self.assertEqual(self.client.get(url, HTTP_X_GAMEHUB_ACCOUNT=str(self.other.pk)).status_code, 403)
+            response = self.client.get(url)
+            self.assertContains(response, f'id="{marker}"')
+            self.assertNotContains(response, f'id="{excluded}"')
+            self.assertContains(response, "Page 2")
+            self.assertNotContains(response, "data-statistics")
+            self.assertIn("no-store", response["Cache-Control"])
+
     def test_only_dated_current_records_are_used(self):
         title = game("Voyage")
         entry = LibraryEntry.objects.create(user=self.owner, game=title)

@@ -11,7 +11,7 @@
 <ol class="teammates-editor-steps" data-editor-steps hidden aria-label="Team setup steps">
     <li>Choose a Game</li><li>Choose Your Goal</li><li>Build Your Team</li>
 </ol>
-<form class="teammates-editor" method="post" data-team-editor data-max-size="{{ max_team_size }}">
+<form class="teammates-editor" method="post" data-team-editor{% if practice %} data-practice{% endif %} data-max-size="{{ max_team_size }}">
     {% csrf_token %}
     {{ form.submission_id }}{{ form.revision }}
     {% if form.errors or positions.errors or positions.non_form_errors %}
@@ -26,33 +26,45 @@
                 <h2 id="teammates-game-step" tabindex="-1">Choose a Game</h2>
                 {% if game_locked %}<p>This listing already has participation history. The game stays linked to that history.</p>{% endif %}
                 {% if not game_locked %}
-                    <div class="teammates-field" data-game-search-wrap hidden>
+                    <div class="teammates-field" data-game-search-wrap data-url="{% url 'teammates:editor_games' %}" hidden>
                         <label for="teammate-game-search">Search the game catalog</label>
-                        <input type="search" id="teammate-game-search" data-game-search placeholder="e.g. Star Foundry">
+                        <input type="search" id="teammate-game-search" data-game-search placeholder="Type a game title" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="game-options" aria-expanded="false">
+                        <ul class="teammates-game-options" id="game-options" role="listbox" aria-label="Matching games" hidden></ul>
+                        <button type="button" class="teammates-button teammates-button-secondary" hidden>Try again</button>
                         <p class="teammates-field-help" data-game-search-note aria-live="polite"></p>
                     </div>
                 {% endif %}
                 {% include 'games/teammates/_filter.html' with field=form.game_id %}
                 <div class="teammates-editor-game" data-editor-game hidden>
-                    <img alt="" hidden><div><strong data-editor-game-title></strong><p data-editor-game-genre></p></div>
+                    <img alt="" hidden><div><strong data-editor-game-title></strong><p data-editor-game-genre></p>
+                        <button class="teammates-button teammates-button-secondary" type="button" data-editor-details
+                                aria-haspopup="dialog" aria-controls="editor-game-dialog">View game details</button>
+                        {% if not game_locked %}
+                            <button type="button" class="teammates-button teammates-button-secondary" data-change-game>Change Game</button>
+                            <button type="button" class="teammates-button teammates-button-secondary" data-clear-game>Clear Selection</button>
+                        {% endif %}</div>
                 </div>
             </section>
             <section data-editor-step aria-labelledby="teammates-goal-step">
                 <h2 id="teammates-goal-step" tabindex="-1">Choose Your Goal</h2>
                 <p class="teammates-field-help" data-goal-hint hidden></p>
                 {% include 'games/teammates/_filter.html' with field=form.objective %}
+                {% include 'games/teammates/_filter.html' with field=form.mode %}
+                {% include 'games/teammates/_filter.html' with field=form.playstyle %}
                 {% include 'games/teammates/_filter.html' with field=form.title %}
+                <div data-title-suggestions hidden><p>Choose an editable title or write your own.</p></div>
                 {% include 'games/teammates/_filter.html' with field=form.description %}
             </section>
             <section data-editor-step aria-labelledby="teammates-build-step">
                 <h2 id="teammates-build-step" tabindex="-1">Build Your Team</h2>
                 <div class="teammates-builder" data-builder hidden>
                     <h3>{% include 'games/teammates/_icon.html' with icon='fit' %}Smart Team Builder</h3>
+                    <p>Start from an editable lineup based on the selected game and goal.</p>
                     <p data-template-source></p>
                     <strong data-template-summary></strong>
                     <p data-template-roles></p>
                     <p class="teammates-field-help" data-template-mode></p>
-                    <p class="teammates-field-help">These are editable demo suggestions. Official game rules and team sizes may differ.</p>
+                    <p class="teammates-field-help">These are informal team responsibilities, not official game classes. Edit any suggestion before you apply it.</p>
                     <button class="teammates-button" type="button" data-review-setup>Review suggested setup</button>
                     <p role="status" data-setup-status></p>
                 </div>
@@ -66,20 +78,19 @@
                 <button class="teammates-button teammates-button-secondary" type="button" data-add-position hidden>Add another role</button>
                 <p class="teammates-field-help" data-team-size aria-live="polite"></p>
                 <details class="teammates-advanced" data-editor-advanced{% if form.mode.errors or form.playstyle.errors or form.owner_role.errors or form.community_id.errors %} open{% endif %}>
-                    <summary>Advanced settings</summary>
-                    <p class="teammates-field-help">Change your session type, playstyle, organizer role or community.</p>
-                    {% include 'games/teammates/_filter.html' with field=form.mode %}
-                    {% include 'games/teammates/_filter.html' with field=form.playstyle %}
+                    <summary>Organizer role and advanced settings</summary>
+                    <p class="teammates-field-help">Choose your role as organizer and an optional community topic.</p>
+
                     {% include 'games/teammates/_role_picker.html' with field=form.owner_role suggestion_label='Suggested roles for a general demo team' %}
                     {% include 'games/teammates/_filter.html' with field=form.community_id %}
                 </details>
-                {% if team %}<p class="teammates-field-help">Changes go back for review. Waiting requests to the old listing are cancelled when you save changes.</p>{% endif %}
+                {% if practice %}<p>Only you can see this practice team. It stays in this temporary sandbox.</p>{% elif team %}<p class="teammates-field-help">Changes go back for review. Waiting requests to the old listing are cancelled when you save changes.</p>{% endif %}
             </section>
             <p id="team-editor-error" data-editor-error role="alert" class="teammates-feedback" hidden></p>
             <div class="teammates-editor-actions">
                 <button class="teammates-button teammates-button-secondary" type="button" data-editor-back hidden>Back</button>
                 <button class="teammates-button" type="button" data-editor-next hidden>Continue</button>
-                <button class="teammates-button" type="submit" data-editor-submit>Submit for review</button>
+                <button class="teammates-button" type="submit" data-editor-submit>{% if practice %}{% if team %}Save Changes{% else %}Create Team{% endif %}{% else %}Submit for review{% endif %}</button>
                 {% if team %}<a href="{% url 'teammates:detail' team.pk %}">Cancel</a>{% else %}<a href="{% url 'teammates:discover' %}">Cancel</a>{% endif %}
             </div>
         </div>
@@ -96,10 +107,19 @@
                 <ul class="teammates-positions" data-preview-roles></ul>
                 <p data-preview-size></p>
             </article>
-            <p class="teammates-field-help">Your listing appears in Discover Teams after approval.</p>
+            <p class="teammates-field-help">{% if practice %}Private practice team · No publishing or review.{% else %}Your listing appears in Discover Teams after approval.{% endif %}</p>
         </aside>
     </div>
 </form>
+<dialog id="editor-game-dialog" class="teammates-game-dialog" data-scope="{{ navigation_scope }}" aria-labelledby="editor-game-heading">
+    <header class="teammates-results-bar">
+        <h2 id="editor-game-heading">Game details</h2>
+        <button type="button" class="teammates-button teammates-button-secondary" data-game-close autofocus>Close</button>
+    </header>
+    <p role="status" data-game-status></p>
+    <button class="teammates-button" type="button" data-game-retry hidden>Try again</button>
+    <div data-game-content tabindex="0" role="region" aria-label="Game overview" hidden></div>
+</dialog>
 <dialog class="teammates-panel teammates-confirm" data-setup-dialog aria-labelledby="team-setup-title">
     <h2 id="team-setup-title">Replace your current setup?</h2>
     <p data-setup-description></p>
@@ -116,5 +136,6 @@
 {{ roles|json_script:'teammate-role-data' }}
 <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
 <script src="{% static 'games/js/teammates-builder.js' %}" defer></script>
-<script src="{% static 'games/js/teammates-editor.js' %}" defer></script>
+<script src="{% static 'games/js/teammates-game-picker.js' %}?v=presentation-readiness" defer></script>
+<script src="{% static 'games/js/teammates-editor.js' %}?v=presentation-readiness" defer></script>
 {% endblock %}

@@ -4,12 +4,13 @@ from itertools import groupby
 from uuid import uuid4
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation, ValidationError
 from django.core.paginator import Paginator
 from django.db import DatabaseError
 from django.db.models import Count, Prefetch, Q
-from django.http import Http404, HttpResponseBadRequest, QueryDict
+from django.http import Http404, HttpResponseBadRequest, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers, patch_vary_headers
@@ -23,14 +24,14 @@ from .http_errors import database_busy_response
 from .models import Game
 from .services.community_access import asset_path
 from .services.community_actions import InvalidInput, StaleSubmission
-from .services.community_catalog import related_game_ids
+from .services.community_catalog import catalog_picker, eligible_games, related_game_ids
 from .services.database import is_sqlite_busy
-from .services.teammate_access import active_demo_ids, teammates_demo
+from .services.teammate_access import active_demo_ids, moderated_listings, practice_team, teammates_demo
 from .services.teammate_actions import (
     ListingDraft, change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
 )
 from .services.teammate_builder import builder_catalog, builder_templates
-from .services.teammate_discovery import card_data, discovery_results, library_game_map, visible_listings, with_cards
+from .services.teammate_discovery import card_data, discovery_results, library_game_map, practice_cards, visible_listings, with_cards
 from .services.teammate_fit import playstyle_fit
 from .services.teammate_moderation import report_listing
 from .services.teammate_participation import participation_row, waiting_requests
@@ -339,6 +340,8 @@ LISTING_ACTIONS = {
 def listing_status(team):
     if team.lifecycle != ListingState.OPEN:
         return team.get_lifecycle_display()
+    if practice_team(team):
+        return "Private practice team"
     return {Moderation.PENDING: "Under review", Moderation.REJECTED: "Needs changes", Moderation.APPROVED: "Open"}[
         team.moderation_status
     ]
@@ -362,6 +365,8 @@ def my_listings(request, *, demo):
     if scope not in LISTING_TABS:
         scope = "all"
     listings = TeamListing.objects.filter(owner=request.user, **LISTING_TABS[scope][1])
+    if scope == "review":
+        listings = moderated_listings(listings)
     if scope in ("review", "rejected"):
         listings = listings.exclude(lifecycle=ListingState.ARCHIVED)
     listings = listings.annotate(waiting_count=Count("participations", filter=Q(
@@ -371,6 +376,24 @@ def my_listings(request, *, demo):
     cards = [(card_data(team), listing_status(team)) for team in page]
     return render(request, "games/teammates/my_listings.html", {
         "scope": scope, "tabs": [(key, title) for key, (title, _) in LISTING_TABS.items()], "cards": cards, "page": page,
+    })
+
+
+@protected
+@require_safe
+def editor_games(request, *, demo):
+    games = catalog_picker(request.GET.get("q", "").strip()[:200])
+    return JsonResponse({"games": [game.pk for game in games]})
+
+
+@protected
+@require_safe
+def game_preview(request, game_id, *, demo):
+    from .services.game_details import game_overview
+
+    game = get_object_or_404(eligible_games(), pk=game_id)
+    return render(request, "games/_game_overview.html", {
+        **game_overview(game), "editor_preview": True, "navigation_scope": navigation_scope(request),
     })
 
 
@@ -410,12 +433,18 @@ def editor(request, team_id=None, *, demo):
             except (InvalidInput, ValidationError) as error:
                 form.add_error(None, ValidationError(error.messages) if isinstance(error, ValidationError) else str(error))
             else:
-                if team and result.updated_at == team.updated_at:
+                if practice_team(result):
+                    messages.success(request, "Private practice team saved." if team else "Private practice team created.")
+                elif team and result.updated_at == team.updated_at:
                     messages.info(request, "Your listing already has those details.")
                 else:
                     messages.success(request, "Your listing was sent for review.")
                 return redirect("teammates:detail", team_id=result.pk)
-    profiles = builder_catalog(form.games)
+    if getattr(settings, "PRESENTATION_CHILD", False):
+        from .services.presentation_catalog import presentation_profiles
+        profiles = presentation_profiles(form.games)
+    else:
+        profiles = builder_catalog(form.games)
     # On a rejected POST the rendered form contains the submitted values, not the saved setup.
     saved_setup = None
     if form.is_bound:
@@ -424,9 +453,11 @@ def editor(request, team_id=None, *, demo):
             "positions": [[role, str(count)] for role, count in counts.items()],
         }
     return render(request, "games/teammates/editor.html", {
-        "saved_setup": saved_setup,
+        "navigation_scope": navigation_scope(request),
+        "saved_setup": saved_setup, "practice": practice_team(team),
         "form": form, "positions": positions, "team": team, "game_locked": game_locked,
         "games": {pk: {**profiles[pk], "title": game.title, "cover": asset_path(game.background_image),
+                       "year": game.release_year or "", "details": reverse("teammates:game_preview", args=[pk]),
                        "genre": "" if game.genre in {"Unknown", "Steam Game"} else game.genre}
                   for pk, game in form.games.items()},
         "roles": ROLES, "role_categories": RoleCategory.choices,
@@ -494,6 +525,8 @@ def my_teams(request, *, demo):
     )).order_by("-updated_at", "-pk")
     page = Paginator(activity, PAGE_SIZE).get_page(request.GET.get("page", "1")[:10])
     return render(request, "games/teammates/my_teams.html", {
+        "practice_teams": practice_cards(request.user) if scope == "all" else (),
+        "show_practice_empty": scope == "all" and practice_team(None),
         "scope": scope, "tabs": PARTICIPATION_TABS.items(), "page": page,
         "rows": [participation_row(entry, card_data(entry.visible_team) if entry.visible_team else None) for entry in page],
     })

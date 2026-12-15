@@ -1,0 +1,15 @@
+{% if practice_teams or show_practice_empty %}
+<section class="teammates-practice" aria-label="Your practice teams" data-practice-teams>
+    <h2>Your Practice Teams</h2>
+    {% if practice_teams %}
+        <p>Only visible in this sandbox. Practice teams do not accept requests.</p>
+        <div class="teammates-listings teammates-panel">
+            {% for card in practice_teams %}
+                {% include 'games/teammates/_management_row.html' %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <p>No practice teams yet. <a href="{% url 'teammates:create' %}">Create a private team</a> to try a lineup in your sandbox.</p>
+    {% endif %}
+</section>
+{% endif %}

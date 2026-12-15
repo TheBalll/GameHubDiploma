@@ -22,11 +22,24 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
         field.dispatchEvent(new Event('input',{bubbles:true}));
         field.dispatchEvent(new Event('change',{bubbles:true}));
     })()`);
-    const selectOption = (select, option) => evaluate(`(() => {
-        const field = document.querySelector(${JSON.stringify(select)});
-        field.value = [...field.options].find(item => item.textContent === ${JSON.stringify(option)}).value;
-        field.dispatchEvent(new Event('change',{bubbles:true}));
-    })()`);
+    async function chooseGame(title) {
+        if (await evaluate("document.querySelector('[data-game-search-wrap]').hidden")) {
+            await click("[data-change-game]");
+        }
+        await fill("[data-game-search]", title);
+        await until(`document.querySelector('#game-options li strong')?.textContent === ${JSON.stringify(title)}`);
+        await click("#game-options li");
+        await until(`document.querySelector('[data-editor-game-title]').textContent === ${JSON.stringify(title)}`);
+        assert.equal(await evaluate("document.querySelector('#id_game_id').selectedOptions[0].textContent"), title);
+    }
+
+    async function checkGameDialog(title) {
+        await click("[data-editor-details]");
+        await until(`document.querySelector('#editor-game-dialog:modal [data-game-preview] h3')?.textContent === ${JSON.stringify(title)}`);
+        assert.ok(await evaluate("document.activeElement.matches('[data-game-close]')"));
+        await click("[data-game-close]");
+        await until("!document.querySelector('#editor-game-dialog[open]') && document.activeElement.matches('[data-editor-details]')");
+    }
 
     await call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await navigate("/teammates/my-teams/");
@@ -72,11 +85,12 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
 
     await navigate("/teammates/create/");
     for (const [title, template, mode] of [
-        ["Quiet Folio", "Puzzle demo template", "No verified session type"],
-        ["Uncharted Signal", "generic demo template", "No verified session type"],
+        ["Quiet Folio", "Puzzle demo template", "No verified team mode"],
+        ["Uncharted Signal", "General team setup", "No verified team mode"],
         ["Tideglass Arena", "MOBA demo template", "Multiplayer"],
     ]) {
-        await selectOption("#id_game_id", title);
+        await chooseGame(title);
+        await checkGameDialog(title);
         await click("[data-editor-next]");
         await fill("#id_objective", "training");
         await fill("#id_title", "Preview only");
@@ -102,14 +116,18 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
     await activated("Choose a Game");
     await click("[data-editor-next]");
     await until("!document.querySelector('[data-editor-error]').hidden");
-    assert.ok(await evaluate("document.activeElement.matches('#id_game_id[aria-invalid=true]')"));
-    await fill("[data-game-search]", "Star Foundry");
-    await selectOption("#id_game_id", "Star Foundry");
+    assert.ok(await evaluate("document.activeElement.matches('[data-game-search][aria-invalid=true]')"));
+    await chooseGame("Star Foundry");
+    await checkGameDialog("Star Foundry");
     await until("document.querySelector('[data-preview-cover]').naturalWidth > 0");
     await click("[data-editor-next]");
     await activated("Choose Your Goal");
     await fill("#id_objective", "training");
+    await click("[data-title-suggestions] button");
+    assert.match(await evaluate("document.querySelector('#id_title').value"), /Star Foundry.*Training/);
     await fill("#id_title", "Chrome Team Editor Check");
+    await fill("#id_mode", "co_op");
+    await fill("#id_playstyle", "strategic");
     await fill("#id_description", "Practice in-game routes and build a station.");
     await click("[data-editor-next]");
     await activated("Build Your Team");
@@ -126,8 +144,8 @@ module.exports = async function checkEditor({ call, evaluate, until, navigate, c
     await click("[data-add-position]");
     await fill("#id_positions-1-role", "builder");
     await click("[data-editor-advanced] summary");
-    await fill("#id_mode", "co_op");
-    await fill("#id_playstyle", "strategic");
+    assert.equal(await evaluate("document.querySelector('#id_mode').value"), "co_op");
+    assert.equal(await evaluate("document.querySelector('#id_playstyle').value"), "strategic");
     await until("document.querySelector('[data-preview-size]').textContent.includes('4 people') && " +
                 "document.querySelector('[data-preview-roles]').textContent.includes('Builder')");
     assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));

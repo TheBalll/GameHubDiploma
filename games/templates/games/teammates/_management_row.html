@@ -1,0 +1,46 @@
+<article class="teammates-listing-row{% if row %} teammates-participation-row{% endif %}{% if card.practice %} teammates-practice-row{% endif %}"{% if card %} data-team-id="{{ card.team.pk }}"{% endif %}>
+    <div>
+        {% if card %}
+            {% include 'games/teammates/_thumbnail.html' %}
+            <p class="teammates-card-game"><a href="{% url 'game_detail' card.game.pk %}">{{ card.game.title }}</a></p>
+            <h2>{{ card.team.title }}</h2>
+        {% else %}
+            <h2>Listing unavailable</h2>
+        {% endif %}
+        {% if card.practice %}
+            <span class="teammates-status teammates-practice-label">Private practice team</span>
+        {% elif row %}
+            <p class="teammates-requested-role">{{ row.entry.get_requested_role_display }}</p>
+            {% if card and row.active %}{% include 'games/teammates/_capacity.html' %}{% endif %}
+        {% else %}
+            {% include 'games/teammates/_moderation_status.html' %}
+        {% endif %}
+    </div>
+    {% if card.practice %}
+        <div>
+            {% include 'games/teammates/_practice_summary.html' %}
+            {% include 'games/teammates/_capacity.html' %}
+        </div>
+    {% elif row %}
+        {% include 'games/teammates/_participation_status.html' %}
+    {% else %}
+        <div>
+            <strong class="teammates-listing-status" data-status="{{ card.team.moderation_status }}" data-lifecycle="{{ card.team.lifecycle }}">{{ status }}</strong>
+            {% include 'games/teammates/_capacity.html' %}
+        </div>
+    {% endif %}
+    {% if card %}
+        <div class="teammates-editor-actions">
+            {% if card.practice %}
+                <span class="teammates-practice-state" data-lifecycle="{{ card.team.lifecycle }}">{% if card.team.lifecycle == 'open' %}Active{% else %}{{ card.team.get_lifecycle_display }}{% endif %}</span>
+            {% endif %}
+            <a class="teammates-button teammates-button-secondary" href="{% url 'teammates:detail' card.team.pk %}">{% if card.practice %}View Team{% elif row %}View team details{% else %}View listing{% endif %}</a>
+            {% if not row and not presentation_readonly %}
+                {% if not card.practice and card.team.waiting_count %}
+                    <a href="{% url 'teammates:detail' card.team.pk %}#team-requests">{{ card.team.waiting_count }} waiting request{{ card.team.waiting_count|pluralize }}</a>
+                {% endif %}
+                {% if card.team.lifecycle != 'archived' %}<a href="{% url 'teammates:edit' card.team.pk %}">Edit Team</a>{% endif %}
+            {% endif %}
+        </div>
+    {% endif %}
+</article>

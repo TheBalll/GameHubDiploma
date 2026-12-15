@@ -11,24 +11,11 @@
 <nav class="teammates-chips" aria-label="Participation status">
     {% for key, label in tabs %}<a href="?status={{ key }}"{% if scope == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
+{% include 'games/teammates/_practice_teams.html' %}
 {% if rows %}
     <div class="teammates-listings teammates-panel">
         {% for row in rows %}
-            <article class="teammates-listing-row teammates-participation-row">
-                <div>
-                    {% if row.card %}
-                        {% include 'games/teammates/_thumbnail.html' with card=row.card %}
-                        <p class="teammates-card-game">{{ row.card.game.title }}</p>
-                        <h2>{{ row.card.team.title }}</h2>
-                    {% else %}<h2>Listing unavailable</h2>{% endif %}
-                    <p class="teammates-requested-role">{{ row.entry.get_requested_role_display }}</p>
-                    {% if row.card and row.active %}
-                        {% include 'games/teammates/_capacity.html' with card=row.card %}
-                    {% endif %}
-                </div>
-                {% include 'games/teammates/_participation_status.html' %}
-                {% if row.card %}<a class="teammates-button teammates-button-secondary" href="{% url 'teammates:detail' row.entry.team_id %}">View team details</a>{% endif %}
-            </article>
+            {% include 'games/teammates/_management_row.html' with card=row.card %}
         {% endfor %}
     </div>
 {% else %}

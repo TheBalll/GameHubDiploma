@@ -1,4 +1,4 @@
-{% extends 'games/base.html' %}
+{% extends presentation_layout|default:'games/base.html' %}
 {% load static %}
 
 {% block title %}Gaming Compatibility | GameHub{% endblock %}
@@ -12,8 +12,14 @@
          data-account="{{ request.user.pk }}">
     <header class="compatibility-header">
         <h1>Gaming Compatibility</h1>
-        <a href="{% url 'public_profile' friend_id %}#compatibility-sharing">Manage sharing</a>
+        <p>Compare shared games, genres and play habits with a sample player.</p>
+        {% if presentation_layout %}
+            <a href="{% url 'presentation_players' %}">Sample profiles</a>
+        {% else %}
+            <a href="{% url 'public_profile' friend_id %}#compatibility-sharing">Manage sharing</a>
+        {% endif %}
     </header>
+    <noscript><a href="?common_page=1">Browse Common Games</a></noscript>
     <div data-compatibility-state class="compatibility-state">
         <p data-compatibility-message role="status">Loading comparison…</p>
         <button type="button" class="compatibility-button" data-compatibility-retry hidden>Try Again</button>

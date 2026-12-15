@@ -34,6 +34,10 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     await click(".teammates-fit-settings button[name=compare]");
     await heading("Great fit");
     await heading("Preferred role unavailable");
+    await set("id_fit-playstyle", "creative");
+    await heading("Good fit");
+    await set("id_fit-playstyle", "learning");
+    await heading("Great fit");
     assert.ok(await evaluate("new URLSearchParams(location.search).has('fit') && !/fit-|csrf/.test(location.search)"));
     const fitKey = await evaluate("new URLSearchParams(location.search).get('fit')");
     await set("id_mode", "co_op");
@@ -64,8 +68,10 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     progress("PASS H.7.3 grouped library games and optional comparison without hiding teams");
 
     await navigate("/teammates/create/");
-    const game = await evaluate("[...document.querySelector('#id_game_id').options].find(o => o.text === 'Star Foundry').value");
-    await set("id_game_id", game);
+    await evaluate("document.querySelector('[data-game-search]').focus()");
+    await call("Input.insertText", {text: "Star Foundry"});
+    await until("document.querySelector('#game-options li strong')?.textContent === 'Star Foundry'");
+    await click("#game-options li");
     await click("[data-editor-next]");
     await heading("Suggested demo goal");
     await set("id_objective", "training");
@@ -73,7 +79,7 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     await set("id_description", "Practice setting up a station together.");
     await click("[data-editor-next]");
     await heading("Strategy & RTS demo template");
-    await heading("No verified session type");
+    await heading("No verified team mode");
     assert.ok(await evaluate("document.querySelector('[data-position-row] [data-role-suggestions] [data-pick-role=builder]') !== null"));
     await set("id_positions-0-role", "explorer");
     await click("[data-review-setup]");

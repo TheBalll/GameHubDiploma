@@ -1,3 +1,4 @@
+{% if not presentation_readonly %}
 <details class="community-report">
     <summary>Report</summary>
     <form class="community-form" method="post" action="{{ action }}" data-community-action>
@@ -11,3 +12,4 @@
         <button type="submit">Send report</button>
     </form>
 </details>
+{% endif %}

@@ -327,6 +327,42 @@
 dialog.teammates-confirm { margin: auto; }
 .teammates-confirm p { margin-top: 8px; }
 .teammates-confirm::backdrop { background: rgb(17 25 49 / .58); }
+.teammates-game-dialog {
+    margin: auto;
+    width: min(810px, 90vw);
+    max-height: 88vh;
+    padding: 0;
+    border: 0;
+    border-radius: var(--team-radius);
+    background: #fff;
+    color: var(--team-ink);
+    box-shadow: 0 18px 60px #08082266;
+}
+.teammates-game-dialog::backdrop { background: rgb(10 13 32 / .66); }
+.teammates-game-dialog .teammates-results-bar {
+    padding: 14px 24px;
+    margin: 0;
+    align-items: center;
+    border-bottom: 1px solid var(--team-border);
+}
+.teammates-game-dialog h2 { font-size: 1.15rem; }
+.teammates-game-dialog [data-game-status]:not(:empty) { padding: 22px 24px; }
+.teammates-game-dialog [data-game-retry] { margin: 0 24px 24px; }
+.teammates-game-dialog [data-game-content] { max-height: calc(88vh - 86px); overflow: auto; overscroll-behavior: contain; }
+.teammates-game-dialog [data-game-content]:focus-visible { outline-offset: -4px; }
+.teammates-game-dialog .game-detail-card { padding: 24px; border: 0; background: transparent; }
+.teammates-game-dialog .game-detail-hero { gap: 24px; }
+.teammates-game-dialog .game-detail-cover { width: 166px; min-width: 166px; }
+.teammates-game-dialog .game-detail-cover :is(img, .game-detail-no-cover) { height: 222px; }
+.teammates-game-dialog .game-detail-main { gap: 10px; }
+.teammates-game-dialog .game-genre { color: var(--team-primary-dark); }
+.teammates-game-dialog :is(.game-detail-info p, .game-detail-description) { color: var(--team-muted); }
+.teammates-game-dialog .game-detail-info strong { color: var(--team-ink); }
+.teammates-game-dialog :is(.game-detail-info, .game-detail-about) { border-color: var(--team-border); }
+.teammates-game-dialog .game-detail-main h3 { font-size: 1.55rem; }
+.teammates-game-dialog .game-detail-about { margin-top: 20px; padding-top: 16px; }
+.teammates-game-dialog .game-detail-description { font-size: 1rem; line-height: 1.6; margin-top: 8px; }
+body:has(.teammates-game-dialog[open]) { overflow: hidden; }
 .teammates-module .teammates-chips a[aria-current] { background: var(--team-primary); color: #fff; }
 .teammates-listings { padding: 0 16px; }
 .teammates-listing-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 26px; padding: 18px 4px; }
@@ -355,7 +391,7 @@ dialog.teammates-confirm { margin: auto; }
 .teammates-request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .teammates-participation-status p { margin: 4px 0 8px; }
 .teammates-requested-role { color: var(--team-muted); margin: 3px 0 8px; }
-.teammates-participation-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px; }
+.teammates-participation-row, .teammates-practice-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px; }
 .teammates-participation-row h2 { margin: 3px 0; }
 .teammates-participation-pill, .teammates-role-unavailable { display: inline-block; border-radius: 18px; padding: 3px 9px; font-size: .86rem; background: #e8edf5; color: #34425e; }
 .teammates-participation-pill[data-state="pending"], .teammates-role-unavailable { background: #fff0d6; color: #7d4117; }
@@ -376,6 +412,16 @@ dialog.teammates-confirm { margin: auto; }
 .teammates-embedded [data-related-retry] { margin-top: 8px; }
 .teammates-embedded .teammates-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); margin-top: 12px; }
 .teammates-embedded .teammates-card:only-child { max-width: 440px; }
+.teammates-page .teammates-practice { margin: 20px 0 26px; }
+.teammates-practice > p { color: var(--team-muted); margin: 4px 0 14px; }
+.teammates-practice-row .teammates-practice-label { position: static; display: inline-block; color: #372b94; background: #efedff; }
+.teammates-practice-row .teammates-editor-actions { justify-content: flex-end; align-items: flex-end; flex-direction: column; }
+.teammates-practice-summary { font-size: .9rem; color: var(--team-muted); overflow-wrap: anywhere; }
+.teammates-practice-summary .teammates-tags { margin: 3px 0 10px; }
+.teammates-practice-state { padding: 3px 9px; border-radius: 18px; font-size: .86rem; font-weight: 700; color: #42526b; background: #edf0f4; }
+.teammates-practice-state[data-lifecycle="open"] { color: #115c51; background: #d7f4ed; }
+.teammates-practice-summary p { margin: 4px 0; }
+.teammates-practice-summary strong { color: var(--team-ink); }
 .teammates-embedded .teammates-card-art img { object-position: center 27%; }
 .teammates-card-roles summary { color: #176358; font-weight: 650; }
 .teammates-card-roles p { margin: 5px 0; color: var(--team-muted); }
@@ -429,3 +475,28 @@ dialog.teammates-confirm { margin: auto; }
 .teammates-review form { margin-bottom: 16px; }
 .teammates-review .teammates-review-remove { background: #9d2554; }
 .teammates-review .teammates-review-remove:hover { background: #77193e; }
+
+.teammates-module .teammates-game-options {
+    list-style: none;
+    margin: 0;
+    padding: 4px;
+    max-height: 310px;
+    overflow-y: auto;
+    border: 1px solid #d6def3;
+    border-radius: 12px;
+}
+.teammates-module .teammates-game-options li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    cursor: pointer;
+    border-radius: 8px;
+}
+.teammates-module .teammates-game-options li:hover,
+.teammates-module .teammates-game-options li[aria-selected="true"] { background: #e5eafe; }
+.teammates-module .teammates-game-options img { width: 42px; height: 54px; object-fit: cover; border-radius: 5px; }
+.teammates-module .teammates-game-options small { display: block; color: #47516b; }
+.teammates-module [data-title-suggestions] button,
+.teammates-module [data-editor-game] button { margin: 5px 5px 5px 0; overflow-wrap: anywhere; }
+.teammates-module [data-editor-details] { display: block; color: #4733ba; }

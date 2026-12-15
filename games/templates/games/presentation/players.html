@@ -1,0 +1,21 @@
+{% extends "games/presentation/fragment.html" %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endblock %}
+{% block content %}
+<section class="community-module">
+    <h1>Gaming Compatibility</h1>
+    <p>Explore shared interests and Common Games between fictional friends who allow comparisons.</p>
+    <div class="community-grid">
+        {% for person, allowed in players %}
+        <article class="community-card">
+            <h2>{{ person.profile.profile_name }}</h2>
+            <p>{{ person.profile.bio }}</p>
+            {% if person == user %}<span class="community-tag">Sample player</span>
+            {% elif allowed %}<a href="{% url 'compatibility_details' person.pk %}">Compare with {{ user.profile.profile_name }}</a>
+            {% else %}<span class="community-tag">Private preferences</span>{% endif %}
+        </article>
+        {% endfor %}
+    </div>
+    <a href="{% url 'presentation_players' %}">All sample profiles</a>
+</section>
+{% endblock %}

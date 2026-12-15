@@ -148,6 +148,32 @@
     color: #7deacf;
 }
 
+/* Keep the fallback label visible in wide cards and narrow thumbnails. */
+body img[src$="/games/cover-placeholder.svg"] {
+    object-fit: contain;
+    object-position: center;
+    background: linear-gradient(135deg, #292352, #155563);
+}
+
+.presentation-bar a {
+    color: #e2ddff;
+    margin-left: 20px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.presentation-loading {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1200;
+    padding: 14px 24px;
+    border: 1px solid #7565b4;
+    border-radius: 12px;
+    pointer-events: none;
+}
+
 .navbar .friends-nav-menu {
     position: absolute;
     top: calc(100% + 13px);

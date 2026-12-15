@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360" role="img" aria-label="Cover unavailable">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#292352"/><stop offset="1" stop-color="#155563"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h300v360H0z"/>
+  <g fill="none" stroke="#abdbe2" stroke-width="7" stroke-linecap="round">
+    <path d="M116 139h68q20 0 25 25l7 35q2 21-16 13l-24-20h-52l-24 20q-18 8-16-13l7-35q5-25 25-25Z"/>
+    <path d="M109 166h20m-10-10v20m53-6h1m13-10h1"/>
+  </g>
+  <text x="150" y="243" text-anchor="middle" fill="#e1efff" font-family="sans-serif" font-size="16">Cover unavailable</text>
+</svg>

@@ -1,0 +1,117 @@
+{% load community_display %}
+<!-- GAME INFORMATION -->
+<div class="game-detail-card"{% if editor_preview %} data-game-preview="{{ game.pk }}" data-scope="{{ navigation_scope }}"{% endif %}>
+
+     <div class="game-detail-hero">
+
+        <!-- GAME COVER -->
+        <div class="game-detail-cover">
+            {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+            {% if cover %}
+                <img
+                    src="{{ cover }}"
+                    alt="{{ game.title }} cover"
+                >
+            {% else %}
+                <div class="game-detail-no-cover">
+                    No cover available
+                </div>
+            {% endif %}
+            {% endwith %}
+        </div>
+
+        <!-- GAME DETAILS -->
+        <div class="game-detail-main">
+
+            <span class="game-genre">
+                {{ game.genre }}
+            </span>
+
+            {% if editor_preview %}<h3>{{ game.title }}</h3>{% else %}<h1>{{ game.title }}</h1>{% endif %}
+
+            <div class="game-detail-info">
+                {% if game.developer %}<p>
+                    <strong>Developer:</strong>
+                    {{ game.developer }}
+                </p>{% endif %}
+
+                <p>
+                    <strong>Release Year:</strong>
+                    {{ game.release_year|default:"Unknown" }}
+                </p>
+            </div>
+
+            <!-- ADD TO LIBRARY -->
+            {% if presentation_layout or editor_preview %}
+                {% if game_modes %}<p><strong>Game modes</strong> {{ game_modes|join:", " }}</p>{% endif %}
+                {% if themes %}<p><strong>Themes</strong> {{ themes|join:", " }}</p>{% endif %}
+                {% if facts.total_rating != None %}<p><strong>IGDB total rating</strong> {{ facts.total_rating|floatformat:1 }}/100</p>{% endif %}
+            {% elif user.is_authenticated %}
+
+                <form
+                    id="addToLibraryForm"
+                    method="post"
+                    {% if recommendation_preview %}
+                        action="{{ recommendation_add_url }}"
+                        data-status-url="{{ recommendation_status_url }}"
+                    {% else %}
+                        action="{% url 'add_to_library' game.id %}"
+                    {% endif %}
+                >
+                    {% csrf_token %}
+                    {% if recommendation_preview %}
+                        <input type="hidden" name="token" value="{{ recommendation_add_token }}">
+                    {% endif %}
+
+                    <button
+                        type="submit"
+                        id="addToLibraryButton"
+                        class="add-library-btn"
+                        {% if is_in_library %}disabled{% endif %}
+                    >
+                        {% if is_in_library %}
+                            Added to Library
+                        {% else %}
+                            Add to Library
+                        {% endif %}
+                    </button>
+                </form>
+
+                <p
+                    id="addToLibraryMessage"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                ></p>
+                {% if recommendation_preview %}
+                    <a id="libraryAddRefreshLink" href="{% url 'home' %}#recommendations-title" hidden>Refresh Recommendations</a>
+                    <a id="libraryAddSignInLink" href="{{ recommendation_login_url }}" hidden>Sign In</a>
+                {% endif %}
+
+            {% else %}
+
+                <a
+                    href="{% url 'login' %}"
+                    class="add-library-btn"
+                >
+                    Login to Add to Library
+                </a>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- DESCRIPTION -->
+    <div class="game-detail-about">
+
+        {% if editor_preview %}<h3>About this game</h3>{% else %}<h2>About this game</h2>{% endif %}
+
+        <p class="game-detail-description">
+            {{ game.description|default:"No description available." }}
+        </p>
+
+    </div>
+
+  </div>

@@ -6,7 +6,7 @@
     </div>
     {% if field.errors %}<div class="teammates-field">{{ field.errors }}</div>{% endif %}
     <details class="teammates-role-search" data-role-finder hidden>
-        <summary id="{{ field.auto_id }}-finder" aria-labelledby="{{ field.auto_id }}-finder {{ field.auto_id }}-label {{ field.auto_id }}-selected">Find a role</summary>
+        <summary id="{{ field.auto_id }}-finder" aria-labelledby="{{ field.auto_id }}-finder {{ field.auto_id }}-label {{ field.auto_id }}-selected">{{ finder_label|default:"Find a role" }}</summary>
         <label for="{{ field.auto_id }}-search">Search roles</label>
         <input type="search" id="{{ field.auto_id }}-search" data-role-search placeholder="e.g. Support">
         <label for="{{ field.auto_id }}-category">Role category</label>

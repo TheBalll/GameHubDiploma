@@ -10,10 +10,10 @@
     <title>{% block title %}GameHub{% endblock %}</title>
 
     <link rel="icon" type="image/svg+xml" href="{% static 'games/favicon.svg' %}">
-    <link rel="stylesheet" href="{% static 'games/css/style.css' %}?v=presentation-readiness">
-    <link rel="stylesheet" href="{% static 'games/css/navbar-redesign.css' %}">
+    <link rel="stylesheet" href="{% static 'games/css/style.css' %}?v=similar-game-rows">
+    <link rel="stylesheet" href="{% static 'games/css/navbar-redesign.css' %}?v=desktop-profile-fit">
     {% if presentation_available %}
-        <script src="{% static 'games/js/presentation.js' %}" data-placeholder="{% static 'games/cover-placeholder.svg' %}"></script>
+        <script src="{% static 'games/js/presentation.js' %}?v=presentation-navigation" data-placeholder="{% static 'games/cover-placeholder.svg' %}"></script>
     {% endif %}
     {% block extra_css %}{% endblock %}
     {% if steam_sync %}
@@ -91,7 +91,7 @@
                         </a>
 
                         {% if presentation_available %}
-                            <a href="{{ social_prefix|default:'/demo/' }}friends/">Gaming Compatibility · Demo Data</a>
+                            <a href="{% url 'presentation_continue' 'friends/' %}">Gaming Compatibility · Demo Data</a>
                         {% endif %}
                         <a href="{% url 'find_friends' %}"
                            class="{% if request.resolver_match.url_name == 'find_friends' %}active{% endif %}">
@@ -110,8 +110,8 @@
             {% endif %}
 
             {% if presentation_available %}
-                <a href="{{ social_prefix|default:'/demo/' }}communities/" class="nav-community">Communities</a>
-                <a href="{{ social_prefix|default:'/demo/' }}teammates/">Teammates</a>
+                <a href="{% url 'presentation_continue' 'communities/' %}" class="nav-community">Communities</a>
+                <a href="{% url 'presentation_continue' 'teammates/' %}">Teammates</a>
             {% elif community_demo_available %}
                 <a href="{% url 'community:catalog' %}" class="nav-community{% if request.resolver_match.namespace == 'community' %} active{% endif %}">Communities</a>
             {% endif %}

@@ -30,7 +30,7 @@
     let timer;
     document.addEventListener("click", event => {
         const link = event.target.closest("nav a[href], .teammates-hero a[href]");
-        if (!link || link.origin !== location.origin || !/^\/(demo|sandbox)\//.test(link.pathname)
+        if (!link || link.origin !== location.origin || !/^\/(demo|sandbox|presentation)\//.test(link.pathname)
             || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey
             || link.target || link.hash || document.querySelector("[data-team-editor]")) return;
         clearTimeout(timer);

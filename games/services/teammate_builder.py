@@ -51,6 +51,29 @@ MODES = {mode.label.casefold(): mode for mode in GameMode if mode != GameMode.CU
 MODES.update({"co-operative": GameMode.CO_OP, "cooperative": GameMode.CO_OP,
               "massively multiplayer online (mmo)": GameMode.MMO})
 
+PRACTICE_GOALS = {
+    Goal.RESOURCE_GATHERING: (Category.SURVIVAL, Category.STRATEGY),
+    Goal.CREATIVE_BUILDING: (Category.SANDBOX,),
+    Goal.PUZZLE_SOLVING: ("puzzle",),
+    Goal.EXPLORATION: (Category.ADVENTURE, Category.SURVIVAL),
+}
+PRACTICE_STYLES = {
+    Playstyle.COMPETITIVE: (Category.TACTICAL, Category.MOBA, Category.FIGHTING, Category.SPORTS, Category.RACING),
+    Playstyle.STRATEGIC: (Category.STRATEGY, Category.TACTICAL, "puzzle"),
+    Playstyle.CREATIVE: (Category.SANDBOX,),
+    Playstyle.EXPLORATION: (Category.ADVENTURE, Category.SURVIVAL),
+}
+# A catalog category can suggest responsibilities. It cannot verify specific classes,
+# lanes, crafting systems or crew positions for a title.
+PRACTICE_ROLE_ALIASES = {
+    "tank": "coordinator", "healer": "support", "dps": "flex",
+    "mid_laner": "coordinator", "top_laner": "defender", "jungler": "scout", "carry": "attacker",
+    "navigator": "practice_partner", "race_engineer": "coordinator",
+    "goalkeeper": "defender", "forward": "attacker",
+    "operator": "coordinator", "engineer": "flex", "dispatcher": "support",
+    "crafter": "resource_manager",
+}
+
 
 def valid_ids(values):
     if not isinstance(values, list):
@@ -58,32 +81,44 @@ def valid_ids(values):
     return [value for value in values if type(value) is int and 0 < value < 2**63]
 
 
-def builder_catalog(games):
+def builder_catalog(games, *, practice=False):
     """Resolve local genre and mode names in batches, including metadata-only genres."""
-    records = IgdbGameMetadata.objects.only("genres", "game_modes").in_bulk(
+    fields = ("genres", "game_modes", "themes") if practice else ("genres", "game_modes")
+    records = IgdbGameMetadata.objects.only(*fields).in_bulk(
         {game.igdb_id for game in games.values() if game.igdb_id}
     )
     genre_ids = {key for row in records.values() for key in valid_ids(row.genres)}
     mode_ids = {key for row in records.values() for key in valid_ids(row.game_modes)}
+    theme_ids = {key for row in records.values() for key in valid_ids(row.themes)} if practice else ()
     kind = IgdbFeatureName.Kind
     features = IgdbFeatureName.objects.filter(
         Q(kind=kind.GENRE, igdb_id__in=genre_ids) | Q(kind=kind.GAME_MODE, igdb_id__in=mode_ids)
+        | Q(kind=kind.THEME, igdb_id__in=theme_ids)
     )
     names = {(feature.kind, feature.igdb_id): feature.name.strip().casefold() for feature in features}
     profiles = {}
     for pk, game in games.items():
         row = records.get(game.igdb_id)
-        genres = [game.genre.strip().casefold()]
+        genres = [tag.strip().casefold() for tag in game.genre.split(",")] if practice else [game.genre.strip().casefold()]
         modes = set()
         if row:
             genres.extend(names.get((kind.GENRE, key)) for key in valid_ids(row.genres))
             modes = {MODES.get(names.get((kind.GAME_MODE, key))) for key in valid_ids(row.game_modes)}
         template = next((GENRE_TEMPLATES[name] for name in genres if name in GENRE_TEMPLATES), Category.GENERAL)
         profiles[pk] = {"template": template, "modes": [mode for mode in GameMode if mode in modes]}
+        if practice:
+            categories = [GENRE_TEMPLATES[name] for name in genres if name in GENRE_TEMPLATES and name != "action"]
+            if row:
+                themes = {names.get((kind.THEME, key)) for key in valid_ids(row.themes)}
+                categories.extend(category for category in (Category.SURVIVAL, Category.SANDBOX) if category in themes)
+            # A puzzle category is more specific than adjacent platform or adventure tags.
+            if "puzzle" in categories:
+                categories.insert(0, "puzzle")
+            profiles[pk]["templates"] = list(dict.fromkeys(categories)) or [Category.GENERAL]
     return profiles
 
 
-def builder_templates():
+def builder_templates(*, practice=False):
     templates = {}
     for key, (goal, owner, roles) in TEMPLATES.items():
         label = "Puzzle" if key == "puzzle" else key.label
@@ -96,6 +131,13 @@ def builder_templates():
                 places = {role: 1 for role in roles}
             elif objective == Goal.ACHIEVEMENT_HUNTING:
                 places["coordinator"] = 1
+            if practice:
+                responsibilities = {}
+                for role, count in places.items():
+                    alias = "tactician" if key == Category.STRATEGY and role == "builder" else PRACTICE_ROLE_ALIASES.get(role, role)
+                    responsibilities[alias] = responsibilities.get(alias, 0) + count
+                places = responsibilities
             variants[objective] = {"roles": places, "playstyle": style}
-        templates[key] = {"label": label, "goal": goal, "owner": owner, "variants": variants}
+        templates[key] = {"label": label, "goal": goal, "owner": PRACTICE_ROLE_ALIASES.get(owner, owner) if practice else owner,
+                          "variants": variants}
     return templates

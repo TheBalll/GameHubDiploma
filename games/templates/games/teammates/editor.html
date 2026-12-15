@@ -59,12 +59,12 @@
                 <h2 id="teammates-build-step" tabindex="-1">Build Your Team</h2>
                 <div class="teammates-builder" data-builder hidden>
                     <h3>{% include 'games/teammates/_icon.html' with icon='fit' %}Smart Team Builder</h3>
-                    <p>Start from an editable lineup based on the selected game and goal.</p>
+                    <p>Start from an editable lineup based on the selected game and goal.{% if practice %} Change the teammate places below to resize the suggestion.{% endif %}</p>
                     <p data-template-source></p>
                     <strong data-template-summary></strong>
                     <p data-template-roles></p>
                     <p class="teammates-field-help" data-template-mode></p>
-                    <p class="teammates-field-help">These are informal team responsibilities, not official game classes. Edit any suggestion before you apply it.</p>
+                    <p class="teammates-field-help">These are informal team responsibilities, not official game classes. You can edit the roles and places after applying the suggestion.</p>
                     <button class="teammates-button" type="button" data-review-setup>Review suggested setup</button>
                     <p role="status" data-setup-status></p>
                 </div>
@@ -123,7 +123,7 @@
 <dialog class="teammates-panel teammates-confirm" data-setup-dialog aria-labelledby="team-setup-title">
     <h2 id="team-setup-title">Replace your current setup?</h2>
     <p data-setup-description></p>
-    <p>Applying this suggestion replaces the organizer role, teammate places and playstyle. Your game, goal, text and community stay the same.</p>
+    <p>Applying this suggestion replaces the organizer role and teammate places{% if not practice %} and may change the playstyle{% endif %}. Your game, goal, text and community stay the same.</p>
     <p data-setup-mode></p>
     <div class="teammates-editor-actions">
         <button type="button" class="teammates-button teammates-button-secondary" data-keep-setup>Keep my setup</button>
@@ -135,7 +135,7 @@
 {{ games|json_script:'teammate-editor-games' }}
 {{ roles|json_script:'teammate-role-data' }}
 <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
-<script src="{% static 'games/js/teammates-builder.js' %}" defer></script>
+<script src="{% static 'games/js/teammates-builder.js' %}?v=practice-lineups" defer></script>
 <script src="{% static 'games/js/teammates-game-picker.js' %}?v=presentation-readiness" defer></script>
-<script src="{% static 'games/js/teammates-editor.js' %}?v=presentation-readiness" defer></script>
+<script src="{% static 'games/js/teammates-editor.js' %}?v=practice-lineups" defer></script>
 {% endblock %}

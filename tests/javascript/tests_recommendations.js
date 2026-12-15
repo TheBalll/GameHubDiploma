@@ -105,6 +105,7 @@ test("shows asynchronous loading and renders personalized data as text", async (
     assert.equal(card.querySelector("[data-card-link]").href, "http://localhost/games/1/");
     assert.equal(card.querySelector("[data-card-meta]").textContent, "Adventure · 2020");
     assert.equal(card.querySelector("[data-card-match]").textContent, "95% Match");
+    assert.match(get("description").textContent, /Match estimates how closely a game fits your preferences/);
     assert.equal(card.querySelector("[data-card-reason]").textContent, "Matches your preferred genres.");
     assert.equal(card.querySelector("[data-card-cover]").src, "https://example.test/cover.jpg");
     assert.equal(get("grid").attributes["aria-busy"], "false");

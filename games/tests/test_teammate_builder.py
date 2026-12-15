@@ -53,6 +53,30 @@ class SmartBuilderTests(TestCase):
         item.igdb_id = None
         self.assertEqual(builder_catalog({item.pk: item})[item.pk], {"template": RoleCategory.GENERAL, "modes": []})
 
+    def test_practice_profiles_keep_catalog_categories_themes_and_verified_modes(self):
+        shooter = game("Sample shooter", igdb_id=100)
+        puzzle = game("Sample puzzle", igdb_id=101)
+        unknown = game("Unclassified", igdb_id=102)
+        shooter.genre, puzzle.genre, unknown.genre = "Shooter, Strategy", "Platform, Puzzle", "Unknown"
+        for kind, key, name in (("themes", 21, "Survival"), ("game_modes", 3, "Co-operative")):
+            IgdbFeatureName.objects.create(kind=kind, igdb_id=key, name=name, observed_at=timezone.now())
+        IgdbGameMetadata.objects.create(igdb_id=100, game_modes=[3], themes=[21])
+        with self.assertNumQueries(2):
+            profiles = builder_catalog({item.pk: item for item in (shooter, puzzle, unknown)}, practice=True)
+        self.assertEqual(profiles[shooter.pk]["templates"], [RoleCategory.TACTICAL, RoleCategory.STRATEGY, RoleCategory.SURVIVAL])
+        self.assertEqual(profiles[shooter.pk]["modes"], [GameMode.CO_OP])
+        self.assertEqual(profiles[puzzle.pk]["templates"][0], "puzzle")
+        self.assertEqual(profiles[puzzle.pk]["modes"], [])
+        self.assertEqual(profiles[unknown.pk]["templates"], [RoleCategory.GENERAL])
+
+        setups = builder_templates(practice=True)
+        self.assertEqual(setups[RoleCategory.RPG]["owner"], "coordinator")
+        self.assertEqual(setups[RoleCategory.RACING]["variants"]["casual_play"]["roles"],
+                         {"practice_partner": 1, "coordinator": 1})
+        self.assertEqual(setups[RoleCategory.SURVIVAL]["variants"]["resource_gathering"]["roles"],
+                         {"gatherer": 2, "resource_manager": 1})
+        self.assertEqual(builder_templates()[RoleCategory.RPG]["owner"], "tank")
+
     def test_builder_is_guarded_read_only_and_edit_exposes_only_occupied_counts(self):
         owner = User.objects.create_user(username="demo-owner")
         player = User.objects.create_user(username="demo-player")

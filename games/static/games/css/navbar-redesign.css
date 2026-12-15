@@ -312,6 +312,10 @@ body img[src$="/games/cover-placeholder.svg"] {
 }
 
 .navbar .nav-profile-name {
+    max-inline-size: clamp(110px, 8vw, 160px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: #f1f4ff;
     font-size: 13px;
     font-weight: 700;
@@ -396,18 +400,12 @@ body img[src$="/games/cover-placeholder.svg"] {
 
 /* SMALLER DESKTOP SCREENS */
 
-@media (max-width: 1400px) {
+@media (max-width: 1500px) {
     .navbar.navbar-teammates-demo { gap: 10px; padding-inline: 2%; }
     .navbar-teammates-demo .nav-links { gap: 1px; }
     .navbar-teammates-demo .nav-links > a,
     .navbar-teammates-demo .friends-nav-button { padding-inline: 6px; }
     .navbar-teammates-demo .search-bar { width: 150px; }
-    .navbar-teammates-demo .nav-profile-name {
-        max-width: 120px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
 }
 
 @media (max-width: 1250px) {

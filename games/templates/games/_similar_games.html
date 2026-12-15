@@ -2,16 +2,26 @@
 {% if similar %}
     <section class="community-module community-panel game-similar" aria-labelledby="similar-games-title">
         <h2 id="similar-games-title">Similar Games</h2>
-        <div class="game-similar-grid">
+        <ul class="game-similar-list">
             {% for item in similar %}
-                <a class="community-card" href="{% url 'game_detail' item.pk %}" title="{{ item.title }}">
-                    {% with cover=item.background_image|visible_game_cover:community_demo_available %}
-                        {% if cover %}<img class="community-game-cover" src="{{ cover }}" alt="" loading="lazy">
-                        {% else %}<div class="community-game-cover community-cover-fallback" aria-hidden="true">{{ item.title|first }}</div>{% endif %}
-                    {% endwith %}
-                    <strong>{{ item.title }}</strong>
-                </a>
+                <li>
+                    <a class="community-card" href="{% url 'game_detail' item.pk %}" title="{{ item.title }}">
+                        {% with cover=item.background_image|visible_game_cover:community_demo_available %}
+                            {% if cover %}<img class="community-game-cover" src="{{ cover }}" alt="" loading="lazy">
+                            {% else %}<div class="community-game-cover community-cover-fallback" aria-hidden="true">{{ item.title|first }}</div>{% endif %}
+                        {% endwith %}
+                        <span class="game-similar-info">
+                            <strong>{{ item.title }}</strong>
+                            <small>
+                                {% if item.genre and item.genre != 'Unknown' and item.genre != 'Steam Game' %}
+                                    {{ item.genre }}{% if item.release_year %} &middot; {% endif %}
+                                {% endif %}
+                                {% if item.release_year %}{{ item.release_year }}{% endif %}
+                            </small>
+                        </span>
+                    </a>
+                </li>
             {% endfor %}
-        </div>
+        </ul>
     </section>
 {% endif %}

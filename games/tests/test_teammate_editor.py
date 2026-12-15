@@ -32,7 +32,7 @@ class TeammateEditorTests(TestCase):
         url = reverse("teammates:game_preview", args=[self.game.pk])
         editor = self.client.get(self.create, **LOCAL)
         self.assertContains(editor, 'aria-controls="editor-game-dialog"')
-        self.assertContains(editor, 'teammates-editor.js?v=presentation-readiness')
+        self.assertContains(editor, 'teammates-editor.js?v=practice-lineups')
         self.assertContains(editor, 'teammates-game-picker.js?v=presentation-readiness')
         self.assertNotContains(editor, 'target="_blank"')
         preview = self.client.get(url, **LOCAL)

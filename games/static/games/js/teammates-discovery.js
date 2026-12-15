@@ -140,7 +140,7 @@
         if (append) {
             more().querySelector("[data-more-status]").textContent = "Loading more teams…";
             more().querySelector("button").disabled = true;
-        } else announcement.textContent = "Loading teams…";
+        } else announcement.textContent = comparison ? "Checking preferences…" : "Loading teams…";
         try {
             const response = await fetch(comparison ? form.action : url, {
                 headers: { "X-Teammates-Fragment": "1" }, signal: controller.signal, cache: "no-store",
@@ -209,6 +209,21 @@
         if (next && !active && !retry) load(next, "append");
     }
 
+    function clearStaleComparison() {
+        for (const card of section.querySelectorAll("[data-team-id]")) {
+            card.querySelector(".teammates-fit-result")?.remove();
+            for (const link of card.querySelectorAll("a[href]")) {
+                const url = new URL(link.href);
+                for (const key of [...url.searchParams.keys()]) {
+                    if (key === "fit" || key === "compare" || key.startsWith("fit-")) url.searchParams.delete(key);
+                }
+                if (url.href !== link.href) link.href = url.href;
+            }
+        }
+        announcement.textContent = "Checking preferences…";
+        results.setAttribute("aria-busy", "true");
+    }
+
     function filter(debounce = false, compare = false) {
         cancel();
         next = null;
@@ -222,7 +237,10 @@
         }
         const previous = new URLSearchParams(location.search);
         const submitFit = compare || fitChanged || previous.has("compare") || [...previous.keys()].some(key => key.startsWith("fit-"));
-        if (submitFit) data.set("compare", "1");
+        if (submitFit) {
+            data.set("compare", "1");
+            clearStaleComparison();
+        }
         else if (previous.has("fit")) url.searchParams.set("fit", previous.get("fit"));
         const run = () => load(url, "filter", submitFit ? data : null);
         if (debounce) timer = setTimeout(run, 300);

@@ -34,8 +34,13 @@ module.exports = async function checkInnovation({ call, evaluate, until, navigat
     await click(".teammates-fit-settings button[name=compare]");
     await heading("Great fit");
     await heading("Preferred role unavailable");
+    await call("Network.emulateNetworkConditions", { offline: false, latency: 600, downloadThroughput: -1, uploadThroughput: -1 });
     await set("id_fit-playstyle", "creative");
+    assert.ok(await evaluate(`document.querySelector('[data-team-results]').getAttribute('aria-busy') === 'true'
+        && !document.querySelector('.teammates-fit-result')
+        && !new URL(document.querySelector('.teammates-card-link').href).searchParams.has('fit')`));
     await heading("Good fit");
+    await call("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await set("id_fit-playstyle", "learning");
     await heading("Great fit");
     assert.ok(await evaluate("new URLSearchParams(location.search).has('fit') && !/fit-|csrf/.test(location.search)"));

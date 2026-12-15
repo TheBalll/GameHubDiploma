@@ -70,7 +70,7 @@ class RecommendationViewTests(TestCase):
             page = self.client.get(reverse("home"))
         rank.assert_not_called()
         self.assertContains(page, reverse("recommendation_data"))
-        self.assertContains(page, "recommendations.js?v=library-revalidation")
+        self.assertContains(page, "recommendations.js?v=match-explanation")
         self.assertContains(page, "Loading recommendations")
         guest = Client().get(reverse("home"))
         self.assertContains(guest, "Sign In for Recommendations")

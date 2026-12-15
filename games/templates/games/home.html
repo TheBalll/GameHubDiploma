@@ -174,7 +174,7 @@
 
             <!-- FIND GAMERS -->
             <a
-                href="{% if presentation_available %}{% url 'demo_page' 'friends/' %}{% else %}{% url 'find_friends' %}{% endif %}"
+                href="{% if presentation_available %}{% url 'presentation_continue' 'friends/' %}{% else %}{% url 'find_friends' %}{% endif %}"
                 class="gh-shortcut gh-shortcut-pink"
             >
 
@@ -513,7 +513,7 @@
 </div>
 
 {% if user.is_authenticated %}
-    <script src="{% static 'games/js/recommendations.js' %}?v=library-revalidation" defer></script>
+    <script src="{% static 'games/js/recommendations.js' %}?v=match-explanation" defer></script>
 {% endif %}
 <script src="{% static 'games/js/upcoming.js' %}" defer></script>
 

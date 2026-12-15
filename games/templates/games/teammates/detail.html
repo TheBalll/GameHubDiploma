@@ -81,7 +81,7 @@
                 <button type="submit" class="teammates-button" data-listing-submit></button>
             </form>
         </dialog>
-        <script src="{% static 'games/js/teammates-editor.js' %}?v=presentation-readiness" defer></script>
+        <script src="{% static 'games/js/teammates-editor.js' %}?v=practice-lineups" defer></script>
     {% endif %}
 {% elif not presentation_readonly %}
     <section class="teammates-panel teammates-management" aria-labelledby="team-participation-heading">
@@ -111,7 +111,7 @@
     </div>
 </div>
 {% if not owner %}
-    <script src="{% static 'games/js/teammates-fit.js' %}" defer></script>
+    <script src="{% static 'games/js/teammates-fit.js' %}?v=fit-pending-state" defer></script>
     {{ role_definitions|json_script:'teammate-role-data' }}
     <script src="{% static 'games/js/teammates-role-picker.js' %}" defer></script>
 {% endif %}

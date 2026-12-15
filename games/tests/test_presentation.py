@@ -38,19 +38,23 @@ class LocalPresentationTests(TestCase):
         page = "/demo/communities/"
         with patch("games.presentation._exchange") as exchange:
             self.assertEqual(self.client.get(page).status_code, 404)
+            self.assertEqual(self.client.get("/presentation/teammates/").status_code, 404)
             self.assertEqual(self.client.get("/sandbox/teammates/").status_code, 404)
             self.sign_in()
             for flag in ("DEBUG", "GAMEHUB_PRESENTATION"):
                 with override_settings(**{flag: False}):
-                    self.assertNotContains(self.client.get("/friends/"), "/demo/communities/")
+                    self.assertNotContains(self.client.get("/friends/"), "/presentation/communities/")
                     self.assertEqual(self.client.get(page).status_code, 404)
             for meta in ({"HTTP_HOST": "testserver"}, {"REMOTE_ADDR": "192.0.2.1"},
                          {"HTTP_FORWARDED": "test"}, {"HTTP_X_FORWARDED_PROTO": "https"},
                          {"HTTP_X_REAL_IP": "127.0.0.1"}, {"HTTP_VIA": "test"}):
                 self.assertEqual(self.client.get(page, **meta).status_code, 404)
             for url in ("/teammates/", "/communities/", "/compatibility/2/data/", "/demo/admin/",
+                        "/presentation/unknown/", "/presentation/admin/",
                         "/demo/login/", "/sandbox/profile/", "/demo/games/../admin/"):
                 self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.get("/presentation/teammates/", HTTP_X_FORWARDED_FOR="127.0.0.1").status_code, 404)
+            self.assertEqual(self.post("/presentation/teammates/").status_code, 405)
             self.assertEqual(self.client.post("/sandbox/teammates/create/").status_code, 403)
             exchange.assert_not_called()
 
@@ -100,15 +104,17 @@ class LocalPresentationTests(TestCase):
 
     def test_normal_game_details_use_the_same_local_catalog_cards(self):
         game = Game.objects.create(title="Source", igdb_id=100, release_year=2019)
-        similar = Game.objects.create(title="Same catalog reference", igdb_id=101, release_year=2020)
+        similar = Game.objects.create(title="Same catalog reference", igdb_id=101, release_year=2020, genre="Adventure")
         IgdbGameMetadata.objects.create(igdb_id=100, similar_games=[100, 101, 101, 99999])
         self.sign_in()
         with override_settings(GAMEHUB_PRESENTATION=False):
             response = self.client.get(f"/games/{game.pk}/")
-        self.assertContains(response, 'class="game-similar-grid"')
+        self.assertContains(response, 'class="game-similar-list"')
+        self.assertContains(response, "Adventure &middot;")
+        self.assertContains(response, "2020")
         self.assertContains(response, similar.title, count=2)  # Link title and visible title.
         self.assertContains(response, f'href="/games/{similar.pk}/"')
-        self.assertContains(response, 'style.css?v=presentation-readiness')
+        self.assertContains(response, 'style.css?v=similar-game-rows')
         self.assertNotContains(response, 'Related Demo Teams')
         self.assertRedirects(self.client.get("/favicon.ico"), "/static/games/favicon.svg", fetch_redirect_response=False)
 
@@ -117,7 +123,9 @@ class LocalPresentationTests(TestCase):
         IgdbGameMetadata.objects.filter(pk=100).update(similar_games=[100, 101, 101, 99999], total_rating=82)
         original_name = connection.settings_dict["NAME"]
         self.sign_in()
-        self.assertContains(self.client.get("/friends/"), "/demo/friends/")
+        self.assertContains(self.client.get("/friends/"), "/presentation/friends/")
+        before = self.nav_href(self.client.get('/'), 'navbar', '/teammates/')
+        self.assertRedirects(self.client.get(before), '/demo/teammates/', fetch_redirect_response=False)
         profiles = self.client.get("/demo/friends/")
         self.assertContains(profiles, "Private preferences")
         self.assertContains(profiles, "Demo Data")
@@ -196,6 +204,10 @@ class LocalPresentationTests(TestCase):
         self.assertEqual(len(_workers), 2)
         self.assertEqual(self.post("/logout/").status_code, 302)
         self.assertFalse(_workers)
+        self.assertEqual(self.client.get(before).status_code, 404)
+        self.sign_in()
+        self.assertRedirects(self.client.get(before), "/demo/teammates/", fetch_redirect_response=False)
+        self.post("/logout/")
         self.assertEqual(self.client.get(link).status_code, 404)
         self.assertEqual(self.client.get("/sandbox" + social).status_code, 404)
 
@@ -224,6 +236,8 @@ class LocalPresentationTests(TestCase):
                 self.assertContains(page, value)
         another = self.post(create, {**fields, "submission_id": str(uuid4()), "title": "Another private team"})
         self.assertEqual(another.status_code, 302)
+        # Follow actual navigation links from the private exercise through the normal site.
+        self.assert_active_navigation(detail, fields["title"], "Another private team")
         for path in ("teammates/my-teams/", "games/1/"):
             page = self.client.get("/sandbox/" + path)
             self.assertContains(page, 'class="teammates-status teammates-practice-label"', count=2)
@@ -246,3 +260,36 @@ class LocalPresentationTests(TestCase):
                 self.assertEqual(self.client.get(created.url + "edit/").status_code, 404)
             else:
                 self.assertContains(game, created.url + "edit/")
+
+    def nav_href(self, response, nav_class, href_suffix):
+        nav = re.search(rb'<nav class="' + re.escape(nav_class.encode()) + rb'[^"]*".*?</nav>',
+                        response.content, re.S)
+        self.assertIsNotNone(nav, nav_class)
+        href = re.search(rb'href="([^"]*' + re.escape(href_suffix.encode()) + rb')"', nav[0])
+        self.assertIsNotNone(href, href_suffix)
+        return href[1].decode()
+
+    def assert_active_navigation(self, detail, *team_titles):
+        for suffix in ('/', '/library/'):
+            normal_page = self.client.get(self.nav_href(detail, 'navbar', suffix))
+            resume = self.nav_href(normal_page, 'navbar', '/teammates/')
+            redirect = self.client.get(resume)
+            self.assertIn("no-store", redirect["Cache-Control"])
+            self.assertRedirects(redirect, '/sandbox/teammates/', fetch_redirect_response=False)
+            teams = self.client.get(redirect.url)
+            my_teams = self.nav_href(teams, 'teammates-tabs', '/my-teams/')
+            for team_title in team_titles:
+                self.assertContains(self.client.get(my_teams), team_title)
+        home = self.client.get('/')
+        compatibility = self.nav_href(home, 'gh-shortcuts', '/friends/')
+        self.assertRedirects(self.client.get(compatibility), '/sandbox/friends/', fetch_redirect_response=False)
+
+        # Accessing a fragment from the other worker cannot switch the navigation context.
+        self.client.get('/demo/teammates/', HTTP_X_TEAMMATES_FRAGMENT='1')
+        self.assertRedirects(self.client.get(resume), '/sandbox/teammates/', fetch_redirect_response=False)
+        self.assertContains(self.client.get(my_teams), team_titles[0])
+        read_only = self.nav_href(self.client.get(my_teams), 'demo-notice presentation-bar', '/demo/teammates/')
+        self.assertEqual(self.client.get(read_only).status_code, 200)
+        self.assertRedirects(self.client.get(resume), read_only, fetch_redirect_response=False)
+        self.assertNotContains(self.client.get('/demo/teammates/my-teams/'), team_titles[0])
+        self.assertContains(self.client.get(my_teams), team_titles[0])

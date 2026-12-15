@@ -11,10 +11,11 @@ from django.dispatch import receiver
 from django.http import HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 from django.middleware.csrf import get_token
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
 from .services.community_access import presentation_allowed
@@ -23,6 +24,8 @@ from .presentation_worker import serve
 
 # A private pipe per browser session and mode. Never send the key down the pipe.
 _workers = {}
+# This follows the worker lifetime and does not go into Django's session database.
+_active_modes = {}
 _lock = Lock()
 _IDLE_SECONDS = 30 * 60
 _MAX_WORKERS = 4
@@ -34,6 +37,8 @@ def _session(request):
 
 def _close(key):
     process, channel, _ = _workers.pop(key)
+    if _active_modes.get(key[0]) == key[1]:
+        _active_modes.pop(key[0], None)
     channel.close()
     process.join(5)
     if process.is_alive():
@@ -89,6 +94,19 @@ def _exchange(key, message):
 
 
 @never_cache
+@require_GET
+def continue_presentation(request, page):
+    if not presentation_allowed(request) or page not in {"friends/", "communities/", "teammates/"}:
+        return HttpResponseNotFound()
+    session = _session(request)
+    with _lock:
+        mode = _active_modes.get(session)
+        worker = _workers.get((session, mode))
+        sandbox = bool(mode and worker and worker[0].is_alive() and monotonic() - worker[2] <= _IDLE_SECONDS)
+    return HttpResponseRedirect(reverse("sandbox_page" if sandbox else "demo_page", args=[page]))
+
+
+@never_cache
 @vary_on_headers("Cookie", "Accept", "X-Community-Fragment", "X-Teammates-Fragment")
 @require_http_methods(["GET", "POST"])
 @csrf_protect
@@ -116,8 +134,9 @@ def social_page(request, page, sandbox):
         "json": request.get_preferred_type(("text/html", "application/json")) == "application/json",
         "account": account,
     }
+    key = (_session(request), sandbox)
     try:
-        status, kind, body = _exchange((_session(request), sandbox), message)
+        status, kind, body = _exchange(key, message)
     except (OSError, EOFError, RuntimeError):
         return HttpResponse("Demo Data unavailable. Reload the page or restart the local presentation.", status=503)
     prefix = "/sandbox/" if sandbox else "/demo/"
@@ -139,6 +158,11 @@ def social_page(request, page, sandbox):
                     "communities/" if page.startswith(("communities/", "games/")) else "friends/"
                 ),
             }, status=status)
+            # Only a successfully rendered page changes the context. Prefetched fragments and images do not.
+            if request.method == "GET" and status == 200:
+                with _lock:
+                    if key in _workers:
+                        _active_modes[key[0]] = sandbox
     else:
         response = HttpResponse("This action is unavailable here.", status=status if status >= 400 else 404)
     response["Referrer-Policy"] = "same-origin"

@@ -12,7 +12,7 @@
          data-account="{{ request.user.pk }}">
     <header class="compatibility-header">
         <h1>Gaming Compatibility</h1>
-        <p>Compare shared games, genres and play habits with a sample player.</p>
+        <p>Compare shared games, genres and play habits with a sample player. The score summarizes similarities in the available data.</p>
         {% if presentation_layout %}
             <a href="{% url 'presentation_players' %}">Sample profiles</a>
         {% else %}

@@ -2,6 +2,7 @@
     const form = document.getElementById("team-fit");
     if (!form) return;
     const output = form.querySelector("[data-fit-output]");
+    const composition = document.querySelector(".teammates-composition");
     const scope = document.querySelector("[data-team-back]").dataset.scope;
     let active;
     let timer;
@@ -12,13 +13,21 @@
         active = null;
     }
 
+    function showPending() {
+        output.textContent = "Checking preferences…";
+        for (const card of composition.querySelectorAll("[data-preferred]")) {
+            card.removeAttribute("data-preferred");
+            card.querySelector(".teammates-preferred")?.remove();
+        }
+    }
+
     async function compare() {
         cancel();
         const controller = new AbortController();
         active = controller;
         const answers = new FormData(form);
         answers.set("compare", "1");
-        output.textContent = "Checking preferences…";
+        showPending();
         try {
             const response = await fetch(form.action, {
                 method: "POST", body: answers, cache: "no-store",
@@ -39,15 +48,12 @@
                 return;
             }
             const result = doc.querySelector(".teammates-fit-result");
-            const composition = doc.querySelector(".teammates-composition");
-            if (!result || !composition) throw new Error();
+            const updatedComposition = doc.querySelector(".teammates-composition");
+            if (!result || !updatedComposition) throw new Error();
             output.replaceChildren(result);
             form.querySelector("[data-fit-clear]").hidden = false;
-            const current = document.querySelector(".teammates-composition");
-            for (const card of current.querySelectorAll("[data-team-role]")) {
-                const updated = composition.querySelector('[data-team-role="' + card.dataset.teamRole + '"]');
-                card.removeAttribute("data-preferred");
-                card.querySelector(".teammates-preferred")?.remove();
+            for (const card of composition.querySelectorAll("[data-team-role]")) {
+                const updated = updatedComposition.querySelector('[data-team-role="' + card.dataset.teamRole + '"]');
                 const indicator = updated?.querySelector(".teammates-preferred");
                 if (indicator) {
                     card.setAttribute("data-preferred", "");
@@ -61,9 +67,9 @@
     }
 
     form.addEventListener("change", event => {
-        if (!event.target.name.startsWith("fit-")) return;
+        if (!event.target.name?.startsWith("fit-")) return;
         cancel();
-        output.textContent = "Checking preferences…";
+        showPending();
         timer = setTimeout(compare, 250);
     });
     form.addEventListener("submit", event => { event.preventDefault(); compare(); });

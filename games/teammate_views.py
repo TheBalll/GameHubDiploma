@@ -30,7 +30,7 @@ from .services.teammate_access import active_demo_ids, moderated_listings, pract
 from .services.teammate_actions import (
     ListingDraft, change_listing_state, change_participation, configured_positions, create_listing, edit_listing, submit_request,
 )
-from .services.teammate_builder import builder_catalog, builder_templates
+from .services.teammate_builder import PRACTICE_GOALS, PRACTICE_STYLES, builder_catalog, builder_templates
 from .services.teammate_discovery import card_data, discovery_results, library_game_map, practice_cards, visible_listings, with_cards
 from .services.teammate_fit import playstyle_fit
 from .services.teammate_moderation import report_listing
@@ -440,11 +440,8 @@ def editor(request, team_id=None, *, demo):
                 else:
                     messages.success(request, "Your listing was sent for review.")
                 return redirect("teammates:detail", team_id=result.pk)
-    if getattr(settings, "PRESENTATION_CHILD", False):
-        from .services.presentation_catalog import presentation_profiles
-        profiles = presentation_profiles(form.games)
-    else:
-        profiles = builder_catalog(form.games)
+    practice = practice_team(team)
+    profiles = builder_catalog(form.games, practice=practice)
     # On a rejected POST the rendered form contains the submitted values, not the saved setup.
     saved_setup = None
     if form.is_bound:
@@ -454,14 +451,16 @@ def editor(request, team_id=None, *, demo):
         }
     return render(request, "games/teammates/editor.html", {
         "navigation_scope": navigation_scope(request),
-        "saved_setup": saved_setup, "practice": practice_team(team),
+        "saved_setup": saved_setup, "practice": practice,
         "form": form, "positions": positions, "team": team, "game_locked": game_locked,
         "games": {pk: {**profiles[pk], "title": game.title, "cover": asset_path(game.background_image),
                        "year": game.release_year or "", "details": reverse("teammates:game_preview", args=[pk]),
                        "genre": "" if game.genre in {"Unknown", "Steam Game"} else game.genre}
                   for pk, game in form.games.items()},
         "roles": ROLES, "role_categories": RoleCategory.choices,
-        "builder": {"templates": builder_templates(),
+        "builder": {"templates": builder_templates(practice=practice),
+                    "goal_templates": PRACTICE_GOALS if practice else {},
+                    "style_templates": PRACTICE_STYLES if practice else {},
                     "occupied": Counter(slot.role for slot in team.team_positions if slot.occupied) if team else {}},
         "suggested_roles": [(role, ROLES[role][0]) for role in ("general_player", "flex", "support")],
         "max_team_size": MAX_TEAM_SIZE,

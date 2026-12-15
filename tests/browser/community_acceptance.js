@@ -141,8 +141,20 @@ async function main(config) {
 
     async function login(username, next) {
         assert.ok(typeof next === "string" && next.startsWith("/"), "A local sign-in destination is required.");
-        await call("Network.deleteCookies", { name: "gamehub_community_demo_session", url: config.origin + "/" });
-        await call("Network.clearBrowserCookies");
+        // Use the application's sign-out flow so account switches clear the authenticated session on the server.
+        if (await evaluate("!!document.querySelector('#profileDropdownButton')")) {
+            if (await evaluate("document.querySelector('#profileDropdownMenu').hidden")) {
+                await click("#profileDropdownButton");
+            }
+            await click("#profileDropdownMenu form button[type=submit]");
+            await until("location.pathname === '/' && document.readyState === 'complete' && !document.querySelector('#profileDropdownButton')");
+        } else if (await evaluate("!!document.querySelector('#logout-form button')")) {
+            await click("#logout-form button");
+            await until("document.readyState === 'complete' && !document.querySelector('#logout-form')");
+        } else {
+            // Access-denied pages have no account menu.
+            await call("Network.clearBrowserCookies");
+        }
         await navigate("/login/?next=" + encodeURIComponent(next) + "&attempt=" + (++loginAttempt));
         await fill("input[name=username]", username);
         await fill("input[name=password]", config.password);

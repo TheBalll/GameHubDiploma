@@ -234,7 +234,7 @@
             }
 
             title.textContent = personalized ? "Recommended Games" : "Catalog Suggestions";
-            description.textContent = personalized ? "Based on your gaming activity."
+            description.textContent = personalized ? "Based on your gaming activity. Match estimates how closely a game fits your preferences."
                 : "General picks from the GameHub catalog.";
             description.hidden = false;
             grid.replaceChildren(...result.items.map(game => gameCard(game, personalized)));

@@ -7,7 +7,7 @@
             {% include 'games/teammates/_filter.html' with field=form.q %}
             {% include 'games/teammates/_filter.html' with field=form.mode %}
             {% include 'games/teammates/_filter.html' with field=form.playstyle %}
-            {% include 'games/teammates/_role_picker.html' with field=form.role suggestion_label='Suggested roles with open places' %}
+            {% include 'games/teammates/_role_picker.html' with field=form.role finder_label='Filter by available role' suggestion_label='Suggested roles with open places' %}
             <label class="teammates-open-only" hidden><input type="checkbox" data-open-only>Show only teams with open places</label>
             <details class="teammates-advanced" data-team-advanced{% if advanced_open %} open{% endif %}>
                 <summary>Advanced filters</summary>

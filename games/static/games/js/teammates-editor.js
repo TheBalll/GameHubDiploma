@@ -93,6 +93,8 @@
     const deleteField = row => row.querySelector("input[type=checkbox]");
     const selection = select => select.value ? select.selectedOptions[0].textContent : "";
     let original;
+    let lastSize;
+    let applyingSetup = false;
     function snapshot(saved) {
         const values = ["game_id", "title", "description", "objective", "owner_role", "mode", "playstyle", "community_id"]
             .map(name => (saved ? saved.fields[name] : field(name).value).replaceAll("\r\n", "\n"));
@@ -225,6 +227,9 @@
         const capacity = `Team size: ${sizeText} · Up to ${maximum} people`;
         if (find("team-size").textContent !== capacity) find("team-size").textContent = capacity;
         find("preview-size").textContent = sizeText;
+        const sizeChanged = lastSize !== size && (lastSize !== undefined || field("revision").value);
+        lastSize = size;
+        if (sizeChanged && !applyingSetup) builder?.resize(size);
         addButton.disabled = size >= maximum || activeRows().length >= maximum - 1;
         if (snapshot() !== original) window.addEventListener("beforeunload", warnBeforeLeaving);
         else window.removeEventListener("beforeunload", warnBeforeLeaving);
@@ -252,7 +257,7 @@
             countField.value = String(index + 1);
             row = rows.lastElementChild;
             window.teammateRoles.setup(row);
-            suggestRoles?.(row);
+            builder?.suggestRoles(row);
         }
         placesField(row).value = "1";
         enableRow(row);
@@ -308,9 +313,10 @@
     progress.hidden = false;
     find("team-preview").hidden = false;
     window.teammateRoles.setup(form);
-    const suggestRoles = window.teammateBuilder?.setup(form, gameCatalog, applySetup);
+    const builder = window.teammateBuilder?.setup(form, gameCatalog, applySetup);
 
     function applySetup(setup) {
+        applyingSetup = true;
         for (const row of positionRows()) {
             deleteField(row).checked = true;
             row.hidden = true;
@@ -326,6 +332,7 @@
         field("playstyle").value = setup.playstyle;
         if (setup.mode) field("mode").value = setup.mode;
         updatePreview();
+        applyingSetup = false;
     }
     for (const image of form.querySelectorAll("img")) image.addEventListener("error", () => { image.hidden = true; });
     const invalidStep = steps.findIndex(step => step.querySelector(".errorlist"));

@@ -22,6 +22,6 @@ def similar_catalog_games(game, facts):
         return []
     keys = list(dict.fromkeys(valid_ids(facts.similar_games)))
     matches = Game.objects.exclude(pk=game.pk).only(
-        "title", "igdb_id", "background_image"
+        "title", "igdb_id", "background_image", "genre", "release_year"
     ).in_bulk(keys, field_name="igdb_id")
     return [matches[key] for key in keys if key in matches][:6]

@@ -22,7 +22,7 @@ from django.conf.urls.static import static
 from django.views.decorators.http import require_GET
 from django.views.generic import RedirectView
 from games.community_views import asset, protected
-from games.presentation import social_page
+from games.presentation import continue_presentation, social_page
 
 handler403 = 'config.error_views.forbidden'
 handler404 = 'config.error_views.not_found'
@@ -30,6 +30,7 @@ handler500 = 'config.error_views.server_error'
 
 urlpatterns = [
     path('favicon.ico', RedirectView.as_view(url=static_url('games/favicon.svg'))),
+    path('presentation/<path:page>', continue_presentation, name='presentation_continue'),
     path('demo/<path:page>', social_page, {"sandbox": False}, name='demo_page'),
     path('sandbox/<path:page>', social_page, {"sandbox": True}, name='sandbox_page'),
     path('admin/', admin.site.urls),

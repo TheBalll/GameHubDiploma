@@ -25,6 +25,8 @@ function setup(withWarning = true) {
     const alertLink = element({href: reviewLink.href, dataset: {reviewId: "42"}});
     const existingRating = element();
     const existingComment = element();
+    const average = element({textContent: "7.0"});
+    const otherRating = element({textContent: "7/10"});
     const card = element({
         querySelector(selector) {
             return {".edit-review-btn": reviewLink, ".review-rating": existingRating, ".review-comment": existingComment}[selector];
@@ -47,7 +49,11 @@ function setup(withWarning = true) {
     script.runInNewContext({
         document: {
             getElementById: id => elements[id],
-            querySelector: () => withWarning ? dismiss : null,
+            querySelector: selector => ({
+                ".review-conflict-dismiss": withWarning ? dismiss : null,
+                "[data-gamehub-rating]": average,
+            })[selector],
+            querySelectorAll: selector => selector === "#reviews .review-rating" ? [existingRating, otherRating] : [],
             addEventListener(name, handler) {
                 if (name === "DOMContentLoaded") handler();
                 else events[name] = handler;
@@ -81,7 +87,7 @@ function setup(withWarning = true) {
 
     return {
         alertLink, reviewLink, dismiss, warning, modal, form, rating, comment, confirm, existingRating, existingComment,
-        calls, click, key, get activeElement() { return activeElement; },
+        average, calls, click, key, get activeElement() { return activeElement; },
     };
 }
 
@@ -111,6 +117,7 @@ test("the warning reopens the editor with the last saved values from the review 
     assert.equal(ui.modal.hidden, true);
     assert.equal(ui.warning.hidden, false);
     assert.equal(ui.existingRating.textContent, "9/10");
+    assert.equal(ui.average.textContent, "8.0");
     assert.equal(ui.existingComment.textContent, "Updated review");
     ui.click(".edit-review-btn", ui.alertLink);
     assert.equal(ui.rating.value, 9);

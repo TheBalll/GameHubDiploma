@@ -1,8 +1,8 @@
 .steam-page {
     min-height: 75vh;
-    padding: 65px 30px 100px;
-    background: #0b1020;
-    color: #f5f7ff;
+    padding: var(--gh-space-6) var(--gh-space-6) var(--gh-space-8);
+    background: var(--gh-canvas);
+    color: var(--gh-text);
 }
 
 .steam-page-header {
@@ -12,7 +12,7 @@
 
 .steam-page-header h1 {
     margin: 12px 0;
-    font-size: 38px;
+    font-size: clamp(1.875rem, 3vw, 2.5rem);
     letter-spacing: -1px;
 }
 
@@ -20,8 +20,8 @@
     max-width: 800px;
     margin: 0 auto;
     padding: 32px;
-    background: linear-gradient(135deg, #19243c, #121a2d);
-    border: 1px solid #34415c;
+    background: var(--gh-surface);
+    border: 1px solid var(--gh-border);
     border-radius: 20px;
 }
 
@@ -31,21 +31,21 @@
     padding: 15px 20px;
     border: 1px solid #5a4a85;
     border-radius: 10px;
-    background: #221c38;
-    color: #e1d6ff;
+    background: var(--gh-selected);
+    color: var(--gh-accent-text);
 }
 
 .steam-library-summary {
     margin-top: 30px;
     padding: 20px;
-    background: #10182b;
-    border: 1px solid #303b55;
+    background: var(--gh-surface);
+    border: 1px solid var(--gh-border);
     border-radius: 13px;
 }
 
 .steam-library-summary h2 {
     margin-bottom: 8px;
-    color: #f5f7ff;
+    color: var(--gh-text);
     font-size: 16px;
 }
 
@@ -61,18 +61,18 @@
     justify-content: space-between;
     gap: 20px;
     padding: 14px;
-    background: #19243c;
-    border: 1px solid #303b55;
+    background: var(--gh-elevated);
+    border: 1px solid var(--gh-border);
     border-radius: 9px;
 }
 
 .steam-imported-game span {
-    color: #e4e9f5;
+    color: var(--gh-text);
     font-size: 13px;
 }
 
 .steam-imported-game strong {
-    color: #83e1ef;
+    color: var(--gh-secondary);
     font-size: 12px;
     white-space: nowrap;
 }

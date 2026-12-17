@@ -151,5 +151,6 @@ class AnnouncedGamesTests(TestCase):
         self.assertEqual(entry.status, "plan_to_play")
         self.assertEqual(entry.game.release_year, 0)
         self.assertEqual(self.read()["items"][0]["library_status"], "plan_to_play")
-        for path, label in ((reverse("games_list"), "Released"), (reverse("game_detail", args=[entry.game_id]), "Release Year")):
-            self.assertContains(self.client.get(path), f"<p><strong>{label}:</strong> Unknown</p>", html=True)
+        self.assertContains(self.client.get(reverse("games_list")), "<p><strong>Released:</strong> Unknown</p>", html=True)
+        detail = self.client.get(reverse("game_detail", args=[entry.game_id]))
+        self.assertContains(detail, "<div><dt>Release year</dt><dd>Unknown</dd></div>", html=True)

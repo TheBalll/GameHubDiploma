@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="{% static 'games/favicon.svg' %}">
     <link rel="stylesheet" href="{% static 'games/css/style.css' %}?v=similar-game-rows-dashboard">
-    <link rel="stylesheet" href="{% static 'games/css/design-system.css' %}?v=dark">
+    <link rel="stylesheet" href="{% static 'games/css/design-system.css' %}?v=stage-2">
     <link rel="stylesheet" href="{% static 'games/css/navbar-redesign.css' %}?v=dark">
     <script src="{% static 'games/js/dashboard-shell.js' %}?v=1"></script>
     {% if presentation_available %}
@@ -19,7 +19,7 @@
     {% endif %}
     {% block extra_css %}{% endblock %}
     {% if steam_sync %}
-        <link rel="stylesheet" href="{% static 'games/css/steam-integration.css' %}">
+        <link rel="stylesheet" href="{% static 'games/css/steam-integration.css' %}?v=stage-2">
     {% endif %}
 </head>
 
@@ -36,7 +36,7 @@
                     <span aria-hidden="true">&#8676;</span>
                 </button>
                 {% if not complete_demo or user.is_authenticated %}
-                    <form class="gh-global-search" role="search" aria-label="Global search" action="{% url 'search_results' %}">
+                    <form class="gh-global-search" role="search" aria-label="Global search" action="{% url 'games_list' %}">
                         <input type="search" class="gh-control" id="game-search" name="q" placeholder="Search games"
                                autocomplete="off" aria-label="Search games">
                         <div id="search-results" class="search-results gh-popover"></div>
@@ -66,7 +66,7 @@
         </div>
     </div>
 
-    <script src="{% static 'games/js/search.js' %}" defer></script>
+    <script src="{% static 'games/js/search.js' %}?v=unified" defer></script>
 
     {% block steam_integration %}
     {% if steam_sync or request.session.steam_login_sync_pending or request.session.steam_initial_sync_pending or request.session.steam_enrichment_pending %}

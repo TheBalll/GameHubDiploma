@@ -4,14 +4,14 @@
 {% block title %}My Library | GameHub{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'games/css/library.css' %}">
+<link rel="stylesheet" href="{% static 'games/css/library.css' %}?v=stage-2">
 {% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endif %}
 {% endblock %}
 
 {% block content %}
 
 <section
-    class="library-section"
+    class="library-section gh-theme"
     id="libraryApp"
     data-api-url="{% url 'library_data' %}"
     data-login-url="{% url 'login' %}"
@@ -194,6 +194,13 @@
         </div>
 
         <div class="library-filter-row">
+            <label class="library-field">Source
+                <select id="librarySource" class="gh-control">
+                    <option value="all">All</option>
+                    <option value="gamehub">GameHub</option>
+                    <option value="steam">Steam</option>
+                </select>
+            </label>
             <div class="library-filters" role="group" aria-label="Game status filter">
                 <button type="button" class="library-filter active" data-filter="all" aria-pressed="true">All Games</button>
                 <button type="button" class="library-filter" data-filter="playing" aria-pressed="false">Playing</button>
@@ -207,7 +214,10 @@
                 Clear Filters
             </button>
         </div>
-        <p id="libraryResultCount" class="library-result-count" role="status"></p>
+        <div class="library-filter-row">
+            <p id="libraryResultCount" class="library-result-count" role="status"></p>
+            {% include "games/_layout_choice.html" with collection="library" grid_id="libraryGrid" %}
+        </div>
     </div>
 
     <div id="libraryLoading" class="library-feedback" role="status">
@@ -271,6 +281,7 @@
     {% csrf_token %}
 </form>
 
-<script src="{% static 'games/js/library.js' %}" defer></script>
+<script src="{% static 'games/js/layout-choice.js' %}" defer></script>
+<script src="{% static 'games/js/library.js' %}?v=stage-2" defer></script>
 
 {% endblock %}

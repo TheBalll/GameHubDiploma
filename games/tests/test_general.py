@@ -9,7 +9,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from games.models import Game, LibraryEntry, SteamAccount, SteamOwnedGame
+from games.models import Game, IgdbGameMetadata, LibraryEntry, Review, SteamAccount, SteamOwnedGame
+
+from .test_catalog_identity import confirmed
 
 
 class FeaturedGameHomeTests(TestCase):
@@ -39,6 +41,56 @@ class FeaturedGameHomeTests(TestCase):
         self.assertContains(response, f'href="{reverse("game_detail", args=[game.pk])}"')
         self.assertNotContains(response, image)
         self.assertNotContains(response, 'class="gh-hero-backdrop"')
+
+
+class ExploreCatalogTests(TestCase):
+    def test_bookmarked_search_and_catalog_show_the_same_explore_interface(self):
+        Game.objects.create(title="Portal sample", genre="Puzzle", release_year=2025)
+        Game.objects.create(title="Another game", genre="Racing", release_year=2020)
+        query = {"q": "Portal", "genre": "Puzzle", "sort": "newest"}
+
+        catalog = self.client.get(reverse("games_list"), query)
+        previous_url = self.client.get(reverse("search_results"), query)
+
+        for response in (catalog, previous_url):
+            self.assertTemplateUsed(response, "games/games_list.html")
+            self.assertContains(response, 'id="search-page-query"')
+            self.assertContains(response, "Portal sample")
+            self.assertNotContains(response, "Another game")
+        response = self.client.get(reverse("games_list"))
+        self.assertContains(response, "Portal sample")
+        self.assertContains(response, "Another game")
+
+
+    def test_fragment_metadata_stops_at_a_full_last_page(self):
+        Game.objects.bulk_create(Game(title=f"Test game {index}", release_year=2025) for index in range(40))
+
+        first = self.client.get(reverse("games_list"), {"page": 1, "load_more": "1"})
+        last = self.client.get(reverse("games_list"), {"page": 2, "load_more": "1"})
+
+        self.assertEqual(first["X-GameHub-Catalog-Next"], "2")
+        self.assertNotIn("X-GameHub-Catalog-Next", last.headers)
+        self.assertContains(last, 'class="gh-result-card gh-panel"', count=20)
+
+
+class GameDetailsDisplayTests(TestCase):
+    def test_details_separate_ratings_and_use_current_steam_evidence(self):
+        game = Game.objects.create(title="Catalog game", release_year=2025, steam_id=800, igdb_id=801)
+        user = User.objects.create_user(username="detail-reviewer")
+        Review.objects.create(user=user, game=game, rating=9, comment="Test review")
+        LibraryEntry.objects.create(user=user, game=game, status="playing")
+        confirmed(game.steam_id, game.igdb_id)
+        IgdbGameMetadata.objects.filter(pk=game.igdb_id).update(total_rating=72)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("game_detail", args=[game.pk]))
+
+        self.assertContains(response, "<span>GameHub Rating</span>", html=True)
+        self.assertContains(response, "<span data-gamehub-rating>9.0</span>", html=True)
+        self.assertContains(response, "<span>IGDB Rating</span>", html=True)
+        self.assertContains(response, "<strong>72.0<small> / 100</small></strong>", html=True)
+        self.assertContains(response, f'href="https://store.steampowered.com/app/{game.steam_id}/"')
+        self.assertContains(response, '<option value="playing" selected>Playing</option>', html=True)
 
 
 class MyLibraryTests(TestCase):

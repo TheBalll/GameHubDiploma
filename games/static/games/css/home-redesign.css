@@ -65,7 +65,7 @@
 .gh-game-cover img,
 .gh-pick-image img { width: 100%; height: 100%; display: block; object-fit: cover; }
 
-.gh-eyebrow, .gh-section-eyebrow {
+.gh-eyebrow {
     margin: 0 0 var(--gh-space-2);
     color: var(--gh-secondary);
     font-size: .75rem;
@@ -105,7 +105,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     gap: var(--gh-space-3);
-    margin-block: var(--gh-space-4);
+    margin-block: var(--gh-space-4) var(--gh-space-6);
 }
 
 .gh-shortcut {
@@ -122,7 +122,7 @@
 .gh-shortcut-arrow, .gh-pick-arrow { color: var(--gh-accent-text); }
 .gh-shortcut:hover, .gh-game-tile:hover, .gh-pick:hover { border-color: var(--gh-accent-text); }
 
-.gh-section, .gh-community-cta { margin-top: var(--gh-space-8); }
+.gh-section, .gh-community-cta { margin-top: clamp(2rem, 3vw, 2.75rem); }
 .gh-section-header,
 .gh-community-cta {
     display: flex;
@@ -180,9 +180,37 @@
 .gh-recommendation-card .gh-game-info { flex: 1; align-items: flex-start; }
 .gh-recommendation-card .gh-game-meta { margin-top: auto; padding-top: var(--gh-space-2); }
 
+.gh-recommendations .gh-game-grid {
+    --recommendation-card-min: max(10rem, calc((100% - 5 * var(--gh-space-3)) / 6));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--recommendation-card-min)), 1fr));
+}
+.gh-recommendation-card [data-card-reason] { font-size: .8125rem; line-height: 1.45; }
+
+@supports (grid-template-rows: subgrid) {
+    .gh-recommendation-card {
+        display: grid;
+        grid-row: span 7;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+    .gh-recommendation-card .gh-game-info {
+        display: grid;
+        grid-row: 2 / span 6;
+        grid-template-rows: subgrid;
+        justify-items: start;
+        row-gap: 0;
+    }
+    .gh-recommendation-card [data-card-meta] { grid-row: 2; }
+    .gh-recommendation-card [data-card-match] { grid-row: 3; }
+    .gh-recommendation-card [data-card-reason] { grid-row: 4; }
+    .gh-recommendation-card .gh-game-meta { grid-row: 5; margin-top: 0; }
+    .gh-recommendation-card [data-card-error] { grid-row: 6; }
+}
+
 .gh-recommendation-match { margin-block: var(--gh-space-1); }
 .gh-recommendation-feedback { margin-block: 0 var(--gh-space-3); overflow-wrap: anywhere; }
 .gh-recommendation-card-error { color: var(--gh-danger); overflow-wrap: anywhere; }
+.gh-recommendations:has([data-recommendation-grid][aria-busy="true"]) [data-recommendation-state] { background: var(--gh-info); }
 .gh-recommendations [data-recommendation-state]:has([data-recommendation-retry]:not([hidden])) {
     color: var(--gh-danger);
     background: var(--gh-danger-bg);

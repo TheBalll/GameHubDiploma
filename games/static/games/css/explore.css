@@ -1,0 +1,39 @@
+.gh-explore {
+    max-width: 90rem;
+    margin-inline: auto;
+    padding: var(--gh-space-6) clamp(1.25rem, 3vw, 3rem) var(--gh-space-8);
+}
+.gh-page-heading h1 { margin-bottom: var(--gh-space-4); font-size: clamp(1.875rem, 3vw, 2.5rem); }
+.gh-explore-filters { margin-top: var(--gh-space-4); }
+.gh-explore-filters > label { flex: 1 1 9rem; min-width: 0; font-size: var(--gh-text-sm); }
+.gh-explore-filters > label:first-child { flex-basis: 18rem; }
+.gh-explore :is(.gh-results-bar, .gh-active-filters) { margin-block: var(--gh-space-4); color: var(--gh-muted); }
+.gh-results-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gh-space-3); }
+.gh-active-filters { overflow-wrap: anywhere; }
+.gh-result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.75rem), 1fr)); gap: var(--gh-space-3); }
+.gh-result-grid[data-layout="list"] { grid-template-columns: minmax(0, 1fr); }
+.gh-result-card { min-width: 0; display: flex; flex-direction: column; }
+.gh-result-card:is(:hover, :focus-within) { border-color: var(--gh-primary); }
+.gh-result-cover {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: var(--gh-card-radius) var(--gh-card-radius) 0 0;
+    background: var(--gh-elevated);
+    color: var(--gh-muted);
+    font-size: var(--gh-text-sm);
+    text-align: center;
+}
+.gh-result-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.gh-result-copy { display: grid; align-content: start; gap: var(--gh-space-2); padding: var(--gh-space-3); overflow-wrap: anywhere; }
+.gh-result-copy h2 { font-size: 1rem; line-height: 1.35; }
+.gh-result-copy p { color: var(--gh-muted); font-size: var(--gh-text-sm); }
+.gh-result-copy .gh-button-ui { justify-self: start; }
+.gh-result-grid[data-layout="list"] .gh-result-card { display: grid; grid-template-columns: 5rem minmax(0, 1fr); }
+.gh-result-grid[data-layout="list"] .gh-result-cover { border-radius: var(--gh-card-radius) 0 0 var(--gh-card-radius); }
+.gh-result-grid[data-layout="list"] .gh-result-copy { align-content: center; }
+.gh-results-message { grid-column: 1 / -1; }
+.gh-catalog-pagination { display: flex; gap: var(--gh-space-2); }
+
+.gh-explore [hidden], .gh-explore #games-loading-status:empty { display: none; }

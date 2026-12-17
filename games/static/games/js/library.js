@@ -27,6 +27,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const searchInput = document.getElementById("librarySearch");
     const genreSelect = document.getElementById("libraryGenre");
     const sortSelect = document.getElementById("librarySort");
+    const sourceSelect = document.getElementById("librarySource");
     const clearFilters = document.getElementById("libraryClearFilters");
     const resultCount = document.getElementById("libraryResultCount");
 
@@ -324,8 +325,11 @@ document.addEventListener("DOMContentLoaded", () => {
             : null;
         const query = searchInput.value.trim().toLowerCase();
         const genre = genreSelect.value;
+        const source = sourceSelect?.value || "all";
         matchingGames = games.filter(game => (
             game.title.toLowerCase().includes(query)
+            && (source !== "steam" || game.is_on_steam)
+            && (source !== "gamehub" || game.status)
             && (activeFilter === "all" || (game.status || "not_added") === activeFilter)
             && (!genre || game.genres.some(name => name.toLowerCase() === genre))
         ));
@@ -333,7 +337,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const count = matchingGames.length;
         resultCount.textContent = `${count} ${count === 1 ? "game" : "games"} found`;
-        clearFilters.disabled = !(searchInput.value || genre || activeFilter !== "all");
+        clearFilters.disabled = !(searchInput.value || genre || source !== "all" || activeFilter !== "all");
         noResults.hidden = games.length === 0 || count > 0;
 
         renderedCount = 0;
@@ -723,6 +727,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     searchInput.addEventListener("input", () => renderGames());
     sortSelect.addEventListener("change", () => renderGames());
+    sourceSelect?.addEventListener("change", () => renderGames());
     genreSelect.addEventListener("change", () => {
         updateGenreOptions();
         renderGames();
@@ -730,6 +735,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     clearFilters.addEventListener("click", () => {
         searchInput.value = "";
+        if (sourceSelect) sourceSelect.value = "all";
         genreSelect.value = "";
         selectStatusFilter("all");
         updateGenreOptions();

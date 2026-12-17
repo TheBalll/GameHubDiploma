@@ -132,3 +132,7 @@
 .gh-state--error { color: var(--gh-danger); background: var(--gh-danger-bg); border-radius: var(--gh-radius); }
 .gh-state--success { color: var(--gh-success); background: var(--gh-success-bg); border-radius: var(--gh-radius); }
 .gh-state--warning { color: var(--gh-warning); background: var(--gh-warning-bg); border-radius: var(--gh-radius); }
+
+.gh-layout-choice { display: inline-flex; gap: var(--gh-space-1); }
+.gh-layout-choice[hidden] { display: none; }
+.gh-layout-choice [aria-pressed="true"] { color: var(--gh-accent-text); background: var(--gh-selected); border-color: var(--gh-primary); }

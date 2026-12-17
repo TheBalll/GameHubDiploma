@@ -203,12 +203,12 @@ class RecommendationViewTests(TestCase):
         self.assertEqual(self.api.call_count, 2)
 
         local_page = self.client.get(items["Local Game"]["game_url"])
-        self.assertContains(local_page, "<h1>Local Game</h1>")
+        self.assertContains(local_page, '<h1 id="game-details-title">Local Game</h1>')
         with patch("games.services.igdb_recommendation_candidates.get_game_by_id", side_effect=Timeout()) as fetch:
             with CaptureQueriesContext(connection) as queries:
                 details = self.client.get(items["External Game"]["game_url"])
             fetch.assert_not_called()
-        self.assertContains(details, "<h1>External Game</h1>")
+        self.assertContains(details, '<h1 id="game-details-title">External Game</h1>')
         self.assertContains(details, "Cached game description.")
         self.assertContains(details, "Back to Recommendations")
         self.assertContains(details, 'id="addToLibraryForm"')
@@ -238,7 +238,7 @@ class RecommendationViewTests(TestCase):
         confirmed(902, 303, full_game=False)
         fetch.return_value = {"id": 303, "name": "IGDB preview"}
         response = self.client.get(self.details_url(303))
-        self.assertContains(response, "<h1>IGDB preview</h1>")
+        self.assertContains(response, '<h1 id="game-details-title">IGDB preview</h1>')
         self.assertFalse(Game.objects.filter(igdb_id=303).exists())
         fetch.assert_called_once_with(303)
 
@@ -275,7 +275,7 @@ class RecommendationViewTests(TestCase):
         self.assertEqual(Game.objects.filter(igdb_id=401).count(), 1)
         self.assertEqual(LibraryEntry.objects.filter(user=self.user, game__igdb_id=401).count(), 1)
         self.assertRedirects(self.client.get(url), local)
-        self.assertContains(self.client.get(local), "Added to Library")
+        self.assertContains(self.client.get(local), "In My Library")
 
     @patch("games.services.igdb_recommendation_candidates.get_game_by_id")
     def test_details_status_is_read_only_scoped_and_skips_provider(self, fetch):

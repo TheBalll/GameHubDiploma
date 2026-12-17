@@ -1,0 +1,121 @@
+.gh-game-detail {
+    width: min(100% - 3rem, 76rem);
+    margin-inline: auto;
+    padding-block: var(--gh-space-6) var(--gh-space-8);
+}
+.gh-game-detail [hidden] { display: none; }
+.gh-game-detail :is(#game-overview, #reviews, #similar-games-title, #write-review) { scroll-margin-block-start: 5rem; }
+.gh-detail-nav { margin-block: var(--gh-space-6) var(--gh-space-4); }
+.gh-detail-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: clamp(8.5rem, 15vw, 12rem) minmax(0, 1fr);
+    gap: clamp(1.25rem, 3vw, 2.5rem);
+    align-items: center;
+    border: 1px solid var(--gh-border);
+    border-radius: var(--gh-card-radius);
+    background: var(--gh-surface);
+    padding: clamp(1.25rem, 3vw, 2rem);
+}
+.gh-detail-backdrop {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: -2;
+    width: 70%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 38%;
+}
+.gh-detail-hero:has(.gh-detail-backdrop)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, var(--gh-surface) 24%, color-mix(in srgb, var(--gh-surface) 96%, transparent) 55%,
+        color-mix(in srgb, var(--gh-surface) 82%, transparent));
+}
+.gh-detail-poster {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border: 1px solid var(--gh-border);
+    border-radius: var(--gh-radius);
+    background: var(--gh-elevated);
+    color: var(--gh-muted);
+    font-size: var(--gh-text-sm);
+}
+.gh-detail-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--gh-canvas); }
+.gh-detail-heading { display: grid; gap: var(--gh-space-3); overflow-wrap: anywhere; }
+.gh-detail-heading h1 { margin: 0; font-size: clamp(2rem, 3.2vw, 3rem); line-height: 1.12; }
+.gh-detail-byline { color: var(--gh-muted); }
+.gh-detail-badges { display: flex; flex-wrap: wrap; gap: var(--gh-space-2); list-style: none; }
+.gh-detail-badges .gh-badge { background: var(--gh-elevated); color: var(--gh-text); }
+.gh-detail-ratings { display: flex; flex-wrap: wrap; gap: var(--gh-space-3); }
+.gh-rating-panel {
+    display: grid;
+    gap: var(--gh-space-1);
+    min-width: 9.5rem;
+    padding: var(--gh-space-3);
+    background: var(--gh-canvas);
+    border: 1px solid var(--gh-border);
+    border-radius: var(--gh-radius);
+    color: var(--gh-muted);
+    font-size: var(--gh-text-sm);
+}
+.gh-rating-panel strong { color: var(--gh-text); font-size: 1.5rem; line-height: 1.2; }
+.gh-rating-panel small { color: var(--gh-muted); font-size: var(--gh-text-sm); }
+.gh-detail-action-shell { margin-top: var(--gh-space-3); padding: var(--gh-space-3); }
+.gh-detail-actions, #detailLibraryStatus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gh-space-2); }
+#detailLibraryStatus label { padding-inline-start: var(--gh-space-1); color: var(--gh-muted); font-size: var(--gh-text-sm); }
+#detailLibrarySelect { width: auto; }
+.gh-detail-more { position: relative; }
+.gh-detail-more > summary { list-style: none; }
+.gh-detail-more > summary::-webkit-details-marker { display: none; }
+.gh-detail-more > form { position: absolute; inset: calc(100% + var(--gh-space-2)) 0 auto auto; z-index: 3; width: 14rem; padding: var(--gh-space-3); }
+.gh-detail-more p { color: var(--gh-text); margin-bottom: var(--gh-space-2); font-size: var(--gh-text-sm); }
+.gh-detail-more button { color: var(--gh-danger); }
+.gh-detail-action-shell [role="status"]:not([hidden]) { margin-top: var(--gh-space-2); color: var(--gh-secondary); }
+.gh-detail-overview { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: var(--gh-space-4); align-items: start; }
+.gh-detail-section, .gh-game-detail :is(.review-card, .add-review-section, .game-similar) {
+    background: var(--gh-surface);
+    border: 1px solid var(--gh-border);
+    border-radius: var(--gh-card-radius);
+    padding: var(--gh-space-6);
+    overflow-wrap: anywhere;
+}
+.gh-detail-section h2 { margin: 0 0 var(--gh-space-3); }
+.gh-detail-section p { color: var(--gh-muted); line-height: 1.65; }
+.gh-detail-facts { display: grid; gap: var(--gh-space-3); }
+.gh-detail-facts > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: var(--gh-space-2); }
+.gh-detail-facts dt { color: var(--gh-muted); font-size: var(--gh-text-sm); }
+.gh-detail-facts dd { margin: 0; }
+.gh-detail-section > a { margin-top: var(--gh-space-4); }
+.gh-game-detail :is(.back-link, .review-author-link) { color: var(--gh-accent-text); }
+.gh-game-detail :is(.review-comment, .review-card small) { color: var(--gh-muted); }
+.gh-game-detail .review-rating { color: var(--gh-success); background: var(--gh-success-bg); }
+.gh-game-detail .add-review-section :is(input, textarea) { background: var(--gh-elevated); color: var(--gh-text); border-color: var(--gh-control-border); }
+.gh-game-detail .reviews-section { margin-block: var(--gh-space-6); }
+.gh-game-detail .game-similar .community-card { --community-accent: var(--gh-primary); background: var(--gh-elevated); border-color: var(--gh-border); }
+.gh-game-detail .game-similar-info small { color: var(--gh-muted); }
+.gh-game-detail .add-library-btn {
+    margin: 0;
+    min-height: var(--gh-control-size);
+    padding: var(--gh-space-2) var(--gh-space-3);
+    font: 650 var(--gh-text-sm)/1.35 var(--gh-font);
+    background: var(--gh-primary-fill);
+    border: 1px solid var(--gh-primary);
+    border-radius: var(--gh-radius);
+    color: var(--gh-text);
+}
+.gh-game-detail .add-library-btn:hover:not(:disabled) { background: var(--gh-primary-hover); }
+.gh-game-detail .add-library-btn:disabled { background: var(--gh-success-bg); border-color: var(--gh-border); color: var(--gh-success); }
+.gh-game-detail :is(.review-actions, .review-conflict) .edit-review-btn, .gh-detail-modal .delete-modal-confirm { background: var(--gh-primary-fill); color: var(--gh-text); }
+.gh-game-detail :is(.review-actions, .review-conflict) .edit-review-btn:hover { background: var(--gh-primary-hover); }
+.gh-game-detail .review-actions .delete-review-btn, .gh-detail-modal .delete-modal-cancel { background: var(--gh-elevated); color: var(--gh-text); }
+.gh-game-detail .review-actions .delete-review-btn:hover { color: var(--gh-danger); }
+.gh-detail-modal .delete-modal { background: var(--gh-surface); color: var(--gh-text); border-color: var(--gh-border); }
+.gh-detail-modal :is(input, textarea) { background: var(--gh-elevated); color: var(--gh-text); border-color: var(--gh-control-border); }

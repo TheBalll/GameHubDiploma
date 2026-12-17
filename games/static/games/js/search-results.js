@@ -33,7 +33,12 @@ document.addEventListener("DOMContentLoaded", function () {
         window.location.search
     );
 
-    const initialGenre = initialParams.get("genre") || "";
+    let initialGenre = initialParams.get("genre") || "";
+    const activeFilters = document.getElementById("search-active-filters");
+    const clearFilters = document.getElementById("search-clear-filters");
+    let restoreVersion = 0;
+    let restoring = false;
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
 
     sortSelect.value = initialParams.get("sort") || "title";
 
@@ -42,7 +47,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // SEARCH STATE
-    let genresLoaded = false;
+    let genresLoaded = Boolean(app.dataset.page);
     let currentController = null;
     let debounceTimer = null;
 
@@ -52,6 +57,9 @@ document.addEventListener("DOMContentLoaded", function () {
     let isLoading = false;
     let searchVersion = 0;
     let retryLoadMore = false;
+    const pagination = document.getElementById("catalog-pagination");
+    if (pagination) pagination.hidden = true;
+    if (clearFilters) clearFilters.hidden = false;
 
     // INFINITE SCROLL TRIGGER
     const loadMoreTrigger = document.createElement("div");
@@ -71,7 +79,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const retryButton = document.createElement("button");
 
     retryButton.type = "button";
-    retryButton.className = "search-view-game";
+    retryButton.className = "gh-button-ui";
     retryButton.textContent = "Try Again";
     retryButton.style.display = "none";
 
@@ -109,7 +117,7 @@ document.addEventListener("DOMContentLoaded", function () {
             isExternal ? "div" : "a"
         );
 
-        card.className = "search-game-card";
+        card.className = "gh-result-card gh-panel";
 
         if (!isExternal) {
             card.href = game.url;
@@ -117,13 +125,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // GAME COVER
         const imageContainer = document.createElement("div");
-        imageContainer.className = "search-game-image";
+        imageContainer.className = "gh-result-cover";
 
         if (game.image) {
             const image = document.createElement("img");
 
             image.src = game.image;
-            image.alt = game.title;
+            image.alt = "";
             image.loading = "lazy";
 
             imageContainer.appendChild(image);
@@ -133,10 +141,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // GAME INFORMATION
         const content = document.createElement("div");
-        content.className = "search-game-content";
+        content.className = "gh-result-copy";
 
         const genre = document.createElement("span");
-        genre.className = "game-genre";
+        genre.className = "gh-result-genre";
         genre.textContent = game.genre || "Unknown";
 
         const title = document.createElement("h2");
@@ -146,14 +154,14 @@ document.addEventListener("DOMContentLoaded", function () {
         description.textContent =
             `${game.developer || "Unknown"} • ${game.release_year || "N/A"}`;
 
-        content.appendChild(genre);
         content.appendChild(title);
+        content.appendChild(genre);
         content.appendChild(description);
 
         // VIEW GAME
         if (isExternal && !canImport) {
             const link = document.createElement("a");
-            link.className = "search-view-game";
+            link.className = "gh-button-ui";
             link.href = game.store_url || loginUrl;
             link.textContent = game.store_url ? "View Game" : "Sign In";
             content.appendChild(link);
@@ -161,7 +169,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const button = document.createElement("button");
 
             button.type = "button";
-            button.className = "search-view-game";
+            button.className = "gh-button-ui";
             button.textContent = "View Game";
 
             button.addEventListener("click", async function () {
@@ -222,7 +230,7 @@ document.addEventListener("DOMContentLoaded", function () {
         } else {
             const viewGame = document.createElement("span");
 
-            viewGame.className = "search-view-game";
+            viewGame.className = "gh-button-ui";
             viewGame.textContent = "View Game";
 
             content.appendChild(viewGame);
@@ -239,7 +247,7 @@ document.addEventListener("DOMContentLoaded", function () {
         resultsGrid.replaceChildren();
 
         const container = document.createElement("div");
-        container.className = "search-empty";
+        container.className = "gh-state gh-state--empty gh-results-message";
 
         const title = document.createElement("h2");
         title.textContent = titleText;
@@ -271,7 +279,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // UPDATE BROWSER URL
-    function updateBrowserUrl(query, genre, sort) {
+    function updateBrowserUrl(query, genre, sort, record, position) {
         const pageUrl = new URL(window.location.href);
 
         if (query) {
@@ -294,15 +302,25 @@ document.addEventListener("DOMContentLoaded", function () {
 
         pageUrl.searchParams.delete("page");
 
-        window.history.replaceState(
-            null,
-            "",
-            pageUrl.pathname + pageUrl.search
-        );
+        if (record && pageUrl.href !== window.location.href) {
+            window.history.replaceState({...window.history.state, searchPosition: position}, "");
+            window.history.pushState(null, "", pageUrl);
+        }
+    }
+
+    function showFilters(query, genre, sort) {
+        const filters = [query && `Search: ${query}`, genre && `Genre: ${genre}`,
+            sort !== "title" && `Sort: ${sortSelect.selectedOptions[0]?.textContent}`].filter(Boolean);
+        if (activeFilters) {
+            activeFilters.textContent = filters.join(" | ");
+            activeFilters.hidden = filters.length === 0;
+        }
+        if (clearFilters) clearFilters.disabled = filters.length === 0;
     }
 
     // LOAD GAMES WITH PAGINATION
-    async function loadGames(loadMore = false) {
+    async function loadGames(loadMore = false, record = false, startPage = 1) {
+        const previousPosition = {page: currentPage, top: window.scrollY};
         if (loadMore) {
             if (isLoading || !hasNextPage) {
                 return;
@@ -329,7 +347,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const nextPage = loadMore
             ? currentPage + 1
-            : 1;
+            : startPage;
 
         const query = searchInput.value.trim();
 
@@ -353,6 +371,11 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         params.set("sort", sort);
+
+        if (!loadMore) {
+            updateBrowserUrl(query, genre, sort, record, previousPosition);
+            showFilters(query, genre, sort);
+        }
 
         if (!loadMore) {
             resultCount.textContent = "Loading games...";
@@ -425,9 +448,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 showRetryButton(false, "Some search sources are temporarily unavailable.");
             }
 
-            if (!loadMore) {
-                updateBrowserUrl(query, genre, sort);
-            }
+
 
         } catch (error) {
             if (error.name === "AbortError") {
@@ -479,7 +500,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // AUTOMATIC INFINITE SCROLL
     const observer = new IntersectionObserver(
         function (entries) {
-            if (!entries[0].isIntersecting) {
+            if (restoring || !entries[0].isIntersecting) {
                 return;
             }
 
@@ -503,20 +524,20 @@ document.addEventListener("DOMContentLoaded", function () {
         clearTimeout(debounceTimer);
 
         debounceTimer = setTimeout(function () {
-            loadGames();
+            loadGames(false, true);
         }, 300);
     });
 
     // CHANGE GENRE
     genreSelect.addEventListener("change", function () {
         clearTimeout(debounceTimer);
-        loadGames();
+        loadGames(false, true);
     });
 
     // CHANGE SORTING
     sortSelect.addEventListener("change", function () {
         clearTimeout(debounceTimer);
-        loadGames();
+        loadGames(false, true);
     });
 
     // HANDLE ENTER KEY
@@ -524,9 +545,64 @@ document.addEventListener("DOMContentLoaded", function () {
         event.preventDefault();
 
         clearTimeout(debounceTimer);
-        loadGames();
+        loadGames(false, true);
     });
 
-    // INITIAL LOAD
-    loadGames();
+    clearFilters?.addEventListener("click", () => {
+        clearTimeout(debounceTimer);
+        searchInput.value = "";
+        initialGenre = "";
+        genreSelect.value = "";
+        sortSelect.value = "title";
+        loadGames(false, true);
+        searchInput.focus();
+    });
+
+    async function restoreResults(useRenderedCatalog = false) {
+        const restoration = ++restoreVersion;
+        restoring = true;
+        const saved = window.history.state?.searchPosition;
+        const bookmarkPage = Number(new URLSearchParams(window.location.search).get("page"));
+        const startPage = Number.isSafeInteger(bookmarkPage) && bookmarkPage > 0 ? bookmarkPage : 1;
+        if (useRenderedCatalog && app.dataset.page && !searchInput.value.trim()) {
+            currentPage = Number(app.dataset.page);
+            hasNextPage = app.dataset.hasNext === "true";
+            showFilters("", genreSelect.value, sortSelect.value);
+        } else {
+            const loading = loadGames(false, false, startPage);
+            const version = searchVersion;
+            await loading;
+            if (version !== searchVersion) {
+                if (restoration === restoreVersion) restoring = false;
+                return;
+            }
+        }
+        const version = searchVersion;
+        while (version === searchVersion && hasNextPage && currentPage < saved?.page) {
+            const page = currentPage;
+            await loadGames(true);
+            if (currentPage === page) break;
+        }
+        if (version === searchVersion && saved) window.scrollTo({top: saved.top, behavior: "instant"});
+        if (restoration !== restoreVersion) return;
+        restoring = false;
+        observer.unobserve?.(loadMoreTrigger);
+        observer.observe(loadMoreTrigger);
+    }
+
+    window.addEventListener?.("pagehide", () => {
+        window.history.replaceState({...window.history.state, searchPosition: {page: currentPage, top: window.scrollY}}, "");
+    });
+    window.addEventListener?.("popstate", () => {
+        clearTimeout(debounceTimer);
+        const params = new URLSearchParams(window.location.search);
+        searchInput.value = params.get("q") || "";
+        initialGenre = params.get("genre") || "";
+        genreSelect.value = initialGenre;
+        sortSelect.value = params.get("sort") || "title";
+        if (!sortSelect.value) sortSelect.value = "title";
+        restoreResults();
+    });
+
+    restoreResults(true);
 });

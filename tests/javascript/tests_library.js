@@ -307,6 +307,22 @@ test("combines status, title and every real genre, then clears filters", async (
     assert.equal(elements.libraryResultCount.textContent, "6 games found");
 });
 
+test("filters the unified library by source while preserving overlap and status", async () => {
+    const {elements, cardTitles, change, statusButtons} = await loadLibrary([
+        game("GameHub only", {status: "playing"}),
+        game("Both sources", {is_on_steam: true, status: "completed"}),
+        game("Steam only", {is_on_steam: true, status: null}),
+    ]);
+    await change("librarySource", "steam");
+    assert.deepEqual(cardTitles(), ["Both sources", "Steam only"]);
+    await statusButtons.get("not_added").dispatch("click");
+    assert.deepEqual(cardTitles(), ["Steam only"]);
+    await elements.libraryClearFilters.dispatch("click");
+    assert.equal(elements.librarySource.value, "all");
+    await change("librarySource", "gamehub");
+    assert.deepEqual(cardTitles(), ["Both sources", "GameHub only"]);
+});
+
 test("sorts by title and playtime with unknown values last in both directions", async () => {
     const { cardTitles, change } = await loadLibrary([
         game("Zulu"),

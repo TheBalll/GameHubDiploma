@@ -48,3 +48,7 @@ python manage.py run_gamehub_demo
 - Търсенето и препоръките използват местния каталог. Отговорите за Steam и IGDB са симулирани. Няма реален вход в Steam, външен импорт или актуални данни от доставчици.
 - Работи с включен JavaScript. При изключен JavaScript и изтекла само на сървъра сесия браузърът може да покаже предишен изглед от кеша. След представянето излез от акаунта и затвори демонстрационните прозорци.
 - Режимът е предназначен за локално представяне. Принудителното прекратяване на процеса може да прекъсне автоматичното почистване.
+
+## Deferred to Phase I.19
+
+Restyle the first-visit Teammates and Gaming Compatibility loading indicator with the Modern Dark Gaming tokens and page-specific wording. Keep the demo-data label visible and prevent white flashes and layout shift. Preserve initialization, isolation, and the lifetime of the demo environment.

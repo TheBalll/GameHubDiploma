@@ -1,0 +1,98 @@
+{% load community_display %}
+<header class="gh-detail-hero" aria-labelledby="game-details-title">
+    {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+        {% if cover %}<img class="gh-detail-backdrop" src="{{ cover }}" alt="">{% endif %}
+        <div class="gh-detail-poster" aria-hidden="true">
+            <span>Cover unavailable</span>
+            {% if cover %}<img src="{{ cover }}" alt="">{% endif %}
+        </div>
+    {% endwith %}
+    <div class="gh-detail-heading">
+        <h1 id="game-details-title">{{ game.title }}</h1>
+        {% if game.developer or game.release_year %}
+            <p class="gh-detail-byline">
+                {% if game.developer %}{{ game.developer }}{% endif %}
+                {% if game.developer and game.release_year %} &middot; {% endif %}
+                {% if game.release_year %}{{ game.release_year }}{% endif %}
+            </p>
+        {% endif %}
+        {% if game_genres %}
+            <ul class="gh-detail-badges" aria-label="Genres">
+                {% for genre in game_genres|slice:":3" %}<li class="gh-badge">{{ genre }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+        {% if not recommendation_preview or facts %}
+            <div class="gh-detail-ratings">
+                {% if not recommendation_preview %}
+                    <div class="gh-rating-panel">
+                        <span>GameHub Rating</span>
+                        {% if rating_count %}
+                            <strong><span data-gamehub-rating>{{ rating_average|floatformat:1 }}</span><small> / 10</small></strong>
+                            <span>{{ rating_count }} rating{{ rating_count|pluralize }}</span>
+                        {% else %}<span>No ratings yet</span>{% endif %}
+                    </div>
+                {% endif %}
+                {% if facts.total_rating != None or facts.rating != None %}
+                    <div class="gh-rating-panel">
+                        <span>IGDB Rating</span>
+                        {% if facts.total_rating != None %}
+                            <strong>{{ facts.total_rating|floatformat:1 }}<small> / 100</small></strong>
+                            <span>Total rating</span>
+                        {% else %}
+                            <strong>{{ facts.rating|floatformat:1 }}<small> / 100</small></strong>
+                            <span>User rating</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</header>
+
+<div class="gh-detail-action-shell gh-panel">
+    <div class="gh-detail-actions">
+        {% if user.is_authenticated %}
+            <form id="addToLibraryForm" method="post"
+                {% if recommendation_preview %}action="{{ recommendation_add_url }}" data-status-url="{{ recommendation_status_url }}"
+                {% else %}action="{% url 'add_to_library' game.pk %}"{% endif %}>
+                {% csrf_token %}
+                {% if recommendation_preview %}<input type="hidden" name="token" value="{{ recommendation_add_token }}">{% endif %}
+                <button type="submit" id="addToLibraryButton" class="add-library-btn"{% if is_in_library %} disabled{% endif %}>
+                    {% if is_in_library %}In My Library{% else %}Add to My Library{% endif %}
+                </button>
+            </form>
+            {% if not recommendation_preview %}
+                <div id="detailLibraryActions"{% if not is_in_library %} hidden{% endif %}>
+                    <form id="detailLibraryStatus" method="post" action="{% url 'edit_library_entry' game.pk %}">
+                        {% csrf_token %}
+                        <label for="detailLibrarySelect">Library status</label>
+                        <select class="gh-control" name="status" id="detailLibrarySelect" required>
+                            <option value=""{% if not library_entry %} selected{% endif %} disabled>Choose status</option>
+                            {% for value, label in library_status_choices %}
+                                <option value="{{ value }}"{% if library_entry.status == value %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button class="gh-button-ui" type="submit">Save Status</button>
+                    </form>
+                </div>
+                <a class="gh-button-ui" href="#{% if own_review %}review-{{ own_review.pk }}{% else %}write-review{% endif %}">{% if own_review %}My Review{% else %}Write Review{% endif %}</a>
+                <details id="detailLibraryMore" class="gh-detail-more"{% if not is_in_library %} hidden{% endif %}>
+                    <summary class="gh-button-ui" aria-label="More library actions">More</summary>
+                    <form class="gh-popover" method="post" action="{% url 'remove_from_library' game.pk %}">
+                        {% csrf_token %}
+                        <p>Remove this game from My Library?</p>
+                        <button type="submit" class="gh-button-ui">Remove from Library</button>
+                    </form>
+                </details>
+            {% endif %}
+        {% else %}
+            <a href="{% url 'login' %}" class="add-library-btn">Login to Add to Library</a>
+        {% endif %}
+    </div>
+    <p id="addToLibraryMessage" role="status" hidden></p>
+    <p id="detailLibraryStatusMessage" role="status" hidden></p>
+    {% if recommendation_preview %}
+        <a id="libraryAddRefreshLink" href="{% url 'home' %}#recommendations-title" hidden>Refresh Recommendations</a>
+        <a id="libraryAddSignInLink" href="{{ recommendation_login_url }}" hidden>Sign In</a>
+    {% endif %}
+</div>

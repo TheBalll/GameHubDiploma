@@ -5,13 +5,14 @@
 {% block title %}{{ game.title }} | GameHub{% endblock %}
 
 {% block extra_css %}
+{% if not presentation_layout %}<link rel="stylesheet" href="{% static 'games/css/game-details.css' %}?v=refined">{% endif %}
 {% if community_demo_available or similar %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endif %}
 {% if teammates_demo_available and not recommendation_preview %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endif %}
 {% endblock %}
 
 {% block content %}
 
-<section class="game-detail{% if presentation_layout %} game-detail-presentation{% endif %}">
+<section class="game-detail{% if presentation_layout %} game-detail-presentation{% else %} gh-game-detail gh-theme{% endif %}">
 
     <!-- BACK TO GAMES -->
     {% if presentation_layout %}
@@ -19,10 +20,19 @@
     {% elif recommendation_preview %}
         <a href="{% url 'home' %}#recommendations-title" class="back-link">Back to Recommendations</a>
     {% else %}
-        <a href="{% url 'games_list' %}" class="back-link">Back to Games</a>
+        <a href="{% url 'games_list' %}" class="back-link" data-catalog-back="{% url 'search_results' %}">Back to Games</a>
     {% endif %}
 
-    {% include "games/_game_overview.html" %}
+    {% if not presentation_layout %}
+        {% include "games/_game_detail_header.html" %}
+        <nav class="gh-detail-nav gh-tablist" aria-label="Game information">
+            <a href="#game-overview">Overview</a>
+            {% if not recommendation_preview %}<a href="#reviews">Reviews</a>{% endif %}
+            {% if similar %}<a href="#similar-games-title">Similar Games</a>{% endif %}
+        </nav>
+    {% endif %}
+    {% if presentation_layout %}{% include "games/_game_overview.html" %}
+    {% else %}{% include "games/_game_detail_information.html" %}{% endif %}
 
     {% if not recommendation_preview and not presentation_layout %}
     <!-- REVIEWS -->
@@ -166,7 +176,7 @@
 
 
     {% if not own_review %}
-    <div class="add-review-section">
+    <div class="add-review-section" id="write-review">
 
         {% if user.is_authenticated %}
 
@@ -178,7 +188,7 @@
 
                 <button
                     type="submit"
-                    class="review-submit-btn"
+                    class="gh-button-ui gh-button-ui--primary"
                 >
                     Submit Review
                 </button>
@@ -224,7 +234,7 @@
 <!-- EDIT REVIEW MODAL -->
 <div
     id="editReviewModal"
-    class="delete-modal-overlay"
+    class="delete-modal-overlay gh-detail-modal gh-theme"
     hidden
 >
     <div
@@ -300,7 +310,7 @@
 <!-- DELETE REVIEW MODAL -->
 <div
     id="deleteReviewModal"
-    class="delete-modal-overlay"
+    class="delete-modal-overlay gh-detail-modal gh-theme"
     hidden
 >
     <div
@@ -403,11 +413,16 @@
 
 
 <script
-    src="{% static 'games/js/reviews.js' %}"
+    src="{% static 'games/js/reviews.js' %}?v=stage-2"
     defer
 ></script>
 {% endif %}
 
-{% if not presentation_layout %}<script src="{% static 'games/js/add-to-library.js' %}" defer></script>{% endif %}
+{% if not presentation_layout %}
+<script src="{% static 'games/js/add-to-library.js' %}?v=refined" defer></script>
+<script src="{% static 'games/js/catalog-back.js' %}?v=refined" defer></script>
+<script src="{% static 'games/js/home-hero.js' %}?v=refined" defer></script>
+<script src="{% static 'games/js/game-detail-status.js' %}" defer></script>
+{% endif %}
 
 {% endblock %}

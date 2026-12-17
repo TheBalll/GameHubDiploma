@@ -3,9 +3,11 @@
 
 .sl-page {
     min-height: 80vh;
-    padding: 55px max(30px, calc((100vw - 1400px) / 2)) 90px;
-    background: #0b1020;
-    color: #f5f7ff;
+    padding: var(--gh-space-6) clamp(1.25rem, 3vw, 3rem) var(--gh-space-8);
+    max-width: 90rem;
+    margin-inline: auto;
+    background: var(--gh-canvas);
+    color: var(--gh-text);
 }
 
 .sl-page a {
@@ -21,7 +23,7 @@
 }
 
 .sl-eyebrow {
-    color: #a78bfa;
+    color: var(--gh-accent-text);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 1.8px;
@@ -29,12 +31,12 @@
 
 .sl-header h1 {
     margin: 12px 0;
-    font-size: 42px;
+    font-size: clamp(1.875rem, 3vw, 2.5rem);
     letter-spacing: -1.5px;
 }
 
 .sl-description {
-    color: #9baac5;
+    color: var(--gh-muted);
     font-size: 14px;
 }
 
@@ -53,11 +55,11 @@
 .sl-primary-btn {
     color: white;
     border: none;
-    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    background: var(--gh-primary-fill);
 }
 
 .sl-primary-btn:hover {
-    filter: brightness(1.15);
+    background: var(--gh-primary-hover);
 }
 
 /* STATISTICS */
@@ -70,21 +72,21 @@
 
 .sl-last-played {
     margin: 0 0 8px;
-    color: #c3bdd5;
+    color: var(--gh-muted);
     font-size: .82rem;
 }
 
 .sl-stat-card {
     padding: 26px;
-    background: linear-gradient(135deg, #1b2740, #131c30);
-    border: 1px solid #35415d;
+    background: var(--gh-surface);
+    border: 1px solid var(--gh-border);
     border-radius: 17px;
 }
 
 .sl-stat-label {
     display: block;
     margin-bottom: 15px;
-    color: #9baac5;
+    color: var(--gh-muted);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 1.2px;
@@ -99,7 +101,7 @@
 
 .sl-stat-card p {
     margin-top: 10px;
-    color: #9baac5;
+    color: var(--gh-muted);
     font-size: 12px;
 }
 
@@ -116,7 +118,7 @@
 }
 
 .sl-section-header p:last-child {
-    color: #9baac5;
+    color: var(--gh-muted);
     font-size: 13px;
 }
 
@@ -130,9 +132,9 @@
 .sl-sort {
     min-height: 45px;
     padding: 0 16px;
-    color: #f5f7ff;
-    background: #19243c;
-    border: 1px solid #35415d;
+    color: var(--gh-text);
+    background: var(--gh-elevated);
+    border: 1px solid var(--gh-border);
     border-radius: 10px;
     font: inherit;
     font-size: 13px;
@@ -149,7 +151,7 @@
 
 .sl-search:focus,
 .sl-sort:focus {
-    border-color: #a78bfa;
+    border-color: var(--gh-accent-text);
 }
 
 .sl-sort {
@@ -167,22 +169,22 @@
 .sl-game-card {
     min-width: 0;
     overflow: hidden;
-    background: #151e32;
-    border: 1px solid #303c56;
+    background: var(--gh-surface);
+    border: 1px solid var(--gh-border);
     border-radius: 15px;
     transition: transform 0.2s ease, border-color 0.2s ease;
 }
 
 .sl-game-card:hover {
     transform: translateY(-5px);
-    border-color: #a78bfa;
+    border-color: var(--gh-accent-text);
 }
 
 .sl-game-cover {
     position: relative;
     aspect-ratio: 2 / 3;
     overflow: hidden;
-    background: linear-gradient(145deg, #553a81, #193951);
+    background: var(--gh-elevated);
 }
 
 .sl-cover-placeholder {
@@ -210,7 +212,7 @@
     inset: 8px 8px auto auto;
     padding: 3px 6px;
     border-radius: 4px;
-    background: #21182e;
+    background: var(--gh-selected);
     color: #ebdcff;
     font-size: 11px;
     font-weight: 700;
@@ -223,7 +225,7 @@
 .sl-game-info h3 {
     min-height: 43px;
     margin-bottom: 16px;
-    color: #f5f7ff;
+    color: var(--gh-text);
     font-size: 13px;
     line-height: 1.5;
     overflow-wrap: anywhere;
@@ -234,7 +236,7 @@
     flex-direction: column;
     gap: 6px;
     padding-top: 12px;
-    border-top: 1px solid #34415c;
+    border-top: 1px solid var(--gh-border);
 }
 
 .sl-playtime span {
@@ -277,7 +279,7 @@
 }
 
 .sl-pagination span {
-    color: #9baac5;
+    color: var(--gh-muted);
     font-size: 13px;
 }
 
@@ -286,7 +288,7 @@
 .sl-empty {
     padding: 65px 25px;
     text-align: center;
-    border: 1px dashed #35415d;
+    border: 1px dashed var(--gh-border);
     border-radius: 16px;
 }
 
@@ -295,7 +297,7 @@
 }
 
 .sl-empty p {
-    color: #9baac5;
+    color: var(--gh-muted);
 }
 
 /* DJANGO MESSAGES */
@@ -303,10 +305,10 @@
 .sl-message {
     padding: 15px;
     margin-bottom: 20px;
-    background: #221c38;
+    background: var(--gh-selected);
     border: 1px solid #5a4a85;
     border-radius: 10px;
-    color: #e1d6ff;
+    color: var(--gh-accent-text);
 }
 
 /* DESKTOP WIDTH ADJUSTMENTS */

@@ -1,12 +1,12 @@
 /* My Library palette and layout */
 
 :is(#libraryApp, .library-modal-overlay) {
-    --library-surface: #171725;
-    --library-control: #1c1c2d;
-    --library-border: #33304a;
-    --library-muted: #b0aec4;
-    --library-text: #f7f6ff;
-    --library-accent: #be9bff;
+    --library-surface: var(--gh-surface);
+    --library-control: var(--gh-elevated);
+    --library-border: var(--gh-border);
+    --library-muted: var(--gh-muted);
+    --library-text: var(--gh-text);
+    --library-accent: var(--gh-accent-text);
     --library-radius: 14px;
 }
 
@@ -48,10 +48,10 @@
     padding: 16px 24px;
     margin: 0 0 16px;
     overflow: hidden;
-    border: 1px solid #34294e;
+    border: 1px solid var(--gh-border);
     border-radius: var(--library-radius);
     background: radial-gradient(ellipse at 86% 15%, #392463, transparent 63%),
-        linear-gradient(110deg, #191629, #131321);
+        linear-gradient(110deg, #191629, var(--gh-elevated));
 }
 
 #libraryApp .library-header::before {
@@ -126,7 +126,7 @@
     padding: 12px 13px;
     border: 1px solid var(--library-border);
     border-radius: var(--library-radius);
-    background: linear-gradient(135deg, #201b32, var(--library-surface) 75%);
+    background: var(--library-surface);
 }
 
 #libraryApp .library-stat-card[data-stat="steam"],
@@ -188,7 +188,7 @@
     padding: 14px;
     border: 1px solid var(--library-border);
     border-radius: var(--library-radius);
-    background: radial-gradient(ellipse at 0 0, #2b2144, transparent 64%), var(--library-surface);
+    background: var(--library-surface);
 }
 
 #libraryApp .library-highlight h2 {
@@ -214,9 +214,9 @@
 
 #libraryApp .library-highlight-item {
     min-width: 0;
-    border: 1px solid #312c45;
+    border: 1px solid var(--gh-border);
     border-radius: 9px;
-    background: #131321;
+    background: var(--gh-elevated);
 }
 
 #libraryApp .library-highlight--played .library-highlight-item {
@@ -325,7 +325,7 @@
     padding: 14px;
     border: 1px dashed #44375d;
     border-radius: 10px;
-    background: #151423;
+    background: var(--gh-surface);
 }
 
 #libraryApp .library-highlight-empty .library-icon {
@@ -353,7 +353,7 @@
     padding: 12px;
     border: 1px solid var(--library-border);
     border-radius: var(--library-radius);
-    background: #151522;
+    background: var(--gh-surface);
 }
 
 #libraryApp .library-toolbar,
@@ -514,7 +514,7 @@
     overflow: visible;
     border: 1px solid var(--library-border);
     border-radius: var(--library-radius);
-    background: linear-gradient(155deg, #1e1c30, #151522 70%);
+    background: var(--gh-surface);
     transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -533,7 +533,7 @@
     place-items: center;
     padding: 12px 10px 10px;
     border-radius: 13px 13px 0 0;
-    background: radial-gradient(ellipse at 50% 35%, #8058b736, transparent 72%), #141321;
+    background: var(--gh-elevated);
 }
 
 #libraryApp :is(.library-card-image, .library-highlight-cover) {
@@ -692,8 +692,8 @@
     min-height: 32px;
     border: 1px solid #504166;
     border-radius: 7px;
-    background: #272037;
-    color: #f1e8ff;
+    background: var(--gh-elevated);
+    color: var(--gh-text);
     font: 600 11px/1.2 Arial, sans-serif;
     cursor: pointer;
     text-align: center;
@@ -708,7 +708,7 @@
 #libraryApp .library-menu-trigger:hover,
 #libraryApp .library-action-menu[open] .library-menu-trigger {
     border-color: #8c67bb;
-    background: #3d2c57;
+    background: var(--gh-selected);
 }
 
 #libraryApp .library-primary-action:disabled {
@@ -741,7 +741,7 @@
     padding: 5px;
     border: 1px solid #54446e;
     border-radius: 9px;
-    background: #201b30;
+    background: var(--gh-elevated);
     box-shadow: 0 8px 24px #0008;
 }
 
@@ -763,11 +763,11 @@
 }
 
 #libraryApp .library-menu-item:hover {
-    background: #352848;
+    background: var(--gh-selected);
 }
 
 #libraryApp .library-menu-item.library-danger-action {
-    color: #ffafb2;
+    color: var(--gh-danger);
 }
 
 /* Loading, empty states and dialogs */
@@ -833,7 +833,7 @@
     padding: 23px;
     border: 1px solid #524266;
     border-radius: 16px;
-    background: linear-gradient(140deg, #251d37, var(--library-surface) 65%);
+    background: var(--library-surface);
     color: var(--library-text);
     box-shadow: 0 20px 65px #0009;
 }
@@ -852,7 +852,7 @@
 
 .library-modal-overlay .library-dialog--danger .library-dialog-icon {
     background: #4b2936;
-    color: #ffafb2;
+    color: var(--gh-danger);
 }
 
 .library-modal-overlay .library-dialog h2 {
@@ -880,7 +880,7 @@
 
 .library-modal-overlay .library-dialog-error {
     margin-top: 12px;
-    color: #ffb7b9;
+    color: var(--gh-danger);
 }
 
 .library-modal-overlay .library-dialog-actions {
@@ -892,11 +892,11 @@
 
 .library-modal-overlay .library-button--primary {
     border-color: #8b64d3;
-    background: #683ea4;
+    background: var(--gh-primary-fill);
 }
 
 .library-modal-overlay .library-button--primary:hover:not(:disabled) {
-    background: #7549b4;
+    background: var(--gh-primary-hover);
 }
 
 .library-modal-overlay .library-button--danger {
@@ -927,3 +927,13 @@
         animation: none;
     }
 }
+
+#libraryApp .library-grid[data-layout="list"] { grid-template-columns: minmax(0, 1fr); }
+#libraryApp [data-layout="list"] .library-card {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+    align-items: center;
+}
+#libraryApp [data-layout="list"] .library-card-artwork { border-radius: var(--library-radius) 0 0 var(--library-radius); }
+#libraryApp [data-layout="list"] .library-card-footer { margin: 0; border-top: 0; }
+#libraryApp .gh-layout-choice { margin-inline-start: auto; }

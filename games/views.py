@@ -103,30 +103,15 @@ def home(request):
     return render(request, "games/home.html", context)
 
 def games_list(request):
-    games = Game.objects.order_by("id")
+    if request.GET.get("load_more") != "1":
+        return search_results(request)
 
-    paginator = Paginator(games, 20)
-
-    page_number = request.GET.get("page", 1)
-    page_obj = paginator.get_page(page_number)
-
-    context = {
-        "games": page_obj,
-        "page_obj": page_obj,
-    }
-
-    if request.GET.get("load_more") == "1":
-        return render(
-            request,
-            "games/_game_cards.html",
-            context
-        )
-
-    return render(
-        request,
-        "games/games_list.html",
-        context
-    )
+    # Keep the original fragment contract for older links and clients.
+    page_obj = Paginator(Game.objects.order_by("id"), 20).get_page(request.GET.get("page", 1))
+    response = render(request, "games/_game_cards.html", {"games": page_obj})
+    if page_obj.has_next():
+        response["X-GameHub-Catalog-Next"] = str(page_obj.next_page_number())
+    return response
 
 
 REVIEW_ALREADY_EXISTS = "You already have a review for this game. Use Edit Review to update it."
@@ -152,8 +137,13 @@ def _review_not_found(is_ajax):
 def game_detail(request, game_id):
     if request.method == "GET" and request.get_preferred_type(("text/html", "application/json")) == "application/json":
         if request.user.is_authenticated:
-            saved = LibraryEntry.objects.filter(user=request.user, game_id=game_id).exists()
-            response = JsonResponse({"saved": saved, "details_url": request.path if saved else None})
+            status = LibraryEntry.objects.filter(user=request.user, game_id=game_id).values_list("status", flat=True).first()
+            response = JsonResponse({
+                "saved": status is not None,
+                "details_url": request.path if status is not None else None,
+            })
+            if status is not None:
+                response["X-GameHub-Library-Status"] = status
         else:
             response = JsonResponse({"error": "Sign in to check My Library."}, status=401)
         add_never_cache_headers(response)
@@ -252,7 +242,11 @@ def game_detail(request, game_id):
         game = get_object_or_404(Game, pk=game_id)
     reviews = list(Review.objects.filter(game=game).select_related("user", "user__profile"))
     own_review = next((review for review in reviews if review.user_id == request.user.pk), None)
-    is_in_library = request.user.is_authenticated and LibraryEntry.objects.filter(user=request.user, game=game).exists()
+    library_entry = LibraryEntry.objects.filter(user=request.user, game=game).first() if request.user.is_authenticated else None
+    steam_store_url = None
+    if game.steam_id and game.igdb_id and demo_runtime(request) is None:
+        if confirmed_steam_igdb_links([game.steam_id]).get(game.steam_id) == game.igdb_id:
+            steam_store_url = f"https://store.steampowered.com/app/{game.steam_id}/"
     review_conflict = request.method == "POST" and own_review is not None
     overview = game_overview(game)
     response = render(request, "games/game_detail.html", {
@@ -263,7 +257,12 @@ def game_detail(request, game_id):
         "own_review": own_review,
         "review_conflict": review_conflict,
         "related_discussions": related_discussions(game) if community_demo_viewer(request) else (),
-        "is_in_library": is_in_library,
+        "is_in_library": library_entry is not None,
+        "library_entry": library_entry,
+        "library_status_choices": LibraryEntry.STATUS_CHOICES,
+        "steam_store_url": steam_store_url,
+        "rating_count": len(reviews),
+        "rating_average": sum(review.rating for review in reviews) / len(reviews) if reviews else None,
     }, status=409 if review_conflict else 200)
     if teammates_demo(request):
         add_never_cache_headers(response)
@@ -902,66 +901,64 @@ def _external_search_card(source, row):
     }
 
 
+def _local_search_card(game, demo_access):
+    return {
+        "id": game.pk, "title": game.title, "genre": game.genre, "developer": game.developer,
+        "release_year": game.release_year, "image": visible_game_cover(game.background_image, demo_access),
+        "url": reverse("game_detail", kwargs={"game_id": game.pk}), "source": "local",
+    }
+
+
+def _search_page_response(page, cards, genres, *, external_unavailable=False):
+    return JsonResponse({
+        "games": cards, "genres": genres, "count": page.paginator.count,
+        "page": page.number, "total_pages": page.paginator.num_pages,
+        "external_unavailable": external_unavailable, "has_next": page.has_next(),
+    })
+
+
 def search_results(request):
     query = request.GET.get("q", "").strip()
     genre = request.GET.get("genre", "").strip()
     sort = request.GET.get("sort", "title")
+    orderings = {
+        "newest": ("-release_year", "title", "pk"),
+        "oldest": ("release_year", "title", "pk"),
+        "title": ("title", "pk"),
+    }
+    if sort not in orderings:
+        sort = "title"
 
-    # Available genres from SQLite
-    genres = sorted(
-        set(
-            Game.objects.exclude(genre="")
-            .values_list("genre", flat=True)
-        )
-    )
-
-    # Search local games
-    games = Game.objects.all()
-
+    genres = list(Game.objects.exclude(genre="").order_by("genre").values_list("genre", flat=True).distinct())
+    games = Game.objects.order_by(*orderings[sort])
     if query:
         games = games.filter(title__icontains=query)
-
     if genre:
         games = games.filter(genre=genre)
 
-    if sort == "newest":
-        games = games.order_by("-release_year", "title")
-    elif sort == "oldest":
-        games = games.order_by("release_year", "title")
-    else:
-        games = games.order_by("title")
-
+    page_number = request.GET.get("page", 1)
     if request.GET.get("format") != "json":
-        return render(
-            request,
-            "games/search_results.html",
-            {"query": query}
-        )
+        return render(request, "games/games_list.html", {
+            "query": query, "genre": genre, "genres": genres, "sort": sort,
+            "page_obj": Paginator(games, 12).get_page(page_number),
+        })
+
+    demo_access = community_demo_viewer(request)
+    if not query:
+        page = Paginator(games, 12).get_page(page_number)
+        return _search_page_response(page, [_local_search_card(game, demo_access) for game in page], genres)
 
     results = []
     seen_igdb = {}
     seen_steam_ids = set()
     local_steam_aliases = set()
-    demo_access = community_demo_viewer(request)
 
     def normalize_title(title):
         return " ".join((title or "").casefold().split())
 
     # 1. SQLITE
     for game in games:
-        results.append({
-            "id": game.id,
-            "title": game.title,
-            "genre": game.genre,
-            "developer": game.developer,
-            "release_year": game.release_year,
-            "image": visible_game_cover(game.background_image, demo_access),
-            "url": reverse(
-                "game_detail",
-                kwargs={"game_id": game.id}
-            ),
-            "source": "local",
-        })
+        results.append(_local_search_card(game, demo_access))
 
         if game.igdb_id:
             seen_igdb[game.igdb_id] = game.steam_id
@@ -1041,24 +1038,10 @@ def search_results(request):
         )
 
 
-    if query:
-        results.sort(key=sort_key)
+    results.sort(key=sort_key)
+    page = Paginator(results, 12).get_page(page_number)
+    return _search_page_response(page, list(page.object_list), genres, external_unavailable=external_unavailable)
 
-    # PAGINATION - 12 games per page
-    paginator = Paginator(results, 12)
-
-    page_number = request.GET.get("page", 1)
-    page_obj = paginator.get_page(page_number)
-
-    return JsonResponse({
-        "games": list(page_obj.object_list),
-        "genres": genres,
-        "count": paginator.count,
-        "page": page_obj.number,
-        "total_pages": paginator.num_pages,
-        "external_unavailable": external_unavailable,
-        "has_next": page_obj.has_next(),
-    })
 
 
 

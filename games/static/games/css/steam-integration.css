@@ -1,8 +1,8 @@
 .steam-integration {
     margin-bottom: 20px;
     padding: 18px 22px;
-    background: #171728;
-    border: 1px solid #393350;
+    background: var(--gh-surface);
+    border: 1px solid var(--gh-border);
     border-radius: 14px;
 }
 
@@ -35,8 +35,8 @@
 .steam-integration-connection {
     padding: 4px 10px;
     border-radius: 12px;
-    background: #2e2847;
-    color: #e2d6ff;
+    background: var(--gh-selected);
+    color: var(--gh-accent-text);
     font-size: .82rem;
 }
 
@@ -48,7 +48,7 @@
 .steam-integration-details dt,
 .steam-integration-feedback,
 .steam-integration-note {
-    color: #c3bdd5;
+    color: var(--gh-muted);
     font-size: .87rem;
 }
 
@@ -58,12 +58,12 @@
 
 .steam-integration-feedback [data-steam-retry] {
     font-variant-numeric: tabular-nums;
-    color: #e2d6ff;
+    color: var(--gh-accent-text);
 }
 
 .steam-integration-details dd {
     margin: 3px 0 0;
-    color: #f1ecff;
+    color: var(--gh-text);
 }
 
 .steam-integration-feedback p {
@@ -74,8 +74,8 @@
     display: none;
     width: 14px;
     height: 14px;
-    border: 2px solid #595070;
-    border-top-color: #d3baff;
+    border: 2px solid var(--gh-border);
+    border-top-color: var(--gh-secondary);
     border-radius: 50%;
 }
 
@@ -97,10 +97,10 @@
     align-items: center;
     min-height: 36px;
     padding: 6px 12px;
-    border: 1px solid #55496f;
+    border: 1px solid var(--gh-control-border);
     border-radius: 8px;
-    background: #26213a;
-    color: #f1ecff;
+    background: var(--gh-elevated);
+    color: var(--gh-text);
     font: inherit;
     font-size: .88rem;
     text-decoration: none;
@@ -108,24 +108,26 @@
 }
 
 .steam-integration-button:hover:not(:disabled) {
-    background: #3a3154;
+    background: var(--gh-selected);
 }
 
 .steam-integration-button:focus-visible,
 .steam-connect-form input:focus-visible,
 .steam-disconnect-close:focus-visible {
-    outline: 2px solid #d3baff;
+    outline: 2px solid var(--gh-secondary);
     outline-offset: 3px;
 }
 
 .steam-integration-primary {
-    background: #624397;
-    border-color: #8a64c7;
+    background: var(--gh-primary-fill);
+    border-color: var(--gh-primary);
 }
 
 .steam-integration-button:disabled {
-    opacity: .66;
-    cursor: default;
+    background: var(--gh-elevated);
+    border-color: var(--gh-border);
+    color: var(--gh-muted);
+    cursor: not-allowed;
 }
 
 .steam-connection-details {
@@ -145,9 +147,9 @@
     max-height: calc(100dvh - 32px);
     overflow: auto;
     padding: clamp(20px, 7vw, 30px);
-    background: #211b2b;
-    color: #f1ecff;
-    border: 1px solid #423950;
+    background: var(--gh-elevated);
+    color: var(--gh-text);
+    border: 1px solid var(--gh-border);
     border-radius: 18px;
     box-shadow: 0 18px 56px rgb(0 0 0 / 48%);
     text-align: center;
@@ -168,7 +170,7 @@
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
-    color: #c3b9d1;
+    color: var(--gh-muted);
     font: inherit;
     font-size: 1.5rem;
     line-height: 1;
@@ -176,8 +178,8 @@
 }
 
 .steam-disconnect-close:hover {
-    background: #352c44;
-    color: #f1ecff;
+    background: var(--gh-selected);
+    color: var(--gh-text);
 }
 
 .steam-disconnect-icon {
@@ -187,8 +189,8 @@
     height: 60px;
     margin: 0 auto 16px;
     border-radius: 50%;
-    background: #422733;
-    color: #eda8ba;
+    background: var(--gh-danger-bg);
+    color: var(--gh-danger);
 }
 
 .steam-disconnect-dialog h2 {
@@ -201,7 +203,7 @@
 .steam-disconnect-description {
     max-width: 35ch;
     margin: 12px auto 0;
-    color: #eee5f2;
+    color: var(--gh-text);
     font-size: .9375rem;
     line-height: 1.55;
 }
@@ -209,7 +211,7 @@
 .steam-disconnect-effects {
     max-width: 40ch;
     margin: 8px auto 0;
-    color: #c3b9d1;
+    color: var(--gh-muted);
     font-size: .875rem;
     line-height: 1.55;
 }

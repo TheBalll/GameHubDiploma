@@ -6,7 +6,7 @@
 {% block title %}Discover Games | GameHub{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}?v=modern-dark">
+<link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}?v=refined">
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
 {% endblock %}
 
@@ -61,7 +61,7 @@
     </section>
 
     <!-- QUICK ACCESS -->
-    <nav class="gh-shortcuts" aria-label="Explore GameHub">
+    <nav class="gh-shortcuts" aria-label="Quick actions">
 
         <!-- DISCOVER GAMES -->
         <a
@@ -172,10 +172,6 @@
         <div class="gh-section-header">
 
             <div>
-
-                <p class="gh-section-eyebrow">
-                    DISCOVER SOMETHING NEW
-                </p>
 
                 <h2>Explore the Catalog</h2>
 
@@ -299,10 +295,6 @@
 
                 <div>
 
-                    <p class="gh-section-eyebrow">
-                        WHAT PLAYERS THINK
-                    </p>
-
                     <h2>Community Picks</h2>
 
                     <p class="gh-section-description">
@@ -389,10 +381,6 @@
 
         <div>
 
-            <p class="gh-section-eyebrow">
-                MORE THAN JUST GAMES
-            </p>
-
             <h2>
                 Better games.
                 <span>Better connections.</span>
@@ -430,7 +418,7 @@
 </div>
 
 {% if user.is_authenticated %}
-    <script src="{% static 'games/js/recommendations.js' %}?v=match-explanation" defer></script>
+    <script src="{% static 'games/js/recommendations.js' %}?v=match-explanation-stage-2" defer></script>
 {% endif %}
 <script src="{% static 'games/js/home-hero.js' %}" defer></script>
 <script src="{% static 'games/js/upcoming.js' %}" defer></script>

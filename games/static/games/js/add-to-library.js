@@ -21,14 +21,20 @@ document.addEventListener("DOMContentLoaded", () => {
     function requireNewLink(link, text) {
         show(text);
         if (link) link.hidden = false;
-        button.textContent = "Add to Library";
+        button.textContent = "Add to My Library";
         blocked = true;
     }
 
-    function showSaved(text) {
+    function showSaved(text, status) {
         blocked = true;
-        button.textContent = "Added to Library";
+        button.textContent = "In My Library";
         button.classList.add("added");
+        const actions = document.getElementById("detailLibraryActions");
+        if (actions) actions.hidden = false;
+        const more = document.getElementById("detailLibraryMore");
+        if (more) more.hidden = false;
+        const select = document.getElementById("detailLibrarySelect");
+        if (select && status) select.value = status;
         show(text);
     }
 
@@ -88,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const result = await response.json();
             if (result?.saved === true) {
                 if (!preview) {
-                    showSaved("This game is in My Library.");
+                    showSaved("This game is in My Library.", response.headers.get("X-GameHub-Library-Status"));
                     return false;
                 }
                 if (navigate(result.details_url, true)) return false;
@@ -127,7 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (!navigate(result.details_url, true)) throw new Error("Missing game details URL");
                     return;
                 }
-                showSaved(result.message);
+                showSaved(result.message, result.library_status);
                 return;
             }
             if (preview && response.status === 403 && result?.code === "token_expired") {
@@ -149,7 +155,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (await checkSaved()) show("This game is not in your library yet. You can try adding it again.");
         } finally {
             if (!blocked) {
-                button.textContent = "Add to Library";
+                button.textContent = "Add to My Library";
                 button.disabled = retryAt > Date.now();
             }
         }

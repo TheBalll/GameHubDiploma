@@ -15,6 +15,7 @@ from requests import RequestException
 
 from .http_errors import LIBRARY_BUSY, database_busy_response
 from .models import Game, LibraryEntry, Review, SteamIgdbIdentity, SteamOwnedGame
+from .services.game_details import game_genre_names
 from .services.catalog_identity import CatalogConflict, igdb_catalog_candidates, resolve_igdb_catalog_game
 from .services.community_access import demo_viewer, visible_game_cover
 from .services.igdb_recommendation_candidates import RecommendationDetailsUnavailable, recommendation_game_details
@@ -225,6 +226,7 @@ def recommended_igdb_details(request, igdb_id):
         return _details_error(request, 404, "Game not found", "This recommended game is unavailable.")
     response = render(request, "games/game_detail.html", {
         "game": details,
+        "game_genres": game_genre_names(details.get("genre")),
         "recommendation_preview": True,
         "recommendation_add_url": reverse("add_recommended_igdb_game", args=[igdb_id]),
         "recommendation_add_token": signing.dumps(target, salt=ADD_TOKEN_SALT),

@@ -1,44 +1,14 @@
 {% load community_display %}
-<a
-    href="{% url 'game_detail' game.id %}"
-    class="game-card"
-    data-title="{{ game.title|lower }}"
->
-    <div class="game-card-image">
+<a class="gh-result-card gh-panel" href="{% url 'game_detail' game.id %}">
+    <div class="gh-result-cover">
         {% with cover=game.background_image|visible_game_cover:community_demo_available %}
-        {% if cover %}
-            <img
-                src="{{ cover }}"
-                alt="{{ game.title }}"
-                loading="lazy"
-            >
-        {% else %}
-            <div class="game-image-placeholder">
-                <span>No image available</span>
-            </div>
-        {% endif %}
+            {% if cover %}<img src="{{ cover }}" alt="" loading="lazy">
+            {% else %}<span>No cover available</span>{% endif %}
         {% endwith %}
     </div>
-
-    <div class="game-card-content">
-        <span class="game-genre">{{ game.genre }}</span>
-
+    <div class="gh-result-copy">
         <h2>{{ game.title }}</h2>
-
-        <p class="game-description">
-            {{ game.description|truncatechars:140 }}
-        </p>
-
-        <div class="game-info">
-            <p>
-                <strong>Developer:</strong>
-                {{ game.developer }}
-            </p>
-
-            <p>
-                <strong>Released:</strong>
-                {{ game.release_year|default:"Unknown" }}
-            </p>
-        </div>
+        {% if game.genre %}<p>{{ game.genre }}</p>{% endif %}
+        <p><strong>Released:</strong> {{ game.release_year|default:"Unknown" }}</p>
     </div>
 </a>

@@ -233,7 +233,7 @@
                 throw new Error("Invalid recommendations response.");
             }
 
-            title.textContent = personalized ? "Recommended Games" : "Catalog Suggestions";
+            title.textContent = personalized ? "Recommended for You" : "Catalog Suggestions";
             description.textContent = personalized ? "Based on your gaming activity. Match estimates how closely a game fits your preferences."
                 : "General picks from the GameHub catalog.";
             description.hidden = false;

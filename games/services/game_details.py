@@ -5,10 +5,15 @@ from games.models import Game, IgdbFeatureName, IgdbGameMetadata
 from .teammate_builder import valid_ids
 
 
+def game_genre_names(genre):
+    labels = (label.strip() for label in (genre or "").split(","))
+    return list(dict.fromkeys(label for label in labels if label and label.casefold() not in {"unknown", "steam game"}))
+
+
 def game_overview(game):
     """Read the selected catalog record and its locally known feature names."""
     facts = IgdbGameMetadata.objects.filter(pk=game.igdb_id).first() if game.igdb_id else None
-    context = {"game": game, "facts": facts}
+    context = {"game": game, "facts": facts, "game_genres": game_genre_names(game.genre)}
     if facts:
         for kind in ("themes", "game_modes"):
             ids = valid_ids(getattr(facts, kind))

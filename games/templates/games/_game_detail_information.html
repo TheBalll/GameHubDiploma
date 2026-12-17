@@ -1,0 +1,26 @@
+<div class="gh-detail-overview" id="game-overview">
+    <section class="gh-panel gh-detail-section" aria-labelledby="game-about-title">
+        <h2 id="game-about-title">About this game</h2>
+        <p>{{ game.description|default:"No description available." }}</p>
+    </section>
+    <section class="gh-panel gh-detail-section" aria-labelledby="game-information-title">
+        <h2 id="game-information-title">Game information</h2>
+        <dl class="gh-detail-facts">
+            <div><dt>Release year</dt><dd>{{ game.release_year|default:"Unknown" }}</dd></div>
+            {% if game.developer %}<div><dt>Developer</dt><dd>{{ game.developer }}</dd></div>{% endif %}
+            {% if game_genres %}
+                <div><dt>Genres</dt><dd><ul class="gh-detail-badges">{% for genre in game_genres %}<li class="gh-badge">{{ genre }}</li>{% endfor %}</ul></dd></div>
+            {% endif %}
+            {% if themes %}
+                <div><dt>Themes</dt><dd><ul class="gh-detail-badges">{% for theme in themes %}<li class="gh-badge">{{ theme }}</li>{% endfor %}</ul></dd></div>
+            {% endif %}
+            {% if game_modes %}
+                <div><dt>Game modes</dt><dd><ul class="gh-detail-badges">{% for mode in game_modes %}<li class="gh-badge">{{ mode }}</li>{% endfor %}</ul></dd></div>
+            {% endif %}
+            {% if platforms %}
+                <div><dt>Platforms</dt><dd><ul class="gh-detail-badges">{% for platform in platforms %}<li class="gh-badge">{{ platform }}</li>{% endfor %}</ul></dd></div>
+            {% endif %}
+        </dl>
+        {% if steam_store_url %}<a class="gh-button-ui" href="{{ steam_store_url }}">View on Steam</a>{% endif %}
+    </section>
+</div>

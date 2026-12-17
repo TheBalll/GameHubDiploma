@@ -235,6 +235,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     if (rating) {
                         rating.textContent = `${result.review.rating}/10`;
+                        const average = document.querySelector("[data-gamehub-rating]");
+                        if (average) {
+                            const scores = Array.from(document.querySelectorAll("#reviews .review-rating"),
+                                item => Number.parseFloat(item.textContent));
+                            average.textContent = (scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(1);
+                        }
                     }
 
                     // UPDATE COMMENT

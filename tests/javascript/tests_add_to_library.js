@@ -5,7 +5,7 @@ const {join} = require("node:path");
 const {Script} = require("node:vm");
 
 const script = new Script(readFileSync(join(__dirname, "../../games/static/games/js/add-to-library.js"), "utf8"));
-const markup = readFileSync(join(__dirname, "../../games/templates/games/_game_overview.html"), "utf8");
+const markup = readFileSync(join(__dirname, "../../games/templates/games/_game_detail_header.html"), "utf8");
 const preview = "/recommendations/igdb/42/?ticket=preview";
 const add = "/recommendations/igdb/42/add/";
 const canonical = "/games/27/";
@@ -24,7 +24,7 @@ function setup(replies, external = true) {
         dataset: {statusUrl: external ? preview : undefined},
         addEventListener(name, handler) { this.submit = handler; },
     };
-    const button = {disabled: false, textContent: "Add to Library", classList: new Set()};
+    const button = {disabled: false, textContent: "Add to My Library", classList: new Set()};
     const message = {hidden: true};
     const refresh = {hidden: true};
     const signIn = {hidden: true};
@@ -88,7 +88,7 @@ test("keeps local Game Details in place and shows an inline confirmation", async
     const app = setup([response({success: true, created: true, message: "Game added to library."})], false);
     await app.submit();
     assert.equal(app.button.disabled, true);
-    assert.equal(app.button.textContent, "Added to Library");
+    assert.equal(app.button.textContent, "In My Library");
     assert.equal(app.message.textContent, "Game added to library.");
     assert.deepEqual(app.navigations, []);
 });
@@ -102,7 +102,7 @@ test("verifies the local game after a lost response and keeps its details open",
     assert.deepEqual(requests(app.calls), [
         ["POST", "/games/27/add-to-library/"], ["GET", "https://example.test/games/27/"],
     ]);
-    assert.equal(app.button.textContent, "Added to Library");
+    assert.equal(app.button.textContent, "In My Library");
     assert.equal(app.button.disabled, true);
     assert.deepEqual(app.navigations, []);
 });

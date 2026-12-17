@@ -1,38 +1,53 @@
-
 {% extends 'games/base.html' %}
 {% load static %}
 
-{% block title %}Games | GameHub{% endblock %}
-
+{% block title %}Explore Games | GameHub{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/explore.css' %}?v=unified">{% endblock %}
 {% block content %}
-
-<section class="games-section">
-
-    <div class="games-header">
-        <p class="games-label">DISCOVER</p>
-        <h1>Explore Games</h1>
-        <p>Browse games, discover new titles and find your next adventure.</p>
+<section class="gh-explore gh-theme" id="search-page-app"
+         data-api-url="{% url 'search_results' %}" data-login-url="{% url 'login' %}"
+         data-page="{{ page_obj.number }}" data-has-next="{{ page_obj.has_next|yesno:'true,false' }}"
+         data-can-import="{{ user.is_authenticated|yesno:'true,false' }}">
+    {% if user.is_authenticated %}
+        <form id="game-import-csrf-form" method="post" hidden>{% csrf_token %}</form>
+    {% endif %}
+    <header class="gh-page-heading"><h1>Explore Games</h1></header>
+    <form id="search-page-form" class="gh-filter-bar gh-panel gh-explore-filters" method="get" action="{% url 'games_list' %}" role="search" aria-label="Explore filters">
+        <label>Search games
+            <input id="search-page-query" class="gh-control" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Search by title">
+        </label>
+        <label>Genre
+            <select id="search-page-genre" class="gh-control" name="genre">
+                <option value="">All genres</option>
+                {% for option in genres %}<option value="{{ option }}"{% if option == genre %} selected{% endif %}>{{ option }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Sort by
+            <select id="search-page-sort" class="gh-control" name="sort">
+                <option value="title">Name A–Z</option>
+                <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest first</option>
+                <option value="oldest"{% if sort == 'oldest' %} selected{% endif %}>Oldest first</option>
+            </select>
+        </label>
+        <button id="search-clear-filters" type="button" class="gh-button-ui" hidden>Clear Filters</button>
+        <noscript><button type="submit" class="gh-button-ui gh-button-ui--primary">Apply Filters</button></noscript>
+    </form>
+    <p id="search-active-filters" class="gh-active-filters" hidden></p>
+    <div class="gh-results-bar">
+        <p id="search-page-count" aria-live="polite">{{ page_obj.paginator.count }} game{{ page_obj.paginator.count|pluralize }} found</p>
+        {% include 'games/_layout_choice.html' with collection='explore' grid_id='search-page-grid' %}
     </div>
-
-    <div class="games-grid" id="games-grid">
-
-        {% for game in games %}
-
-            {% include 'games/_game_card.html' %}
-
-        {% empty %}
-
-            <p>No games available.</p>
-
-        {% endfor %}
-
+    <div id="search-page-grid" class="gh-result-grid" aria-busy="false">
+        {% include 'games/_game_cards.html' with games=page_obj %}
+        {% if not page_obj.object_list %}<p class="gh-state gh-state--empty gh-results-message">No local games match these filters.</p>{% endif %}
     </div>
-    
-  <div id="games-scroll-sentinel"></div>
-  <p id="games-loading-status" aria-live="polite"></p>
-
+    {% if page_obj.has_previous or page_obj.has_next %}
+        <nav class="gh-catalog-pagination" id="catalog-pagination" aria-label="Catalog pages">
+            {% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}" class="gh-button-ui">Previous</a>{% endif %}
+            {% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}" class="gh-button-ui">Next</a>{% endif %}
+        </nav>
+    {% endif %}
 </section>
-
-<script src="{% static 'games/js/infinite_scroll.js' %}" defer></script>
-
+<script src="{% static 'games/js/layout-choice.js' %}" defer></script>
+<script src="{% static 'games/js/search-results.js' %}?v=unified" defer></script>
 {% endblock %}

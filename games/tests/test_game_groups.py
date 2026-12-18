@@ -121,3 +121,67 @@ class LocalGroupTests(TestCase):
             self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 409)
         self.assertFalse(Game.objects.filter(igdb_id=900).exists())
         self.assertFalse(Community.objects.exists())
+
+    def steam_link(self):
+        data = {"id": 902, "title": "Steam Garden"}
+        with patch("games.views.search_igdb_games", return_value=[]), patch("games.views.search_steam_games", return_value=[data]):
+            results = self.client.get(reverse("search_results"), {"q": data["title"], "format": "json"})
+        return results.json()["games"][0]["community_url"]
+
+    def test_steam_only_join(self):
+        from games.models import LibraryEntry
+        url = self.steam_link()
+        with patch("games.game_group_views.get_steam_game_by_id", return_value={
+            "steam_appid": 902, "name": "Steam Garden", "type": "game",
+        }) as fetch:
+            self.assertContains(self.client.get(url), "Join Community")
+            self.assertFalse(Game.objects.filter(steam_id=902).exists())
+            for _ in range(2):
+                response = self.client.post(url, {"action": "join"})
+                game = Game.objects.get(steam_id=902)
+                self.assertRedirects(response, reverse("game_group", args=[game.pk]))
+            fetch.assert_called_once_with(902)
+        self.assertEqual(CommunityMembership.objects.get().community.game, game)
+        self.assertFalse(LibraryEntry.objects.exists())
+
+    def test_steam_library_confirmed_alias(self):
+        from games.models import SteamAccount, SteamOwnedGame
+        from games.tests.test_catalog_identity import confirmed
+        confirmed(902, 990)
+        self.game.igdb_id = 990
+        self.game.save()
+        self.client.post(self.path, {"action": "join"})
+        account = SteamAccount.objects.create(user=self.owner, steam_id="123")
+        SteamOwnedGame.objects.create(steam_account=account, steam_app_id=902, name="Steam Garden")
+        response = self.client.get(reverse("steam_library"))
+        url = response.context["page_games"][0]["community_url"]
+        self.assertContains(response, url)
+        self.assertRedirects(self.client.get(url), self.path)
+        self.assertRedirects(self.client.post(url, {"action": "join"}), self.path)
+        self.assertEqual(Community.objects.count(), 1)
+        self.assertEqual(Game.objects.count(), 1)
+
+    def test_invalid_steam_product_and_ticket(self):
+        url = self.steam_link()
+        with patch("games.game_group_views.get_steam_game_by_id") as fetch:
+            forged = url.replace("/steam/", "/igdb/")
+            self.assertEqual(self.client.post(forged, {"action": "join"}).status_code, 403)
+            for kind in ("demo", "dlc", "software", None):
+                fetch.return_value = {"steam_appid": 902, "name": "Steam Garden", "type": kind}
+                self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 404)
+            fetch.return_value = {"steam_appid": 903, "type": "game", "name": "Other"}
+            self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 503)
+        self.assertEqual(Game.objects.count(), 1)
+        self.assertFalse(Community.objects.exists())
+
+    def test_stale_steam_match_cannot_split_community(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from games.tests.test_catalog_identity import confirmed
+        url = self.steam_link()
+        confirmed(902, 990, checked_at=timezone.now() - timedelta(days=365))
+        self.game.igdb_id = 990
+        self.game.save()
+        self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 409)
+        self.assertEqual(Game.objects.count(), 1)
+        self.assertFalse(Community.objects.exists())

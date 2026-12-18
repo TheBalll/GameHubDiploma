@@ -10,6 +10,7 @@ from . import community_access
 from .community_catalog import canonical_games, eligible_games
 
 
+STEAM_GROUP_SALT = "gamehub.group.steam.v1"
 GROUP_SALT = "gamehub.group.igdb.v1"
 
 
@@ -61,9 +62,10 @@ def game_community_url(request, game):
     return reverse("presentation_continue", args=[path])
 
 
-def external_group_url(request, igdb_id, title):
+def external_group_url(request, game_id, title, *, steam=False):
     """Sign per-account links after reading the shared search cache."""
     if not community_access.local_game_access(request):
         return None
-    ticket = signing.dumps([request.user.pk, igdb_id, title], salt=GROUP_SALT)
-    return reverse("external_group", args=[igdb_id], query={"ticket": ticket})
+    salt = STEAM_GROUP_SALT if steam else GROUP_SALT
+    ticket = signing.dumps([request.user.pk, game_id, title], salt=salt)
+    return reverse("steam_group" if steam else "external_group", args=[game_id], query={"ticket": ticket})

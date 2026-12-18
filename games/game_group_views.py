@@ -6,7 +6,12 @@ from django.core import signing
 from django.utils import timezone
 from requests import RequestException
 from .services.catalog_identity import CatalogConflict, find_igdb_catalog_game, persist_igdb_catalog_game, write_catalog
-from .services.game_communities import GROUP_SALT
+from .services.game_communities import GROUP_SALT, STEAM_GROUP_SALT
+from .models import Game, SteamIgdbIdentity
+from .services.catalog_identity import find_steam_catalog_game
+from .services.steam import get_steam_game_by_id
+from .services.steam_products import load_steam_products, non_game_product_type, remember_store_product
+from .services.game_import import _steam_game_defaults
 from .services.igdb import get_game_by_id
 from .services.game_import import igdb_game_defaults
 from .services.metadata_enrichment import save_imported_metadata
@@ -146,29 +151,82 @@ def group(request, game_id):
     }, status=400 if form.is_bound else 200)
 
 
+def steam_target(app_id):
+    product = load_steam_products([app_id]).get(app_id)
+    if non_game_product_type(product):
+        raise Http404
+    game, igdb_id = find_steam_catalog_game(app_id)
+    if not game and not igdb_id and SteamIgdbIdentity.objects.filter(
+        pk=app_id, status=SteamIgdbIdentity.Status.MATCHED,
+    ).exists():
+        raise CatalogConflict("Steam mapping needs a refresh.")
+    return game, igdb_id
+
+
+def join_steam(request, app_id, preview):
+    existing, _ = steam_target(app_id)
+    if request.method == "GET":
+        return redirect("game_group", existing.pk) if existing else preview()
+
+    started = timezone.now()
+    data = None
+    if not existing:
+        try:
+            data = get_steam_game_by_id(app_id)
+            if data is None:
+                return preview("This game is unavailable.", 404)
+            if (not isinstance(data, dict) or type(data.get("steam_appid")) is not int
+                    or data["steam_appid"] != app_id or not isinstance(data.get("name"), str)
+                    or not data["name"].strip()):
+                raise ValueError
+            if data.get("type") != "game":
+                return preview("Only full Steam games have communities.", 404)
+            defaults = _steam_game_defaults(data)
+        except (RequestException, ValueError, TypeError):
+            return preview("Could not verify this game with Steam. Try again later.", 503)
+
+    def join():
+        game, igdb_id = steam_target(app_id)
+        if not game:
+            if data is None:
+                raise CatalogConflict
+            remember_store_product(app_id, data, started)
+            game = Game.objects.create(steam_id=app_id, igdb_id=igdb_id, **defaults)
+        game = canonical_selection(game.pk)
+        change(request, game)
+        return game.pk
+
+    return redirect("game_group", write_catalog(join))
+
+
 @local_only
 @require_http_methods(["GET", "POST"])
-def external(request, igdb_id):
+def external(request, igdb_id=None, steam_id=None):
     """Only explicit membership requests may import an external game."""
+    steam = steam_id is not None
+    provider = "Steam" if steam else "IGDB"
+
     def preview(title, error="", status=200):
-        response = render(request, "games/external_group.html", {"title": title, "error": error, "response_status": status}, status=status)
+        response = render(request, "games/external_group.html", {"title": title, "provider": provider, "error": error, "response_status": status}, status=status)
         response["Referrer-Policy"] = "same-origin"
         return response
 
     try:
-        owner, key, title = signing.loads(request.GET.get("ticket", ""), salt=GROUP_SALT, max_age=900)
+        owner, key, title = signing.loads(request.GET.get("ticket", ""), salt=STEAM_GROUP_SALT if steam else GROUP_SALT, max_age=900)
     except (signing.BadSignature, ValueError, TypeError):
         return preview("Game Community", "This link expired. Open the game again.", 403)
-    if owner != request.user.pk or key != igdb_id or not 0 < key < 2**63:
+    if owner != request.user.pk or key != (steam_id if steam else igdb_id) or not 0 < key < (2**32 if steam else 2**63):
+        raise PermissionDenied
+    if request.method == "POST" and request.POST.get("action") != "join":
         raise PermissionDenied
     try:
+        if steam:
+            return join_steam(request, steam_id, lambda *args: preview(title, *args))
         existing = find_igdb_catalog_game(igdb_id)
         if request.method == "GET":
             if existing:
                 return redirect("game_group", existing.pk)
             return preview(title)
-        if request.POST.get("action") != "join":
-            raise PermissionDenied
         started = timezone.now()
         data = defaults = None
         if not existing:

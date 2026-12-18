@@ -6,7 +6,7 @@
 <section class="community-module">
     <a href="{% url 'games_list' %}">Explore Games</a>
     <div class="community-panel">
-        <p class="community-kicker">Game Community · IGDB</p>
+        <p class="community-kicker">Game Community · {{ provider }}</p>
         <h1 class="community-prose">{{ title }}</h1>
         {% if error %}<p role="alert">{{ error }}</p>{% endif %}
         {% if not error or response_status == 503 %}

@@ -44,7 +44,7 @@ from games.services.steam_sync import sync_status
 from games.services.retry_after import provider_retry_seconds
 from games.services.catalog_identity import CatalogConflict, confirmed_steam_igdb_links, write_catalog
 from games.services.steam_products import (
-    load_steam_products, product_type_label, steam_catalog_link_matches,
+    load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
 )
 from django.core.cache import cache
 from django.contrib.auth import get_user_model
@@ -1043,9 +1043,11 @@ def search_results(request):
     results.sort(key=sort_key)
     page = Paginator(results, 12).get_page(page_number)
     cards = []
+    products = load_steam_products(item["id"] for item in page.object_list if item["source"] == "steam")
     for item in page.object_list:
-        if item["source"] == "igdb":
-            link = external_group_url(request, item["id"], item["title"])
+        steam = item["source"] == "steam"
+        if item["source"] == "igdb" or (steam and not non_game_product_type(products.get(item["id"]))):
+            link = external_group_url(request, item["id"], item["title"], steam=steam)
             if link:
                 item = {**item, "community_url": link}
         cards.append(item)

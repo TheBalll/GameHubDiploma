@@ -226,7 +226,7 @@ document.addEventListener("DOMContentLoaded", function () {
             });
 
             content.appendChild(button);
-            if (game.source === "igdb" && game.community_url) {
+            if (game.community_url) {
                 const community = document.createElement("a");
                 community.href = game.community_url;
                 community.className = "gh-button-ui";

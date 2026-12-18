@@ -20,6 +20,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .models import SteamAccount, SteamOwnedGame
 from .services.catalog_identity import write_catalog
 from .services.steam_library_enrichment import enrich_synced_library
+from .services.game_communities import external_group_url
 from .services.steam_products import (
     load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
 )
@@ -534,6 +535,8 @@ def steam_library_page(request):
         {
             "entry": entry,
             "hours": entry.playtime_hours,
+            "community_url": None if non_game_product_type(products.get(entry.steam_app_id)) else
+                external_group_url(request, entry.steam_app_id, entry.name, steam=True),
             "product_type_label": product_type_label(products.get(entry.steam_app_id)),
             "catalog_link": steam_catalog_link_matches(
                 entry.game, entry.steam_app_id, exact_required=non_game_product_type(products.get(entry.steam_app_id)),

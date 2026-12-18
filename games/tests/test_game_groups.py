@@ -40,6 +40,7 @@ class LocalGroupTests(TestCase):
         decision = {"action":"approve", "post_id":post.pk, "revision":post.updated_at.isoformat()}
         self.client.force_login(User.objects.create_user(username="other"))
         self.assertNotContains(self.client.get(self.path), "One topic")
+        self.assertContains(self.client.get(self.index), "1 member · 0 discussions")
         self.assertEqual(self.client.post(self.path, decision).status_code, 403)
         self.client.force_login(User.objects.create_superuser(username="reviewer"))
         self.assertContains(self.client.get(self.path), "Approve")
@@ -47,6 +48,8 @@ class LocalGroupTests(TestCase):
         self.assertEqual(self.client.post(self.path, decision).status_code, 404)
         post.refresh_from_db()
         self.assertEqual(post.moderation_status, "approved")
+        self.assertContains(self.client.get(self.index), "1 member · 1 discussion")
+        self.assertEqual(self.client.get(self.path).context["selected"].activity["recent"], 1)
 
     def test_guard(self):
         self.assertEqual(self.client.get(self.path, HTTP_VIA="proxy").status_code, 404)
@@ -185,3 +188,35 @@ class LocalGroupTests(TestCase):
         self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 409)
         self.assertEqual(Game.objects.count(), 1)
         self.assertFalse(Community.objects.exists())
+
+    def test_banner_uses_verified_steam_alias_without_changing_game(self):
+        from games.tests.test_catalog_identity import confirmed
+        self.game.igdb_id = 990
+        self.game.save()
+        confirmed(902, 990)
+        self.assertContains(self.client.get(self.path), "/steam/apps/902/header.jpg")
+        self.game.refresh_from_db()
+        self.assertIsNone(self.game.steam_id)
+
+    @override_settings(IGDB_CLIENT_ID="fixture", IGDB_CLIENT_SECRET="fixture")
+    @patch("games.game_group_views.query_igdb")
+    def test_artwork_is_cached_and_does_not_import(self, provider):
+        from django.core.cache import cache
+        cache.delete_many(["groups:art:v1:991", "groups:art:v1:991:lock"])
+        self.game.igdb_id = 991
+        self.game.save()
+        provider.return_value = [{"id": 991, "external_games": [
+            {"external_game_source": {"name": "Steam"}, "uid": "901"}], "artworks": [{"image_id":"abc"}]}]
+        url = reverse("group_art", args=[self.game.pk])
+        for _ in range(2):
+            self.assertEqual(self.client.get(url).json(), {"steam":901, "art":"abc"})
+        self.assertEqual(provider.call_count, 1)
+        self.game.refresh_from_db()
+        self.assertIsNone(self.game.steam_id)
+
+    def test_steam_header_is_not_primary_card_poster(self):
+        self.game.steam_id = 123
+        self.game.background_image = "https://example.org/header.jpg"
+        self.game.save()
+        self.assertContains(self.client.get(self.index), "123/library_600x900.jpg")
+        self.assertContains(self.client.get(self.path), "123/header.jpg")

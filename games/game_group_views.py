@@ -1,5 +1,10 @@
 """Authenticated local game pages. No presentation worker or simulated users."""
 
+import re
+from django.conf import settings
+from django.core.cache import cache
+from django.http import JsonResponse
+from datetime import timedelta
 from functools import wraps
 from uuid import uuid4
 from django.core import signing
@@ -7,21 +12,21 @@ from django.utils import timezone
 from requests import RequestException
 from .services.catalog_identity import CatalogConflict, find_igdb_catalog_game, persist_igdb_catalog_game, write_catalog
 from .services.game_communities import GROUP_SALT, STEAM_GROUP_SALT
-from .models import Game, SteamIgdbIdentity
-from .services.catalog_identity import find_steam_catalog_game
+from .models import Game, SteamIgdbIdentity, IgdbGameMetadata
+from .services.catalog_identity import confirmed_steam_igdb_links, find_steam_catalog_game
 from .services.steam import get_steam_game_by_id
 from .services.steam_products import load_steam_products, non_game_product_type, remember_store_product
 from .services.game_import import _steam_game_defaults
-from .services.igdb import get_game_by_id
+from .services.igdb import get_game_by_id, igdb_cover_url, query_igdb
 from .services.game_import import igdb_game_defaults
 from .services.metadata_enrichment import save_imported_metadata
-from .services.igdb_recommendation_candidates import SEPARATE_GAME_TYPES
+from .services.igdb_recommendation_candidates import SEPARATE_GAME_TYPES, _steam_app_ids
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
-from django.db.models import Q
+from django.db.models import Count, F, Max, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -31,7 +36,7 @@ from .community_forms import PostForm
 from .community_models import Community, CommunityMembership, CommunityPost, Moderation
 from .community_views import page, search_term
 from .http_errors import database_busy_response
-from .services.community_access import local_game_access
+from .services.community_access import local_game_access, visible_game_cover
 from .services.community_actions import (
     InvalidInput, StaleSubmission, canonical_selection, change_membership, moderate_content, save_post, write_community,
 )
@@ -54,6 +59,26 @@ def local_only(view):
     return checked
 
 
+def community_overview(games):
+    """Count only public discussions, including when a moderator views a page."""
+    ids = [game.pk for game in games]
+    members = dict(CommunityMembership.objects.filter(
+        community__game_id__in=ids, community__is_active=True,
+    ).values_list("community__game_id").annotate(total=Count("pk")))
+    now = timezone.now()
+    activity = {item["game_id"]: item for item in CommunityPost.objects.filter(
+        game_id__in=ids, community__game_id=F("game_id"), community__is_active=True,
+        moderation_status=Moderation.APPROVED, removed_at=None, created_at__lte=now,
+    ).values("game_id").annotate(
+        total=Count("pk"), latest=Max("created_at"),
+        recent=Count("pk", filter=Q(created_at__gte=now - timedelta(days=7))),
+    )}
+    for game in games:
+        game.member_count = members.get(game.pk, 0)
+        game.activity = activity.get(game.pk, {"total": 0, "recent": 0})
+        game.banner = visible_game_cover(game.background_image, False)
+
+
 @local_only
 @require_GET
 def groups(request):
@@ -73,9 +98,18 @@ def groups(request):
     owner = request.headers.get("X-Group-Owner")
     if owner is not None and owner != str(request.user.pk):
         raise PermissionDenied
+    batch = page(request, rows)
+    community_overview(batch.object_list)
+    covers = dict(IgdbGameMetadata.objects.filter(
+        igdb_id__in=[g.igdb_id for g in batch.object_list if g.igdb_id],
+    ).values_list("igdb_id", "cover_image_id"))
+    for game in batch.object_list:
+        game.poster = igdb_cover_url(covers.get(game.igdb_id))
+        if not game.poster and game.steam_id:
+            game.poster = f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{game.steam_id}/library_600x900.jpg"
     template = "games/_group_cards.html" if owner else "games/game_groups.html"
     return render(request, template, {
-        "games": page(request, rows), "mine": mine, "search": term, "joined": joined,
+        "games": batch, "mine": mine, "search": term, "joined": joined,
     })
 
 
@@ -141,6 +175,15 @@ def group(request, game_id):
             return HttpResponse(str(error), status=409, content_type="text/plain")
         messages.success(request, result)
         return redirect("game_group", game.pk)
+    community_overview([game])
+    game.banner_app_id = game.steam_id
+    if not game.banner_app_id and game.igdb_id:
+        candidates = SteamIgdbIdentity.objects.filter(
+            metadata_id=game.igdb_id, status=SteamIgdbIdentity.Status.MATCHED,
+        ).values_list("steam_app_id", flat=True)
+        links = confirmed_steam_igdb_links(set(candidates))
+        if len(links) == 1:
+            game.banner_app_id = next(iter(links))
     review = can_review(request.user)
     allowed = Q(moderation_status=Moderation.APPROVED) | Q(author=request.user)
     if review:
@@ -255,3 +298,39 @@ def external(request, igdb_id=None, steam_id=None):
         return redirect("game_group", write_catalog(join))
     except (CatalogConflict, StaleSubmission):
         return preview(title, "The game identity needs review. No membership was created.", 409)
+
+@local_only
+@require_GET
+def group_art(request, game_id):
+    """Look up artwork only, without modifying catalog identities."""
+    game = get_object_or_404(eligible_games(), pk=game_id)
+    if not game.igdb_id or Community.objects.filter(game=game, is_active=False).exists():
+        raise Http404
+    if not settings.IGDB_CLIENT_ID or not settings.IGDB_CLIENT_SECRET:
+        return JsonResponse({})
+    key = f"groups:art:v1:{game.igdb_id}"
+    cached = cache.get(key)
+    if cached is not None:
+        return JsonResponse(cached)
+    if not cache.add(key + ":lock", True, 30):
+        return JsonResponse({})
+    result = {}
+    try:
+        rows = query_igdb("games", f"""
+            fields id,external_games.uid,external_games.external_game_source.name,artworks.image_id;
+            where id = {game.igdb_id}; limit 1;
+        """)
+        if len(rows) == 1 and rows[0].get("id") == game.igdb_id:
+            row = rows[0]
+            ids = _steam_app_ids(row.get("external_games"))
+            if len(ids) == 1 and ids[0] < 2**32:
+                result["steam"] = ids[0]
+            for image in row.get("artworks") or []:
+                code = image.get("image_id") if isinstance(image, dict) else None
+                if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", code):
+                    result["art"] = code
+                    break
+    except (RequestException, ValueError, TypeError, AttributeError, KeyError):
+        pass
+    cache.set(key, result, 86400 if result else 300)
+    return JsonResponse(result)

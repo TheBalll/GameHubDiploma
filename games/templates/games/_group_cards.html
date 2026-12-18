@@ -1,12 +1,19 @@
     <div class="community-grid game-community-list" data-group-list data-owner="{{ user.pk }}" data-page="{{ games.number }}" data-next="{{ games.next_url }}">
     {% for game in games %}
-        <article class="community-card" data-game="{{ game.pk }}">
-            {% if game.background_image %}<img class="game-community-cover" src="{{ game.background_image }}" loading="lazy" alt="">
-            {% else %}<span class="game-community-cover community-cover-fallback" aria-hidden="true">{{ game.title|first }}</span>{% endif %}
-            <div><h2><a href="{% url 'game_group' game.pk %}">{{ game.title }}</a></h2>
-                <p class="community-kicker">{{ game.genre|truncatechars:36 }}{% if game.release_year %} · {{ game.release_year }}{% endif %}</p>
-            </div>
-            {% if game.pk in joined %}<span class="community-tag">Joined</span>{% endif %}
+        <article class="gh-group-card" data-game="{{ game.pk }}">
+            <a href="{% url 'game_group' game.pk %}">
+                <div class="gh-group-art">
+                    <span aria-hidden="true">{{ game.title|first }}</span>
+                    {% if game.poster or game.banner %}<img data-group-art src="{{ game.poster|default:game.banner }}" data-cover="{{ game.banner|default:'' }}" loading="lazy" referrerpolicy="no-referrer" alt="">{% endif %}
+                </div>
+                <div class="gh-group-copy">
+                    <div class="gh-group-title"><h2>{{ game.title }}</h2>{% if game.pk in joined %}<small>Joined</small>{% endif %}</div>
+                    <p>{% if game.release_year %}<time>{{ game.release_year }}</time>{% endif %}
+                        {% if game.genre and game.genre != 'Unknown' %}<span title="{{ game.genre }}">{{ game.genre }}</span>{% endif %}
+                    </p>
+                    <span class="gh-counts">{{ game.member_count }} member{{ game.member_count|pluralize }} · {{ game.activity.total }} discussion{{ game.activity.total|pluralize }}</span>
+                </div>
+            </a>
         </article>
     {% empty %}<p class="community-empty">{% if mine and not search %}Join a community from Game Details.{% else %}No matching games.{% endif %}</p>{% endfor %}
     </div>

@@ -1,0 +1,18 @@
+{% extends "games/base.html" %}
+{% load static %}
+{% block title %}{{ title }} | GameHub{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}">{% endblock %}
+{% block content %}
+<section class="community-module">
+    <a href="{% url 'games_list' %}">Explore Games</a>
+    <div class="community-panel">
+        <p class="community-kicker">Game Community · IGDB</p>
+        <h1 class="community-prose">{{ title }}</h1>
+        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        {% if not error or response_status == 503 %}
+        <p>Join to open this community and start a discussion. Your personal library stays unchanged.</p>
+        <form method="post">{% csrf_token %}<button name="action" value="join">Join Community</button></form>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

@@ -2,6 +2,15 @@
 
 from functools import wraps
 from uuid import uuid4
+from django.core import signing
+from django.utils import timezone
+from requests import RequestException
+from .services.catalog_identity import CatalogConflict, find_igdb_catalog_game, persist_igdb_catalog_game, write_catalog
+from .services.game_communities import GROUP_SALT
+from .services.igdb import get_game_by_id
+from .services.game_import import igdb_game_defaults
+from .services.metadata_enrichment import save_imported_metadata
+from .services.igdb_recommendation_candidates import SEPARATE_GAME_TYPES
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -135,3 +144,56 @@ def group(request, game_id):
     return render(request, "games/game_groups.html", {
         "selected": game, "member": member, "form": form, "posts": page(request, posts), "review": review,
     }, status=400 if form.is_bound else 200)
+
+
+@local_only
+@require_http_methods(["GET", "POST"])
+def external(request, igdb_id):
+    """Only explicit membership requests may import an external game."""
+    def preview(title, error="", status=200):
+        response = render(request, "games/external_group.html", {"title": title, "error": error, "response_status": status}, status=status)
+        response["Referrer-Policy"] = "same-origin"
+        return response
+
+    try:
+        owner, key, title = signing.loads(request.GET.get("ticket", ""), salt=GROUP_SALT, max_age=900)
+    except (signing.BadSignature, ValueError, TypeError):
+        return preview("Game Community", "This link expired. Open the game again.", 403)
+    if owner != request.user.pk or key != igdb_id or not 0 < key < 2**63:
+        raise PermissionDenied
+    try:
+        existing = find_igdb_catalog_game(igdb_id)
+        if request.method == "GET":
+            if existing:
+                return redirect("game_group", existing.pk)
+            return preview(title)
+        if request.POST.get("action") != "join":
+            raise PermissionDenied
+        started = timezone.now()
+        data = defaults = None
+        if not existing:
+            try:
+                data = get_game_by_id(igdb_id)
+                if not data:
+                    return preview(title, "This game is no longer available.", 404)
+                if type(data.get("id")) is not int or data["id"] != igdb_id:
+                    raise ValueError
+                kind = (data.get("game_type") or {}).get("type", "").strip().casefold()
+                if kind in SEPARATE_GAME_TYPES:
+                    return preview(title, "This product has no game community.", 404)
+                defaults = igdb_game_defaults(data)
+            except (RequestException, ValueError, TypeError, AttributeError, KeyError):
+                return preview(title, "Could not verify this game with IGDB. Try again later.", 503)
+
+        def join():
+            game, created = persist_igdb_catalog_game(igdb_id, defaults)
+            if not game:
+                raise CatalogConflict
+            if created:
+                save_imported_metadata([data], started)
+            change(request, game)
+            return game.pk
+
+        return redirect("game_group", write_catalog(join))
+    except (CatalogConflict, StaleSubmission):
+        return preview(title, "The game identity needs review. No membership was created.", 409)

@@ -33,7 +33,7 @@ from games.services.library_entries import add_catalog_game
 from games.services.library_matching import library_matches
 from games.services.profile_activity import recent_activity
 from games.services.profile_statistics import profile_statistics
-from games.services.game_communities import game_community_url
+from games.services.game_communities import external_group_url, game_community_url
 from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
 from games.services.teammate_access import teammates_demo
@@ -1042,7 +1042,16 @@ def search_results(request):
 
     results.sort(key=sort_key)
     page = Paginator(results, 12).get_page(page_number)
-    return _search_page_response(page, list(page.object_list), genres, external_unavailable=external_unavailable)
+    cards = []
+    for item in page.object_list:
+        if item["source"] == "igdb":
+            link = external_group_url(request, item["id"], item["title"])
+            if link:
+                item = {**item, "community_url": link}
+        cards.append(item)
+    response = _search_page_response(page, cards, genres, external_unavailable=external_unavailable)
+    add_never_cache_headers(response)
+    return response
 
 
 

@@ -218,7 +218,7 @@ def get_game_by_id(igdb_id):
         raise ValueError("Invalid IGDB game ID.")
 
     query = f"""
-        fields {CATALOG_GAME_FIELDS};
+        fields {CATALOG_GAME_FIELDS}, game_type.type;
         where id = {igdb_id};
         limit 1;
     """

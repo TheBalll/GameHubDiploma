@@ -1,12 +1,16 @@
 """Resolve game communities without mixing the local and synthetic databases."""
 
 from django.conf import settings
+from django.core import signing
 from django.db import transaction
 from django.urls import reverse
 
 from games.community_models import Community
 from . import community_access
 from .community_catalog import canonical_games, eligible_games
+
+
+GROUP_SALT = "gamehub.group.igdb.v1"
 
 
 @transaction.atomic
@@ -55,3 +59,11 @@ def game_community_url(request, game):
         return None
     path = reverse("community:by_game", args=[igdb_id]).lstrip("/")
     return reverse("presentation_continue", args=[path])
+
+
+def external_group_url(request, igdb_id, title):
+    """Sign per-account links after reading the shared search cache."""
+    if not community_access.local_game_access(request):
+        return None
+    ticket = signing.dumps([request.user.pk, igdb_id, title], salt=GROUP_SALT)
+    return reverse("external_group", args=[igdb_id], query={"ticket": ticket})

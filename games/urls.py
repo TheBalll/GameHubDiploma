@@ -7,6 +7,7 @@ from . import compatibility_views, game_group_views
 
 
 urlpatterns = [
+    path("game-communities/igdb/<int:igdb_id>/", game_group_views.external, name="external_group"),
     path("game-communities/", game_group_views.groups, name="game_groups"),
     path("game-communities/<int:game_id>/", game_group_views.group, name="game_group"),
     path('', views.home, name='home'),

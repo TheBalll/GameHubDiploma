@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -72,3 +74,50 @@ class LocalGroupTests(TestCase):
         self.assertNotContains(last, "<html")
         self.assertContains(last, 'data-next=""')
         self.assertEqual(self.client.get(self.index, query, HTTP_X_GROUP_OWNER="wrong").status_code, 403)
+
+    def external_link(self):
+        data = {"id": 900, "name": "External Garden"}
+        with patch("games.views.search_igdb_games", return_value=[data]), patch("games.views.search_steam_games", return_value=[]):
+            results = self.client.get(reverse("search_results"), {"q": data["name"], "format": "json"})
+        return results.json()["games"][0]["community_url"]
+
+    def test_external_membership(self):
+        from games.models import LibraryEntry
+
+        url = self.external_link()
+        with patch("games.game_group_views.get_game_by_id", return_value={"id": 900, "name": "External Garden"}) as fetch:
+            self.assertContains(self.client.get(url), "Join Community")
+            fetch.assert_not_called()
+            self.assertEqual(Game.objects.count(), 1)
+            for _ in range(2):
+                response = self.client.post(url, {"action": "join"})
+                game = Game.objects.get(igdb_id=900)
+                self.assertRedirects(response, reverse("game_group", args=[game.pk]))
+            fetch.assert_called_once_with(900)
+        self.assertEqual(CommunityMembership.objects.get().community.game, game)
+        self.assertFalse(LibraryEntry.objects.exists())
+
+    def test_external_identity_and_access(self):
+        url = self.external_link()
+        strict = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)
+        strict.force_login(self.owner)
+        self.assertEqual(strict.post(url, {"action": "join"}).status_code, 403)
+        with patch("games.game_group_views.get_game_by_id") as fetch:
+            for data, status in [({"id": 899}, 503), ({"id": 900, "game_type": {"type": "DLC"}}, 404)]:
+                fetch.return_value = data
+                self.assertEqual(self.client.post(url, {"action": "join"}).status_code, status)
+            self.client.force_login(User.objects.create_user(username="other"))
+            self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 403)
+            self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(Game.objects.count(), 1)
+        self.assertFalse(CommunityMembership.objects.exists())
+
+    def test_external_failed_join_rolls_back_import(self):
+        from games.services.community_actions import StaleSubmission
+
+        url = self.external_link()
+        with patch("games.game_group_views.get_game_by_id", return_value={"id": 900, "name": "External Garden"}), \
+                patch("games.game_group_views.change", side_effect=StaleSubmission("changed")):
+            self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 409)
+        self.assertFalse(Game.objects.filter(igdb_id=900).exists())
+        self.assertFalse(Community.objects.exists())

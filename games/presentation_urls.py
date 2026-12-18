@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET
 
 from .community_views import protected
 from .models import FriendRequest, Game
+from games.services.game_communities import game_community_url
 from .services.game_details import game_overview, similar_catalog_games
 from .services.community_discussions import related_discussions
 from .services.teammate_discovery import practice_cards
@@ -46,6 +47,7 @@ def game(request, game_id):
         **overview,
         "similar": similar_catalog_games(game, overview["facts"]),
         "practice_teams": practice_cards(request.user, game=game),
+        "game_community_url": game_community_url(request, game),
         "related_discussions": related_discussions(game),
     })
 

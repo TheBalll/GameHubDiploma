@@ -104,3 +104,45 @@
 .community-genres [data-mosaic-status] { margin: 0; }
 .community-event-cover { width: min(440px, 100%); aspect-ratio: 1.9; object-fit: cover; border-radius: 6px; margin-bottom: 12px; }
 .community-discussion-cover { width: min(230px, 100%); border-radius: 6px; margin-bottom: 12px; }
+
+.community-module .game-community-cover {
+    display: block;
+    width: 76px;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 8px;
+    margin-bottom: 12px;
+}
+.community-module .game-community-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.community-module .game-community-list .community-card {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+}
+.community-module .game-community-cover.community-cover-fallback {
+    display: grid;
+    background: #302748;
+    color: #decaff;
+}
+.community-module .game-community-list .game-community-cover {
+    flex: none;
+    width: 58px;
+    margin: 0;
+}
+.community-module .game-community-list h2 { font-size: 1.1rem; }
+.community-module .game-community-list .community-kicker { font-size: .88rem; }
+.community-module .game-community-list .community-tag {
+    flex: none;
+    white-space: nowrap;
+    margin-left: auto;
+    font-size: .82rem;
+}
+.community-module .game-community-list :is(h2, p) { margin: 0; }
+.community-module .game-community .game-community-cover {
+    width: 118px;
+    margin: 0;
+}
+.community-module .game-community, .community-module .community-card { overflow-wrap: anywhere; }
+.community-module .game-community h1 { margin-top: 0; }

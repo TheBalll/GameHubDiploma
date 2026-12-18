@@ -74,7 +74,14 @@
                             {% include "games/_dashboard_link.html" with href=compatibility_url label="Gaming Compatibility" icon="compatibility" only %}
                         {% endif %}
                     {% else %}
-                        {% if community_demo_available %}
+                        {% if local_game_access %}
+                            {% url 'game_groups' as groups_url %}
+                            {% if route == 'game_groups' or route == 'game_group' %}
+                                {% include "games/_dashboard_link.html" with href=groups_url label="Communities" icon="community" active=True only %}
+                            {% else %}
+                                {% include "games/_dashboard_link.html" with href=groups_url label="Communities" icon="community" only %}
+                            {% endif %}
+                        {% elif community_demo_available %}
                             {% url 'community:catalog' as communities_url %}
                             {% if namespace == 'community' %}
                                 {% include "games/_dashboard_link.html" with href=communities_url label="Communities" icon="community" active=True only %}

@@ -16,6 +16,7 @@ from games.community_forms import validate_demo_text
 from .community_access import approved_account, demo_runtime, verified_demo_database
 from .community_demo import provision_demo
 from .complete_demo_data import seed_complete_data
+from .game_communities import seed_game_communities
 from .complete_demo_providers import offline_providers
 from .teammate_demo_data import seed_team_discovery
 
@@ -99,4 +100,5 @@ def complete_demo(port, password, staff_password, admin_password, *, progress=No
             progress("Preparing personal profiles, friends and simulated libraries...")
         responses = seed_complete_data(demo, staff_password, admin_password)
         with override_settings(COMPATIBILITY_DEMO_USER_IDS=frozenset(demo.accounts)), offline_providers(demo, port, responses):
+            seed_game_communities(demo)
             yield demo

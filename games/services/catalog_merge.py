@@ -5,11 +5,11 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import DEFAULT_DB_ALIAS, transaction
 
 from games.models import (
-    CommunityEvent, CommunityGameInterest, CommunityPost, Game, LibraryEntry, Review, SteamOwnedGame, TeamListing,
+    Community, CommunityEvent, CommunityGameInterest, CommunityPost, Game, LibraryEntry, Review, SteamOwnedGame, TeamListing,
 )
 
 from .catalog_identity import CatalogConflict, canonical_catalog_duplicates, require_catalog_link, write_catalog
-from .community_references import community_tables, has_community_table, has_discussion_game
+from .community_references import community_tables, has_community_game, has_community_table, has_discussion_game
 from .steam_igdb_mapping import _is_positive_id
 from .teammate_references import has_teammate_table
 
@@ -54,10 +54,12 @@ def _plan(pair, *, apply):
 
     related = {(relation.related_model, relation.field.name) for relation in Game._meta.get_fields(include_hidden=True)
                if relation.auto_created and relation.is_relation}
-    if related != {(model, "game") for model in (*DEPENDENCIES, *PROTECTED_DEPENDENCIES, CommunityPost, TeamListing)}:
+    if related != {(model, "game") for model in (*DEPENDENCIES, *PROTECTED_DEPENDENCIES, Community, CommunityPost, TeamListing)}:
         raise CatalogConflict("The catalog has unhandled dependencies.")
 
     tables = community_tables(DEFAULT_DB_ALIAS)
+    if has_community_game(Community, DEFAULT_DB_ALIAS, tables) and Community.objects.filter(game_id=source.pk).exists():
+        raise CatalogConflict("The source game has its own community. Review it before merging.")
     if any(has_community_table(model, DEFAULT_DB_ALIAS, tables) and model.objects.filter(game_id=source.pk).exists()
            for model in PROTECTED_DEPENDENCIES):
         raise CatalogConflict("The source game is referenced by Community data.")

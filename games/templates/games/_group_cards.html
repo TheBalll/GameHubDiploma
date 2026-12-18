@@ -1,0 +1,12 @@
+    <div class="community-grid game-community-list" data-group-list data-owner="{{ user.pk }}" data-page="{{ games.number }}" data-next="{{ games.next_url }}">
+    {% for game in games %}
+        <article class="community-card" data-game="{{ game.pk }}">
+            {% if game.background_image %}<img class="game-community-cover" src="{{ game.background_image }}" loading="lazy" alt="">
+            {% else %}<span class="game-community-cover community-cover-fallback" aria-hidden="true">{{ game.title|first }}</span>{% endif %}
+            <div><h2><a href="{% url 'game_group' game.pk %}">{{ game.title }}</a></h2>
+                <p class="community-kicker">{{ game.genre|truncatechars:36 }}{% if game.release_year %} · {{ game.release_year }}{% endif %}</p>
+            </div>
+            {% if game.pk in joined %}<span class="community-tag">Joined</span>{% endif %}
+        </article>
+    {% empty %}<p class="community-empty">{% if mine and not search %}Join a community from Game Details.{% else %}No matching games.{% endif %}</p>{% endfor %}
+    </div>

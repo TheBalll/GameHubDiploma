@@ -69,7 +69,11 @@ class CompleteDemoTests(SimpleTestCase):
             self.assertEqual(cursor.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
             self.assertFalse(cursor.execute("PRAGMA foreign_key_check").fetchall())
         self.assertEqual((User.objects.count(), Game.objects.count(), SteamOwnedGame.objects.count()), (61, 74, 46))
-        self.assertEqual((Community.objects.count(), CommunityPost.objects.count(), CommunityEvent.objects.count()), (8, 36, 8))
+        cities = Community.objects.filter(game__isnull=True)
+        self.assertEqual((cities.count(), CommunityPost.objects.count(), CommunityEvent.objects.count()), (8, 36, 8))
+        linked = Community.objects.exclude(game=None)
+        self.assertEqual(linked.count(), 74)
+        self.assertSetEqual(set(linked.values_list("game_id", flat=True)), set(Game.objects.values_list("pk", flat=True)))
         self.assertEqual((TeamListing.objects.count(), visible_listings(self.demo).count()), (46, 38))
         covers = {self.demo.assets / Path(url).name for url in Game.objects.values_list("background_image", flat=True)}
         self.assertEqual(len(covers), Game.objects.count())

@@ -34,19 +34,24 @@ def snapshot_filter(field, value):
     return first
 
 
-def catalog_communities(user_id, *, mine=False, search="", city="", game=None, genre=None):
+def catalog_communities(user_id, *, mine=False, games_only=False, search="", city="", game=None, genre=None):
     query = with_membership(active_communities(), user_id)
+    if games_only:
+        query = query.filter(game__isnull=False)
     if mine:
         query = query.filter(joined=True)
     if search:
-        query = query.filter(Q(name__icontains=search) | Q(description__icontains=search) | Q(city_theme__icontains=search))
+        city_match = Q(game__isnull=True) & (
+            Q(name__icontains=search) | Q(description__icontains=search) | Q(city_theme__icontains=search)
+        )
+        query = query.filter(Q(game__title__icontains=search) | city_match)
     if city:
         query = query.filter(city_theme=city)
     if game:
-        query = query.filter(snapshot_filter("game_ids", game))
+        query = query.filter(Q(game_id=game) | snapshot_filter("game_ids", game))
     if genre:
         query = query.filter(snapshot_filter("genre_ids", genre))
-    return query.order_by("name", "pk")
+    return query.select_related("game").alias(is_game=Q(game__isnull=False)).order_by("is_game", "name", "pk")
 
 
 def snapshot_ids(community, key):
@@ -55,7 +60,7 @@ def snapshot_ids(community, key):
 
 def catalog_filters():
     active = active_communities().order_by()
-    cities = active.order_by("city_theme").values_list("city_theme", flat=True).distinct()[:100]
+    cities = active.filter(game__isnull=True).order_by("city_theme").values_list("city_theme", flat=True).distinct()[:100]
     ids = defaultdict(set)
     for snapshot in active.exclude(statistics_published_at=None).values_list("statistics_snapshot", flat=True).iterator():
         for key in ("game_ids", "genre_ids"):

@@ -67,6 +67,14 @@ class CommunityAdmin(CommunityAdminAccess):
     readonly_fields = ("created_at", "statistics_published_at")
     actions = ("publish_snapshot",)
 
+    def get_fields(self, request, obj=None):
+        if obj and obj.game_id:
+            return ("game", *(key for key in self.fields if key not in {"city_theme", "country_code"}))
+        return self.fields
+
+    def get_readonly_fields(self, request, obj=None):
+        return (*self.readonly_fields, "game") if obj and obj.game_id else self.readonly_fields
+
     def has_publish_permission(self, request):
         return self.has_change_permission(request) and request.user.has_perm("games.publish_community_statistics")
 

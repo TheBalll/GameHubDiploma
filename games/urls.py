@@ -3,10 +3,12 @@ from . import views
 from . import steam_views
 from . import recommendation_views
 from . import upcoming_views
-from . import compatibility_views
+from . import compatibility_views, game_group_views
 
 
 urlpatterns = [
+    path("game-communities/", game_group_views.groups, name="game_groups"),
+    path("game-communities/<int:game_id>/", game_group_views.group, name="game_group"),
     path('', views.home, name='home'),
     path('upcoming/', upcoming_views.upcoming, name='upcoming'),
     path('upcoming/data/', upcoming_views.upcoming_data, name='upcoming_data'),

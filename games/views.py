@@ -33,6 +33,7 @@ from games.services.library_entries import add_catalog_game
 from games.services.library_matching import library_matches
 from games.services.profile_activity import recent_activity
 from games.services.profile_statistics import profile_statistics
+from games.services.game_communities import game_community_url
 from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
 from games.services.teammate_access import teammates_demo
@@ -256,6 +257,7 @@ def game_detail(request, game_id):
         "form": form,
         "own_review": own_review,
         "review_conflict": review_conflict,
+        "game_community_url": game_community_url(request, game),
         "related_discussions": related_discussions(game) if community_demo_viewer(request) else (),
         "is_in_library": library_entry is not None,
         "library_entry": library_entry,

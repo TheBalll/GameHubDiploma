@@ -16,7 +16,10 @@
 
     <!-- BACK TO GAMES -->
     {% if presentation_layout %}
-        <a href="{% url 'teammates:discover' %}" class="back-link" data-presentation-back>Back to teams</a>
+        <nav class="community-actions" aria-label="Game navigation">
+            <a href="{% url 'teammates:discover' %}" class="back-link" data-presentation-back>Back to teams</a>
+            {% if game_community_url %}<a class="back-link" href="{{ game_community_url }}">Game Community</a>{% endif %}
+        </nav>
     {% elif recommendation_preview %}
         <a href="{% url 'home' %}#recommendations-title" class="back-link">Back to Recommendations</a>
     {% else %}
@@ -27,6 +30,7 @@
         {% include "games/_game_detail_header.html" %}
         <nav class="gh-detail-nav gh-tablist" aria-label="Game information">
             <a href="#game-overview">Overview</a>
+            {% if game_community_url %}<a href="{{ game_community_url }}">Game Community</a>{% endif %}
             {% if not recommendation_preview %}<a href="#reviews">Reviews</a>{% endif %}
             {% if similar %}<a href="#similar-games-title">Similar Games</a>{% endif %}
         </nav>

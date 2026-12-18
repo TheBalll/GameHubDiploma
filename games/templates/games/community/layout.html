@@ -2,21 +2,20 @@
 {% load static %}
 {% block title %}Communities | GameHub{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'games/css/community.css' %}">
+<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=game-communities">
 {% if teammates_demo_available %}<link rel="stylesheet" href="{% static 'games/css/teammates.css' %}?v=presentation-readiness">{% endif %}
 {% endblock %}
 {% block content %}
 <main class="community-module" data-community-root>
     <nav class="community-nav" aria-label="Communities">
-        <a href="{% url 'community:catalog' %}">Discover Communities</a>
+        <a href="{% url 'community:catalog' %}?scope=games">Game Communities</a>
+        <a href="{% url 'community:catalog' %}?scope=all">Discover Communities</a>
         <a href="{% url 'community:catalog' %}?scope=mine">My Communities</a>
         <a href="{% url 'community:all_events' %}">Events &amp; Tournaments</a>
         {% if not presentation_readonly %}<a href="{% url 'community:contributions' %}">My Contributions</a>{% endif %}
     </nav>
     <p class="community-demo-note">{% if presentation_layout %}Profiles, discussions and events are fictional. Library actions use the sample player.{% else %}Local demo with synthetic accounts and sample events.{% endif %}</p>
-    <div class="community-messages" data-community-status role="status" aria-live="polite">
-        {% for message in messages %}<p>{{ message }}</p>{% endfor %}
-    </div>
+    <div class="community-messages" data-community-status role="status" aria-live="polite">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>
     <div class="community-error" data-community-error role="alert" hidden>
         <span data-community-error-text></span>
         <button type="button" data-community-retry hidden>Retry</button>

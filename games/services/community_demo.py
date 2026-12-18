@@ -13,6 +13,7 @@ from requests.exceptions import ConnectionError
 
 from .community_access import CommunityDemo, DemoAccount, database_identity, verified_demo_database
 from .community_actions import publish_statistics, write_community
+from .game_communities import seed_game_communities
 from .community_demo_data import PUBLISHED_CITIES, seed_catalog, seed_communities, seed_discussions, seed_events
 
 
@@ -87,6 +88,7 @@ def provision_demo(port, password, *, progress=None, teammates=False, complete=F
                 if complete and getattr(settings, "PRESENTATION_CHILD", False):
                     from .presentation_catalog import seed_presentation
                     seed_presentation(demo, players, organizer)
+                    seed_game_communities(demo)
                     yield demo
                     return
                 games = seed_catalog(assets, port, teammates=teammates)
@@ -96,6 +98,8 @@ def provision_demo(port, password, *, progress=None, teammates=False, complete=F
                 tell("Publishing community statistics...")
                 for city in PUBLISHED_CITIES:
                     write_community(lambda: publish_statistics(communities[city]))
+                if not complete:
+                    seed_game_communities(demo)
                 tell("Preparing demonstration server...")
                 yield demo
         finally:

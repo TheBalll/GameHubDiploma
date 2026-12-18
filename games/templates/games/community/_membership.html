@@ -1,0 +1,8 @@
+{% if membership %}
+    <p class="community-tag">Joined</p>
+    {% url 'community:community_action' community.slug 'leave' as leave_url %}
+    {% include "games/community/_button.html" with action=leave_url label="Leave Community" confirmation="Leave this community and remove your saved interests and likes here?" %}
+{% else %}
+    {% url 'community:community_action' community.slug 'join' as join_url %}
+    {% include "games/community/_button.html" with action=join_url label="Join Community" %}
+{% endif %}

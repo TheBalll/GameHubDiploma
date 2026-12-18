@@ -1,5 +1,6 @@
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -24,7 +25,7 @@ from .services.community_actions import (
     submit_event, submit_report, visible_content, write_community,
 )
 from .services.community_catalog import (
-    canonical_games, catalog_communities, catalog_filters, catalog_picker,
+    active_communities, canonical_games, catalog_communities, catalog_filters, catalog_picker,
     eligible_games, related_game_ids, snapshot_context,
 )
 from .services.community_recommendations import recommendations_context
@@ -133,24 +134,60 @@ def event_cards(rows):
 
 
 def catalog(request):
-    mine = request.GET.get("scope") == "mine"
+    # Preserve old filtered bookmarks, including those without a scope.
+    scope = request.GET.get("scope")
+    if not request.GET and settings.COMMUNITY_DEMO.complete:
+        scope = "games"
+    mine, games_only = scope == "mine", scope == "games"
     search, city = search_term(request), request.GET.get("city", "")[:80]
     game, genre = selection(request, "game"), selection(request, "genre")
-    rows = page(request, catalog_communities(request.user.pk, mine=mine, search=search, city=city, game=game, genre=genre))
+    if games_only:
+        city, game, genre = "", None, None
+    rows = page(request, catalog_communities(
+        request.user.pk, mine=mine, games_only=games_only, search=search, city=city, game=game, genre=genre,
+    ))
     for item in rows:
-        item.cover = asset_path(item.cover_asset)
+        item.cover = asset_path(item.game.background_image if item.game_id else item.cover_asset)
     return fragment(request, "catalog", {
         "communities": rows, "mine": mine, "search": search, "city": city,
-        "game_filter": game, "genre_filter": genre, **catalog_filters(),
+        "games_only": games_only, "game_filter": game, "genre_filter": genre,
+        **({} if games_only else catalog_filters()),
     })
 
 
+def by_game(request, igdb_id):
+    # The outer catalog may have changed since this isolated session started.
+    if not 0 < igdb_id <= 2**31 - 1:
+        raise Http404
+    community = active_communities().select_related("game").filter(game__igdb_id=igdb_id).first()
+    if not community:
+        return fragment(request, "unavailable", {})
+    return community_detail(request, community)
+
+
 def detail(request, slug):
-    community = community_by_slug(slug)
+    return community_detail(request, community_by_slug(slug))
+
+
+def community_detail(request, community):
     posts = visible_content(CommunityPost.objects.filter(community=community)).order_by("-created_at", "-pk")
     upcoming = visible_content(CommunityEvent.objects.filter(
-        community=community, event_status=CommunityEvent.State.SCHEDULED, scheduled_at__gt=timezone.now(),
+        community__is_active=True, event_status=CommunityEvent.State.SCHEDULED, scheduled_at__gt=timezone.now(),
     )).select_related("community", "game").order_by("scheduled_at", "pk")
+    if community.game_id:
+        # City discussions and events retain their original moderation and membership rules.
+        city_content = Q(game_id__in=related_game_ids(community.game), community__game__isnull=True)
+        upcoming = upcoming.filter(Q(community=community) | city_content)
+        related = visible_content(CommunityPost.objects.filter(
+            city_content, community__is_active=True,
+        )).select_related("community").order_by("-created_at", "-pk")
+        return fragment(request, "game_community", {
+            "community": community, "cover": asset_path(community.game.background_image),
+            "membership": membership_for(community, request.user.pk),
+            "posts": cards_from_posts(list(posts[:5])), "events": event_cards(list(upcoming[:3])),
+            "elsewhere": related[:3],
+        })
+    upcoming = upcoming.filter(community=community)
     snapshot = snapshot_context(community, request.user.pk)
     return fragment(request, "detail", {
         "community": community, "cover": asset_path(community.cover_asset),
@@ -191,10 +228,13 @@ def discussions(request, slug):
     posts = cards_from_posts(page(request, rows.select_related("game").order_by("-created_at", "-pk")))
     membership = membership_for(community, request.user.pk)
     starter_search = request.GET.get("starter", "").strip()[:100]
-    starter_games = catalog_picker(starter_search) if membership else []
+    starter_games = catalog_picker(starter_search) if membership and not community.game_id else []
+    post_form = PostForm(games=starter_games) if membership else None
+    if post_form and community.game_id:
+        post_form.fields.pop("game_id")
     return fragment(request, "discussions", {
         "community": community, "posts": posts, "search": search, "category": category,
-        "categories": CommunityPost.Category.choices, "post_form": PostForm(games=starter_games) if membership else None,
+        "categories": CommunityPost.Category.choices, "post_form": post_form,
         "starter_search": starter_search, "starter_games": starter_games,
         "filter_games": filter_games, "game_filter": game_filter,
         "starters": STARTERS, "report_form": ReportForm(),
@@ -266,6 +306,9 @@ def events(request, slug=None):
         rows = rows.filter(game_id=game)
     filter_games = Game.objects.filter(pk__in=visible.exclude(game_id=None).values("game_id")).order_by("title", "pk")[:100]
     can_submit = community is not None and request.user.has_perm("games.add_communityevent")
+    event_form = EventForm() if can_submit else None
+    if can_submit and community.game_id:
+        event_form.fields.pop("game_id")
     return fragment(request, "events", {
         "community": community,
         "events": event_cards(page(request, rows.select_related("community", "game").order_by("scheduled_at", "pk"))),
@@ -273,7 +316,7 @@ def events(request, slug=None):
         "periods": (("upcoming", "Upcoming"), ("past", "Past dates"), ("completed", "Completed"),
                     ("cancelled", "Cancelled"), ("all", "All dates")),
         "filter_games": filter_games, "game_filter": game,
-        "event_form": EventForm() if can_submit else None,
+        "event_form": event_form,
         "event_game_choices": eligible_games().order_by("title", "pk")[:30] if can_submit else (),
     })
 

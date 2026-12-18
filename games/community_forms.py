@@ -42,6 +42,14 @@ class DemoTextForm(forms.ModelForm):
 class CommunityForm(DemoTextForm):
     text_fields = ("name", "city_theme", "description")
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for key in ("city_theme", "country_code"):
+            if self.instance.game_id:
+                self.fields.pop(key, None)
+            elif key in self.fields:
+                self.fields[key].required = True
+
     class Meta:
         model = Community
         fields = ["name", "slug", "city_theme", "country_code", "description", "cover_asset", "is_active"]

@@ -15,6 +15,7 @@ def write(view):
 app_name = "community"
 urlpatterns = [
     path("", read(views.catalog), name="catalog"),
+    path("game/<int:igdb_id>/", read(views.by_game), name="by_game"),
     path("contributions/", read(views.contributions), name="contributions"),
     path("contributions/<str:kind>/<int:object_id>/remove/", write(views.remove_own), name="remove_own"),
     path("events/", read(views.events), name="all_events"),

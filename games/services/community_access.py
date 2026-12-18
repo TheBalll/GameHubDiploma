@@ -113,11 +113,17 @@ def demo_alias(user_id):
     return account.label if account else "Demo participant"
 
 
+def local_game_access(request):
+    return bool(not settings.GAMEHUB_PRESENTATION and not getattr(settings, "COMMUNITY_DEMO", None)
+                and local_request(request) and request.user.is_authenticated and request.user.is_active
+                and request.session.session_key)
+
+
 def community_navigation(request):
     demo = demo_runtime(request)
     allowed = approved_account(request.user, demo)
     teammates_allowed = bool(allowed and demo.teammates_enabled)
-    return {"community_demo_available": allowed,
+    return {"local_game_access": local_game_access(request), "community_demo_available": allowed,
             "presentation_available": presentation_allowed(request),
             "presentation_layout": "games/presentation/fragment.html" if getattr(settings, "PRESENTATION_CHILD", False) else "",
             "presentation_readonly": getattr(settings, "PRESENTATION_READONLY", False),

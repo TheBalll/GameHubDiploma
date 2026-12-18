@@ -221,7 +221,11 @@ class TeammateSchemaTests(TransactionTestCase):
         executor.migrate([("games", RELATED_DISCUSSIONS_MIGRATION)])
         game().delete()
         User.objects.create_user(username="legacy-user").delete()
-        Community.objects.create(name="Old", slug="old", city_theme="Old", country_code="BG").delete()
+        legacy = executor.loader.project_state([("games", RELATED_DISCUSSIONS_MIGRATION)]).apps
+        city = legacy.get_model("games", "Community").objects.create(
+            name="Old", slug="old", city_theme="Old", country_code="BG",
+        )
+        Community.objects.only("pk").get(pk=city.pk).delete()
         source = game(steam_id=801)
         target = game(igdb_id=901)
         confirmed(801, 901)

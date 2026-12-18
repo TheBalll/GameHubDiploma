@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.core.validators import MaxLengthValidator, RegexValidator
 
-from .services.community_references import detach_discussion_game, protect_community_reference
+from .services.community_references import detach_discussion_game, protect_community_game, protect_community_reference
 
 
 class Moderation(models.TextChoices):
@@ -20,8 +20,11 @@ class Community(models.Model):
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=120, unique=True)
     description = models.TextField(validators=[MaxLengthValidator(2000)])
-    city_theme = models.CharField(max_length=80)
-    country_code = models.CharField(max_length=2, validators=[RegexValidator(r"^[A-Z]{2}$")])
+    game = models.OneToOneField(
+        "games.Game", null=True, blank=True, on_delete=protect_community_game, related_name="+",
+    )
+    city_theme = models.CharField(max_length=80, blank=True)
+    country_code = models.CharField(max_length=2, blank=True, validators=[RegexValidator(r"^[A-Z]{2}$")])
     cover_asset = models.CharField(
         max_length=120, blank=True,
         validators=[RegexValidator(r"\A/games-demo-assets/[a-z0-9-]+\.png\Z")],
@@ -36,7 +39,13 @@ class Community(models.Model):
         indexes = [models.Index(fields=["is_active", "city_theme", "name"], name="community_city_idx")]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(slug=Lower("slug")) & ~models.Q(slug="") & ~models.Q(name="") & ~models.Q(city_theme=""),
+                condition=(
+                    models.Q(slug=Lower("slug")) & ~models.Q(slug="") & ~models.Q(name="")
+                    & (
+                        (models.Q(game__isnull=True) & ~models.Q(city_theme=""))
+                        | models.Q(game__isnull=False, city_theme="", country_code="")
+                    )
+                ),
                 name="community_valid_identity",
             ),
             models.CheckConstraint(

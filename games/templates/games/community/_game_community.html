@@ -1,0 +1,49 @@
+<header class="community-hero game-community">
+    {% if cover %}<img class="game-community-cover" src="{{ cover }}" alt="">{% endif %}
+    <div>
+        <p class="community-kicker">Game community{% if community.game.release_year %} · {{ community.game.release_year }}{% endif %}</p>
+        <h1>{{ community.game.title }}</h1>
+        <p>{{ community.description }}</p>
+        <div class="community-actions">
+            {% include "games/community/_membership.html" %}
+            <a href="{% url 'game_detail' community.game_id %}">Game Details</a>
+        </div>
+    </div>
+</header>
+<div class="community-columns">
+    <section class="community-panel">
+        <h2>Discussions</h2>
+        {% if posts %}
+        <ul class="community-list">
+            {% for post in posts %}
+            <li><a href="{% url 'community:discussion' community.slug post.pk %}">{{ post.title }}</a><small>{{ post.alias }}</small></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p>No published discussions yet.</p>
+        {% if presentation_readonly %}<p>Choose “Try in sandbox” to join and start a discussion.</p>
+        {% elif not membership %}<p>Join to ask a question or share a tip.</p>{% endif %}
+        {% endif %}
+        {% if posts or membership and not presentation_readonly %}
+        <a href="{% url 'community:discussions' community.slug %}">{% if posts %}Browse discussions{% else %}Start a discussion{% endif %}</a>
+        {% endif %}
+    </section>
+    <section class="community-panel">
+        <h2>Upcoming events</h2>
+        {% for event in events %}
+        <p><a href="{% url 'community:event_detail' event.community.slug event.pk %}">{{ event.title }}</a>
+            · {{ event.scheduled_at|date:"j M Y, H:i T" }}{% if event.community_id != community.pk %} · {{ event.community.name }}{% endif %}</p>
+        {% empty %}<p>No upcoming demo events for this game.</p>{% endfor %}
+        <a href="{% url 'community:events' community.slug %}">Events hosted here</a>
+    </section>
+</div>
+{% if elsewhere %}
+<section class="community-panel">
+    <h2>Discussed in city communities</h2>
+    <ul class="community-list">
+    {% for post in elsewhere %}
+        <li><a href="{% url 'community:discussion' post.community.slug post.pk %}">{{ post.title }}</a><small>{{ post.community.name }}</small></li>
+    {% endfor %}
+    </ul>
+</section>
+{% endif %}

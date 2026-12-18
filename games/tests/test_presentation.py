@@ -140,6 +140,37 @@ class LocalPresentationTests(TestCase):
         self.assertNotContains(response, 'Related Demo Teams')
         self.assertRedirects(self.client.get("/favicon.ico"), "/static/games/favicon.svg", fetch_redirect_response=False)
 
+    def test_game_community_uses_public_identity_and_active_presentation_session(self):
+        self.seed_catalog()
+        selected = Game.objects.get(igdb_id=105)
+        game_path = f"/games/{selected.pk}/"
+        path = "/communities/game/105/"
+        self.assertEqual(self.client.get("/presentation" + path).status_code, 404)
+        self.sign_in()
+        with override_settings(GAMEHUB_PRESENTATION=False):
+            normal = self.client.get(game_path)
+            self.assertNotContains(normal, "/presentation/communities/")
+            self.assertContains(normal, f"/game-communities/{selected.pk}/")
+            self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertContains(self.client.get(game_path), "/presentation" + path)
+        self.assertRedirects(self.client.get("/presentation" + path), "/demo" + path, fetch_redirect_response=False)
+        self.assertContains(self.client.get("/demo/communities/"), "<h1>Game Communities</h1>")
+        self.assertContains(self.client.get("/demo/communities/?scope=all"), "Sofia Gaming")
+        page = self.client.get("/demo" + path)
+        self.assertContains(page, "Game 5")
+        self.assertNotContains(page, "Join Community")
+        self.assertContains(self.client.get("/sandbox" + path), "Join Community")
+        self.assertRedirects(self.client.get("/presentation" + path), "/sandbox" + path, fetch_redirect_response=False)
+        join = "/communities/c/game-igdb-105/actions/join/"
+        self.assertEqual(self.post("/demo" + join).status_code, 405)
+        self.assertEqual(self.client.post("/sandbox" + join).status_code, 403)
+        self.assertEqual(self.post("/sandbox" + join).status_code, 302)
+        self.assertContains(self.client.get("/sandbox" + path), "Leave Community")
+        self.assertNotContains(self.client.get("/demo" + path), "Leave Community")
+        self.assertContains(self.client.get("/demo/communities/game/999/"), "Community unavailable")
+        self.assertFalse(Community.objects.exists())
+        self.assertFalse(CommunityMembership.objects.exists())
+
     def test_single_login_read_only_views_separate_writes_and_logout(self):
         self.seed_catalog()
         IgdbGameMetadata.objects.filter(pk=100).update(similar_games=[100, 101, 101, 99999], total_rating=82)

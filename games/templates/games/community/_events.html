@@ -8,9 +8,11 @@
     <label>Period <select name="period">
         {% for key, label in periods %}<option value="{{ key }}"{% if period == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></label>
+    {% if not community.game_id %}
     <label>Game <select name="game"><option value="">All games</option>
         {% for game in filter_games %}<option value="{{ game.id }}"{% if game_filter == game.id %} selected{% endif %}>{{ game.title }}</option>{% endfor %}
     </select></label>
+    {% endif %}
     <button type="submit">Filter Events</button>
 </form>
 <div class="community-grid">
@@ -32,9 +34,11 @@
     <form action="{% url 'community:community_action' community.slug 'event' %}" method="post" class="community-form" data-community-action>
         {% csrf_token %}
         {{ event_form.as_p }}
+        {% if not community.game_id %}
         <datalist id="community-event-games">
             {% for game in event_game_choices %}<option value="{{ game.id }}">{{ game.title }}</option>{% endfor %}
         </datalist>
+        {% endif %}
         <button type="submit">Submit Demo Event</button>
     </form>
 </section>

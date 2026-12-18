@@ -1,0 +1,72 @@
+{% extends "games/base.html" %}
+{% load static %}
+{% block title %}{{ selected.title|default:"Game Communities" }} | GameHub{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups">{% endblock %}
+{% block content %}
+<section class="community-module">
+    <nav class="community-nav" aria-label="Game communities">
+        <a href="{% url 'game_groups' %}">Game Communities</a>
+        <a href="{% url 'game_groups' %}?scope=mine">My Communities</a>
+    </nav>
+    {% for message in messages %}<p role="status" class="community-messages">{{ message }}</p>{% endfor %}
+    {% if selected %}
+    <header class="community-hero game-community">
+        <div>
+            <h1>{{ selected.title }}</h1>
+            <div class="community-actions">
+                <a href="{% url 'game_detail' selected.pk %}">Game Details</a>
+                <form method="post">
+                    {% csrf_token %}
+                    {% if member %}<button name="action" value="leave">Leave Community</button>
+                    {% else %}<button name="action" value="join">Join Community</button>{% endif %}
+                </form>
+            </div>
+        </div>
+    </header>
+    <section class="community-panel">
+        <h2>Discussions</h2>
+        {% if member %}
+        <details {% if form.errors %}open{% endif %}>
+            <summary>Start a discussion</summary>
+            <form method="post" class="community-form">
+                {% csrf_token %}
+                {{ form.as_p }}
+                <button name="action" value="post">Submit for review</button>
+            </form>
+        </details>
+        {% else %}<p>Join to start a discussion.</p>{% endif %}
+        {% for post in posts %}
+        <article class="community-panel">
+            <h3 class="community-prose">{{ post.title }}</h3>
+            <small>{{ post.get_category_display }} · {{ post.created_at|date:"j M Y" }} · {{ post.get_moderation_status_display }}</small>
+            <p class="community-prose">{{ post.content }}</p>
+            {% if review and post.author_id != user.pk and post.moderation_status == "pending" %}
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="post_id" value="{{ post.pk }}">
+                <input type="hidden" name="revision" value="{{ post.updated_at.isoformat }}">
+                <button name="action" value="approve">Approve</button>
+                <button name="action" value="reject">Reject</button>
+            </form>
+            {% endif %}
+        </article>
+        {% empty %}<p class="community-subtle">No discussions yet.</p>{% endfor %}
+        {% include "games/community/_pagination.html" with result=posts %}
+    </section>
+    {% else %}
+    <h1>{% if mine %}My Communities{% else %}Game Communities{% endif %}</h1>
+    <form method="get" class="community-filters">
+        {% if mine %}<input type="hidden" name="scope" value="mine">{% endif %}
+        <label>Find a game <input type="search" name="q" maxlength="100" value="{{ search }}"></label>
+        <button>Search</button>
+    </form>
+    {% include "games/_group_cards.html" %}
+    <div data-group-footer>
+        <span role="status" aria-live="polite"></span>
+        {% if games.has_previous %}<a href="{{ games.previous_url }}">Previous</a>{% endif %}
+        {% if games.has_next %}<a href="{{ games.next_url }}" data-group-more>Load more communities</a>{% endif %}
+    </div>
+    <script defer src="{% static 'games/js/group-scroll.js' %}"></script>
+    {% endif %}
+</section>
+{% endblock %}

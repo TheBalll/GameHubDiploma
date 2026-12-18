@@ -5,9 +5,11 @@
     <label>Category <select name="category"><option value="">All categories</option>
         {% for value, label in categories %}<option value="{{ value }}"{% if value == category %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></label>
+    {% if not community.game_id %}
     <label>Linked game <select name="game"><option value="">All games</option>
         {% for game in filter_games %}<option value="{{ game.id }}"{% if game_filter == game.id %} selected{% endif %}>{{ game.title }}</option>{% endfor %}
     </select></label>
+    {% endif %}
     <button type="submit">Search</button>
 </form>
 <section class="community-panel">
@@ -22,6 +24,9 @@
 <section class="community-panel">
     <h2>Start a Discussion</h2>
     <p>Posts are reviewed before they appear in the community. Keep the discussion about games.</p>
+    {% if community.game_id %}
+    <p>Linked game · {{ community.game.title }}</p>
+    {% else %}
     <div class="community-starter">
         <h3>Discussion Starter</h3>
         <form method="get" class="community-filters" data-community-filter>
@@ -34,6 +39,7 @@
             <button type="button" data-starter-insert disabled>Use suggested question</button>
         {% elif starter_search %}<p>No matching catalog game.</p>{% endif %}
     </div>
+    {% endif %}
     <form method="post" action="{% url 'community:community_action' community.slug 'post' %}" class="community-form" data-community-action>
         {% csrf_token %}
         {{ post_form.as_p }}

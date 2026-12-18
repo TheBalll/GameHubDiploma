@@ -96,7 +96,10 @@ def _exchange(key, message):
 @never_cache
 @require_GET
 def continue_presentation(request, page):
-    if not presentation_allowed(request) or page not in {"friends/", "communities/", "teammates/"}:
+    allowed = page in {"friends/", "communities/", "teammates/"} or re.fullmatch(
+        r"communities/game/[1-9][0-9]{0,9}/", page
+    )
+    if not presentation_allowed(request) or not allowed:
         return HttpResponseNotFound()
     session = _session(request)
     with _lock:

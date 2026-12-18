@@ -25,6 +25,7 @@ from games.services.catalog_merge import CatalogMerge, merge_catalog_games
 from games.services.community_access import CommunityDemo, DemoAccount, database_identity, verified_demo_database
 from games.services.community_actions import StaleSubmission, change_membership, moderate_content, plan_to_play, save_post, write_community
 from games.services.community_references import MIGRATION, RELATED_DISCUSSIONS_MIGRATION
+from games.services.game_communities import seed_game_communities
 from games.services.community_discussions import related_discussions
 from games.services.community_recommendations import ranked_community_games
 
@@ -102,6 +103,98 @@ class CommunityTests(TestCase):
         self.client.force_login(self.outside)
         self.assertEqual(self.visit("catalog").status_code, 404)
         self.assertEqual(self.client.get(reverse("admin:games_community_changelist"), **HTML).status_code, 403)
+
+    def test_game_communities_are_canonical_private_and_idempotent(self):
+        alias = game("Steam version")
+        Game.objects.filter(pk=alias.pk).update(steam_id=440)
+        confirmed(440, self.first.igdb_id)
+        other = game(self.first.title, 99)
+        city = Community.objects.create(name="Older", slug="game-igdb-1", city_theme="Test", country_code="BG")
+        with self.assertRaises(ValueError):
+            seed_game_communities(None)
+        seed_game_communities(settings.COMMUNITY_DEMO)
+        seed_game_communities(settings.COMMUNITY_DEMO)
+        self.assertEqual(Community.objects.exclude(game=None).count(), 3)
+        self.assertFalse(Community.objects.filter(game=alias).exists())
+        row = Community.objects.get(game=self.first)
+        self.assertNotEqual(row.slug, city.slug)
+        self.assertNotEqual(row.pk, Community.objects.get(game=other).pk)
+        for selected in (self.first, alias):
+            html = self.client.get(reverse("game_detail", args=[selected.pk]), **HTML)
+            self.assertContains(html, url("detail", row.slug))
+        self.assertContains(self.visit("catalog", scope="games", q="Moon"), self.first.title)
+        self.assertNotContains(self.visit("catalog", scope="games"), self.community.name)
+        self.assertContains(self.visit("by_game", 1), "Join Community")
+        with self.assertRaises(ProtectedError):
+            self.first.delete()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Community.objects.create(name="Duplicate", slug="duplicate", game=self.first)
+        row.is_active = False
+        row.save(update_fields=["is_active"])
+        seed_game_communities(settings.COMMUNITY_DEMO)
+        self.assertContains(self.visit("by_game", 1), "Community unavailable")
+        self.assertEqual(self.visit("detail", row.slug).status_code, 404)
+        self.assertEqual(self.action("community_action", row.slug, "join").status_code, 404)
+        self.assertNotContains(self.client.get(reverse("game_detail", args=[alias.pk]), **HTML), "Game Community")
+
+    def test_game_community_post_scoping_and_moderation(self):
+        seed_game_communities(settings.COMMUNITY_DEMO)
+        row = Community.objects.get(game=self.first)
+        fields = {"title": "Strategy tips", "content": "What is a good starting strategy?", "category": "tips"}
+        self.assertEqual(self.action("community_action", row.slug, "post", **fields).status_code, 403)
+        self.assertEqual(self.action("community_action", row.slug, "join").status_code, 200)
+        self.assertNotContains(self.visit("discussions", row.slug), "Find a catalog game")
+        self.assertEqual(self.action("community_action", row.slug, "post", game_id=self.second.pk, **fields).status_code, 400)
+        self.assertEqual(self.action("community_action", row.slug, "post", **fields).status_code, 200)
+        post = CommunityPost.objects.get(community=row)
+        self.assertEqual((post.game_id, post.moderation_status), (self.first.pk, Moderation.PENDING))
+        self.assertNotContains(self.visit("detail", row.slug), post.title)
+        CommunityPost.objects.filter(pk=post.pk).update(moderation_status=Moderation.APPROVED)
+        self.assertContains(self.visit("detail", row.slug), post.title)
+        self.assertNotContains(self.visit("by_game", 2), post.title)
+        self.assertContains(self.visit("catalog", scope="mine"), self.first.title)
+        self.assertEqual(self.action("community_action", row.slug, "leave").status_code, 200)
+        self.assertNotContains(self.visit("catalog", scope="mine"), self.first.title)
+
+    def test_game_community_retains_city_sources_and_limits_event_game(self):
+        seed_game_communities(settings.COMMUNITY_DEMO)
+        row = Community.objects.get(game=self.first)
+        self.client.force_login(self.staff)
+        admin = self.client.get(reverse("admin:games_community_change", args=[row.pk]), **HTML)
+        self.assertContains(admin, self.first.title)
+        self.assertNotContains(admin, 'name="city_theme"')
+        CommunityPost.objects.filter(pk=self.post.pk).update(game=self.first)
+        self.client.force_login(self.organizer)
+        payload = {
+            "title": "Sample race", "description": "A demo tournament.", "category": "racing",
+            "scheduled_at": (timezone.now() + timedelta(days=2)).isoformat(),
+            "age_category": "all_ages", "supervision": "facilitated_demo",
+        }
+        self.assertEqual(self.action("community_action", row.slug, "event", game_id=self.second.pk, **payload).status_code, 400)
+        self.assertEqual(self.action("community_action", row.slug, "event", **payload).status_code, 200)
+        event = CommunityEvent.objects.get(community=row)
+        self.assertEqual((event.game, event.moderation_status), (self.first, Moderation.PENDING))
+        self.assertNotContains(self.visit("detail", row.slug), event.title)
+        self.assertEqual(self.action("community_action", "sofia", "event", game_id=self.first.pk, **payload).status_code, 200)
+        city_event = CommunityEvent.objects.get(community=self.community)
+        moderate_content(city_event, self.staff, Moderation.APPROVED, city_event.updated_at,
+                         event_state=CommunityEvent.State.SCHEDULED)
+        response = self.visit("detail", row.slug)
+        self.assertContains(response, url("event_detail", "sofia", city_event.pk))
+        self.assertContains(response, url("discussion", "sofia", self.post.pk))
+        Community.objects.filter(pk=self.community.pk).update(is_active=False)
+        response = self.visit("detail", row.slug)
+        self.assertNotContains(response, self.post.title)
+        self.assertNotContains(response, city_event.title)
+
+    def test_no_automatic_merge_of_existing_communities(self):
+        source = Game.objects.create(title="Separate catalog entry", steam_id=300, release_year=2023)
+        seed_game_communities(settings.COMMUNITY_DEMO)
+        confirmed(300, self.first.igdb_id)
+        pair = CatalogMerge(source.pk, self.first.pk, self.first.igdb_id, 300)
+        with self.assertRaises(CatalogConflict):
+            merge_catalog_games([pair], apply=True)
+        self.assertEqual(Community.objects.filter(game_id__in=[source.pk, self.first.pk]).count(), 2)
 
     def test_catalog_search_city_and_private_memberships(self):
         self.assertContains(self.visit("catalog", q="sofia", city="Sofia"), "Sofia Gaming")
@@ -478,6 +571,34 @@ class CommunitySchemaTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
 
+    def legacy_city(self):
+        apps = MigrationExecutor(connection).loader.project_state([("games", MIGRATION)]).apps
+        return apps.get_model("games", "Community").objects.create(
+            name="Sample", slug="sample", city_theme="Test", country_code="BG",
+        )
+
+    def test_game_community_upgrade_preserves_city_members_and_discussions(self):
+        self.addCleanup(self.restore_latest_schema)
+        self.migration("0024_demo_teammates")
+        city = self.legacy_city()
+        owner = User.objects.create_user(username="writer")
+        member = CommunityMembership.objects.create(community_id=city.pk, user=owner)
+        linked = game("Original", 711)
+        post = CommunityPost.objects.create(community_id=city.pk, author=owner, game=linked,
+                                            title="Existing", content="Original post.", category="tips")
+        game("Removable on 0024").delete()
+        self.migration("0025_game_communities")
+        current = Community.objects.get(pk=city.pk)
+        self.assertEqual((current.game_id, current.city_theme, current.country_code), (None, "Test", "BG"))
+        member.refresh_from_db()
+        post.refresh_from_db()
+        self.assertEqual((member.community_id, post.community_id, post.game_id), (city.pk, city.pk, linked.pk))
+        self.assertEqual(post.content, "Original post.")
+        self.assertEqual(Community.objects.count(), 1)
+        with connection.cursor() as cursor:
+            self.assertEqual(cursor.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+            self.assertFalse(cursor.execute("PRAGMA foreign_key_check").fetchall())
+
     def test_0021_legacy_deletes_still_work_and_migrated_foreign_keys_protect(self):
         self.addCleanup(self.restore_latest_schema)
         self.migration("0021_compatibility_sharing_settings")
@@ -490,8 +611,8 @@ class CommunitySchemaTests(TransactionTestCase):
         User.objects.create_user(username="deletable").delete()
         self.assertEqual(LibraryEntry.objects.get(pk=entry.pk).game_id, previous.pk)
         self.migration(MIGRATION)
-        community = Community.objects.create(name="Sample", slug="sample", city_theme="Test", country_code="BG")
-        membership = CommunityMembership.objects.create(community=community, user=legacy)
+        community = self.legacy_city()
+        membership = CommunityMembership.objects.create(community_id=community.pk, user=legacy)
         CommunityGameInterest.objects.create(membership=membership, game=previous)
         with self.assertRaises(ProtectedError):
             previous.delete()
@@ -500,7 +621,7 @@ class CommunitySchemaTests(TransactionTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             CommunityReport.objects.create(reporter=legacy, category="other")
         with self.assertRaises(IntegrityError), transaction.atomic():
-            CommunityMembership.objects.create(community=community, user=legacy)
+            CommunityMembership.objects.create(community_id=community.pk, user=legacy)
         self.assertEqual(Review.objects.filter(game=previous).count(), 1)
         self.assertTrue(LibraryEntry.objects.filter(user=legacy, game=previous).exists())
 
@@ -525,8 +646,8 @@ class CommunitySchemaTests(TransactionTestCase):
         self.assertTrue(all(model.objects.filter(game_id=old.target_id).exists() for model in (LibraryEntry, Review, SteamOwnedGame)))
         self.migration(MIGRATION)
         protected = pair(556, 778)
-        community = Community.objects.create(name="Sample", slug="sample", city_theme="Test", country_code="BG")
-        membership = CommunityMembership.objects.create(community=community, user=user)
+        community = self.legacy_city()
+        membership = CommunityMembership.objects.create(community_id=community.pk, user=user)
         CommunityGameInterest.objects.create(membership=membership, game_id=protected.source_id)
         with self.assertRaises(CatalogConflict):
             merge_catalog_games([protected], apply=True)
@@ -538,7 +659,7 @@ class CommunitySchemaTests(TransactionTestCase):
         self.migration(MIGRATION)
         old_models = MigrationExecutor(connection).loader.project_state([("games", MIGRATION)]).apps
         member = User.objects.create_user(username="writer")
-        community = Community.objects.create(name="Sample", slug="sample", city_theme="Test", country_code="BG")
+        community = self.legacy_city()
         post_id = old_models.get_model("games", "CommunityPost").objects.create(
             community_id=community.pk, author_id=member.pk, title="Legacy post", content="Text.", category="tips",
         ).pk

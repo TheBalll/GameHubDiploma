@@ -137,12 +137,22 @@ def validate_form(form):
     return form.cleaned_data
 
 
+def scoped_game(community, game_id):
+    selected = canonical_selection(game_id) if game_id else None
+    if community.game_id:
+        if selected and selected.pk != community.game_id:
+            raise InvalidInput("Use the game linked to this community.")
+        return community.game
+    return selected
+
+
 def save_post(community, user, data, post=None):
     membership_for(community, user.pk, required=True)
     form = PostForm(data, instance=post or CommunityPost(community=community, author=user))
-    if game_id := validate_form(form).get("game_id"):
+    game_id = validate_form(form).get("game_id")
+    if post is None:
         try:
-            form.instance.game = canonical_selection(game_id)
+            form.instance.game = scoped_game(community, game_id)
         except Http404:
             form.add_error("game_id", "Choose an available game from the local catalog.")
             raise FormErrors(form) from None
@@ -163,8 +173,7 @@ def submit_event(community, user, data):
     cleaned = validate_form(form)
     if cleaned["scheduled_at"] <= timezone.now():
         raise InvalidInput("Choose a future date for the demo event.")
-    if game_id := cleaned["game_id"]:
-        event.game = canonical_selection(game_id)
+    event.game = scoped_game(community, cleaned["game_id"])
     event.save()
 
 

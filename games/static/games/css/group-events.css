@@ -25,3 +25,16 @@
 #events .ge-cancel button { background: #833147; }
 #events :focus-visible { outline: 2px solid #cabbff; outline-offset: 3px; }
 .ge-card:target { scroll-margin-top: 100px; outline: 2px solid #b29aff; outline-offset: 3px; }
+
+#events .ge-types { display: flex; padding: 4px; background: #101623; border-radius: 11px; margin-top: 12px; }
+#events .ge-types label { margin: 0; flex: 1; position: relative; }
+#events .ge-types input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#events .ge-types span { display: block; padding: 8px; border-radius: 8px; text-align: center; cursor: pointer; color: #b7c1db; }
+#events .ge-types input:checked + span { background: #393059; color: #f0ebff; font-weight: 600; }
+#events .ge-types input:focus-visible + span { outline: 2px solid #cabbff; }
+#events .ge-options { margin: 12px 0 6px; }
+#events .ge-create[open] > summary { background: transparent; padding: 0; text-align: left; }
+#events .ge-create[open] > summary::after { content: "−"; float: right; }
+#events .ge-create [data-settings] { display: block; font-size: 12px; }
+#events .ge-create :is(input,textarea)::placeholder { color: #99a5bc; }
+#events .ge-create textarea { display: block; }

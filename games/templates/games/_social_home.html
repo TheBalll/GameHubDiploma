@@ -48,9 +48,9 @@
         {% endif %}
         </div>
         <div>
-        {% if social.events or social.mine %}
+
         <section>
-            <h3>Upcoming events</h3>
+            <div class="sh-row"><h3>Upcoming events</h3><a href="{% url 'game_groups' %}?scope=activities">View all →</a></div>
             {% timezone "Europe/Sofia" %}
             {% for event in social.events %}
             <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
@@ -58,10 +58,9 @@
                 <div><small>{{ event.game.title }}</small><strong>{{ event.title }}</strong>
                     <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
             </a>
-            {% empty %}<p>No upcoming activities in your communities.</p>{% endfor %}
+            {% empty %}<p>No upcoming activities{% if social.mine %} in your communities{% endif %}.</p>{% endfor %}
             {% endtimezone %}
         </section>
-        {% endif %}
         <section>
             <div class="sh-row"><h3>Friends activity</h3><a href="{% url 'my_friends' %}">Friends →</a></div>
             {% for review in social.friends %}

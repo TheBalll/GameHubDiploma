@@ -35,6 +35,20 @@ class GroupEventsTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.data).status_code, 302)
         return CommunityEvent.objects.get()
 
+    def test_compact_activity(self):
+        data = dict(action="create_event", compact="1", kind="challenge",
+                    scheduled_at=self.data["scheduled_at"], title="Basic tools", description="Solve a puzzle")
+        self.assertEqual(self.client.post(self.url, {**data, "description": "x"*201}).status_code, 400)
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        event = CommunityEvent.objects.get()
+        self.assertEqual(event.challenge_goal, "Solve a puzzle")
+        self.assertEqual((event.category, event.age_category, event.supervision),
+                         ("video", "all_ages", "moderated_online"))
+        self.assertContains(self.client.get(self.url), "Solve a puzzle", count=1)
+        data.update(kind="event", category="strategy", title="Game night")
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self.assertEqual(CommunityEvent.objects.get(title="Game night").challenge_goal, "")
+
     def test_publication_and_retries(self):
         event = self.create()
         self.assertEqual(event.scheduled_at, self.date)
@@ -45,7 +59,7 @@ class GroupEventsTests(TestCase):
         page = self.client.get(self.url)
         self.assertContains(page, "Strategy workshop")
         self.assertContains(page, "16:30")
-        self.assertNotContains(page, "Create event")
+        self.assertNotContains(page, "Create activity")
         self.assertNotContains(page, "Cancel event")
 
     def test_permissions(self):
@@ -95,10 +109,10 @@ class GroupEventsTests(TestCase):
         admin = User.objects.create_superuser(username="admin")
         CommunityMembership.objects.create(community=self.row, user=admin)
         CommunityMembership.objects.filter(user=admin).update(joined_at=timezone.now()-timedelta(days=2))
-        self.assertContains(self.client.get(self.url), "Create event")
+        self.assertContains(self.client.get(self.url), "Create activity")
         event = self.create()
         self.client.force_login(admin)
-        self.assertNotContains(self.client.get(self.url), "Create event")
+        self.assertNotContains(self.client.get(self.url), "Create activity")
         self.assertEqual(self.client.post(self.url, self.data).status_code, 403)
         self.assertEqual(self.client.post(self.url, dict(action="cancel_event", event_id=event.pk,
                          revision=event.updated_at.isoformat())).status_code, 403)
@@ -111,7 +125,7 @@ class GroupEventsTests(TestCase):
         self.assertEqual(self.client.post(self.url, cancel).status_code, 403)
         self.assertEqual(self.client.post(self.url, {**self.data, "title": "New"}).status_code, 403)
         self.client.force_login(self.reader)
-        self.assertNotContains(self.client.get(self.url), "Create event")
+        self.assertNotContains(self.client.get(self.url), "Create activity")
         self.assertTrue(self.client.get(self.url).context["can_claim"])
         self.assertEqual(self.client.post(self.url, {**self.data, "action":"claim", "title":"Fresh start",
                          "agree":"on", "welcome":"Welcome to the workshop!"}).status_code, 302)
@@ -128,7 +142,7 @@ class GroupEventsTests(TestCase):
         for user in (self.reader, self.leader):
             CommunityMembership.objects.create(community=row, user=user)
         url = reverse("game_group", args=[other.pk])
-        self.assertNotContains(self.client.get(url), "Create event")
+        self.assertNotContains(self.client.get(url), "Create activity")
         self.assertEqual(self.client.post(url, {**self.data, "is_leader": "1",
                          "user_id": self.reader.pk, "game_id": self.game.pk}).status_code, 403)
         self.client.force_login(self.reader)
@@ -147,10 +161,51 @@ class GroupEventsTests(TestCase):
     def test_first_join_and_csrf(self):
         game = Game.objects.create(title="Fresh", release_year=2024)
         url = reverse("game_group", args=[game.pk])
-        self.assertNotContains(self.client.get(url), "Create event")
+        self.assertNotContains(self.client.get(url), "Create activity")
         self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 302)
         self.assertTrue(self.client.get(url).context["can_claim"])
         guarded = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
         guarded.force_login(self.leader)
         self.assertEqual(guarded.post(url, self.data).status_code, 403)
         self.assertFalse(CommunityEvent.objects.exists())
+
+@override_settings(DEBUG=True, GAMEHUB_PRESENTATION=False)
+class ActivityIndexTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.user = User.objects.create_user(username="visitor")
+        self.client.force_login(self.user)
+        self.game = Game.objects.create(title="Garden", release_year=2025)
+        self.group = Community.objects.create(game=self.game, name="Garden", slug="garden")
+        self.index = reverse("game_groups") + "?scope=activities"
+        self.event = CommunityEvent.objects.create(community=self.group, game=self.game,
+            organizer=self.user, scheduled_at=timezone.now()+timedelta(days=2),
+            moderation_status="approved", title="Team puzzle", description="Solve a puzzle",
+            category="strategy", age_category="all_ages", supervision="moderated_online")
+        self.draft = reverse("game_group", args=[self.game.pk])+f"?discuss={self.event.pk}"
+
+    def test_filters_and_drafts(self):
+        self.assertContains(self.client.get(self.index+"&q=Garden&kind=event"), "Team puzzle")
+        self.assertNotContains(self.client.get(self.index+"&mine=1"), "Team puzzle")
+        self.assertNotContains(self.client.get(self.index+"&kind=challenge"), "Team puzzle")
+        self.assertNotContains(self.client.get(self.draft), 'class="gh-compose" open')
+        CommunityMembership.objects.create(community=self.group,user=self.user)
+        self.assertContains(self.client.get(self.index+"&mine=1"), "Team puzzle")
+        self.assertContains(self.client.get(self.draft), 'value="Team puzzle"')
+        self.event.challenge_goal = "Win a round"
+        self.event.save()
+        self.assertContains(self.client.get(self.index+"&kind=challenge"), "Win a round")
+
+    def test_unavailable(self):
+        CommunityMembership.objects.create(community=self.group,user=self.user)
+        for changes in ({"event_status":"cancelled"}, {"moderation_status":"pending"},
+                        {"removed_at":timezone.now()}, {"scheduled_at":timezone.now()-timedelta(days=1)}):
+            CommunityEvent.objects.filter(pk=self.event.pk).update(**changes)
+            self.assertNotContains(self.client.get(self.index), "Team puzzle")
+            self.assertNotContains(self.client.get(self.draft), 'class="gh-compose" open')
+            self.event.save()
+        self.group.is_active=False
+        self.group.save()
+        self.assertNotContains(self.client.get(self.index), "Team puzzle")
+        self.client.logout()
+        self.assertEqual(self.client.get(self.index).status_code,404)

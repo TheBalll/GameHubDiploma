@@ -1,16 +1,30 @@
 (() => {
     function configure(form) {
-        const {kind, challenge_goal: goal, scheduled_at: date} = form.elements;
+        const {kind, description, scheduled_at: date, title, age_category, supervision} = form.elements;
+        const publish = form.querySelector('[value="create_event"]');
+        const originalLimit = description.maxLength;
         function update() {
             const challenge = kind.value === "challenge";
-            goal.required = challenge;
-            goal.disabled = !challenge;
-            const wrapper = goal.closest(".ld-challenge_goal");
-            if (wrapper) wrapper.hidden = !challenge;
-            else goal.hidden = goal.labels[0].hidden = !challenge;
-            date.labels[0].textContent = challenge ? "Challenge deadline:" : "Scheduled for:";
+            title.placeholder = challenge ? "Starter gear challenge" : "Co-op game night";
+            date.labels[0].textContent = challenge ? "Deadline" : "Date & time";
+            description.labels[0].textContent = challenge ? "Goal · up to 200 characters" : "Description";
+            description.placeholder = challenge ? "What should players achieve?" : "What will you do together?";
+            if (challenge) description.maxLength = 200;
+            else if (originalLimit >= 0) description.maxLength = originalLimit;
+            else description.removeAttribute("maxlength");
+            description.setCustomValidity(challenge && description.value.length > 200
+                ? "Shorten your goal to 200 characters." : "");
+            publish.textContent = challenge ? "Publish challenge" : "Publish event";
+            form.querySelector("[data-settings]").textContent =
+                [age_category, supervision].map(select => select.selectedOptions[0]?.text).join(" · ");
         }
-        kind.addEventListener("change", update);
+        form.addEventListener("change", update);
+        description.addEventListener("input", update);
+        form.addEventListener("invalid", event => {
+            const options = event.target.closest(".ge-options");
+            if (options) options.open = true;
+        }, true);
+        window.addEventListener("pageshow", update);
         update();
     }
     document.querySelectorAll(".ge-create form").forEach(configure);

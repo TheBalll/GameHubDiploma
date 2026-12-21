@@ -29,6 +29,8 @@ class ActivityForm(EventForm):
     def __init__(self, *args, **kwargs):
         # The discussion form on the same page also has title and category fields.
         super().__init__(*args, auto_id="activity_%s", **kwargs)
+        self.initial.update(category="video", age_category="all_ages", supervision="moderated_online")
+        self.fields["description"].widget.attrs["rows"] = 3
 
     def clean(self):
         data = super().clean()
@@ -90,6 +92,13 @@ def change_event(row, game, user, data):
     if action not in ("claim", "create_event"):
         raise PermissionDenied
     event = CommunityEvent(community=row, game=game, organizer=user, moderation_status=Moderation.APPROVED)
+    if action == "create_event" and data.get("compact") == "1":
+        data = data.copy()
+        data.setdefault("category", "video")
+        data.setdefault("age_category", "all_ages")
+        data.setdefault("supervision", "moderated_online")
+        if data.get("kind") == "challenge":
+            data["challenge_goal"] = data.get("description", "").strip()
     with timezone.override(SOFIA):
         form = (ClaimForm if action == "claim" else ActivityForm)(data, instance=event)
         if not form.is_valid():

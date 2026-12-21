@@ -200,7 +200,10 @@
             } else {
                 const url = new URL(location.href);
                 url.searchParams.delete("page");
-                if (action === "post") url.searchParams.set("sort", "latest");
+                if (action === "post") {
+                    url.searchParams.delete("discuss");
+                    url.searchParams.set("sort", "latest");
+                }
                 if (board.dataset.topic && !body.has("comment_id") && ["edit", "remove", "uphold", "hide_spam"].includes(action)) {
                     url.searchParams.delete("topic");
                 }

@@ -5,14 +5,29 @@
     <p class="ge-note">Supervised examples · Sofia time</p>
     {% if event_form %}
     <details class="ge-create" {% if event_form.is_bound %}open{% endif %}>
-        <summary>+ Create event or challenge</summary>
+        <summary>Create activity</summary>
         <form method="post" action="{% url 'game_group' selected.pk %}#events">
             {% csrf_token %}
             {{ event_form.non_field_errors }}
-            {% for field in event_form %}
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}{{ field.errors }}
-            {% endfor %}
+            <input type="hidden" name="compact" value="1">
+            <div class="ge-types" role="group" aria-label="Activity type">
+                <label><input type="radio" name="kind" value="event" {% if event_form.kind.value != "challenge" %}checked{% endif %}><span>Event</span></label>
+                <label><input type="radio" name="kind" value="challenge" {% if event_form.kind.value == "challenge" %}checked{% endif %}><span>Challenge</span></label>
+            </div>
+            {{ event_form.kind.errors }}
+            <label for="activity_title">Title</label>
+            {{ event_form.title }}{{ event_form.title.errors }}
+            <label for="activity_scheduled_at">Date &amp; time</label>
+            {{ event_form.scheduled_at }}{{ event_form.scheduled_at.errors }}
+            <label for="activity_description">Description or goal</label>
+            {{ event_form.description }}{{ event_form.description.errors }}{{ event_form.challenge_goal.errors }}
+            <details class="ge-options" {% if event_form.category.errors or event_form.age_category.errors or event_form.supervision.errors %}open{% endif %}>
+                <summary>More options</summary>
+                {{ event_form.category.label_tag }}{{ event_form.category }}{{ event_form.category.errors }}
+                {{ event_form.age_category.label_tag }}{{ event_form.age_category }}{{ event_form.age_category.errors }}
+                {{ event_form.supervision.label_tag }}{{ event_form.supervision }}{{ event_form.supervision.errors }}
+            </details>
+            <small data-settings></small>
             <button name="action" value="create_event">Publish activity</button>
         </form>
     </details>
@@ -28,8 +43,11 @@
             <details{% if request.GET.activity == event.pk|stringformat:"s" %} open{% endif %}>
                 <summary>{% if event.challenge_goal %}Challenge details{% else %}Event details{% endif %}</summary>
                 {% if event.challenge_goal %}<p><b>Goal</b> · {{ event.challenge_goal }}</p>{% endif %}
-                <p>{{ event.description|linebreaksbr }}</p>
+                {% if event.description != event.challenge_goal %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
                 <small>{{ event.get_supervision_display }} · {{ event.get_age_category_display }}</small>
+                {% if member %}
+                <a class="activity-start" href="{% url 'game_group' selected.pk %}?discuss={{ event.pk }}#discussions">Start a discussion →</a>
+                {% endif %}
                 {% if can_cancel %}
                 <details class="ge-cancel">
                     <summary>Cancel {% if event.challenge_goal %}challenge{% else %}event{% endif %}</summary>

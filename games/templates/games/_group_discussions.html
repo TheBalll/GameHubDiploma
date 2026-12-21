@@ -25,7 +25,7 @@
     {% else %}
         <h2>Discussions</h2>
         {% if member %}
-        <details class="gh-compose">
+        <details class="gh-compose"{% if activity_draft %} open{% endif %}>
             <summary>Start a discussion</summary>
             <form method="post" class="community-form" data-compose>
                 {% csrf_token %}{{ form.as_p }}

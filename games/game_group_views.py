@@ -34,7 +34,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from django.core.exceptions import ValidationError
 from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
-from .community_models import LeadershipNotice
+from .community_models import LeadershipNotice, CommunityEvent
 from .services.group_suggestions import suggest_groups
 from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
@@ -89,9 +89,35 @@ def community_overview(games):
         game.banner = visible_game_cover(game.background_image, False)
 
 
+def activity_index(request):
+    term = search_term(request)
+    kind = request.GET.get("kind")
+    mine = request.GET.get("mine") == "1"
+    events = CommunityEvent.objects.filter(
+        community__is_active=True, community__game_id=F("game_id"),
+        game__in=eligible_games(), removed_at=None, moderation_status=Moderation.APPROVED,
+        event_status=CommunityEvent.State.SCHEDULED, scheduled_at__gt=timezone.now(),
+    ).select_related("game").order_by("scheduled_at", "pk")
+    if mine:
+        memberships = CommunityMembership.objects.filter(user=request.user)
+        events = events.filter(community_id__in=memberships.values("community_id"))
+    if kind == "challenge":
+        events = events.exclude(challenge_goal="")
+    elif kind == "event":
+        events = events.filter(challenge_goal="")
+    if term:
+        events = events.filter(Q(title__icontains=term) | Q(game__title__icontains=term))
+    return render(request, "games/game_groups.html", {
+        "activity_index": True, "activities": page(request, events),
+        "activity_mine": mine, "kind": kind, "search": term,
+    })
+
+
 @local_only
 @require_GET
 def groups(request):
+    if request.GET.get("scope") == "activities":
+        return activity_index(request)
     mine = request.GET.get("scope") == "mine"
     term = search_term(request)
     source = eligible_games().only(
@@ -241,11 +267,19 @@ def group(request, game_id):
         if len(links) == 1:
             game.banner_app_id = next(iter(links))
     context = discussions(row, game, request.user, request.GET, lambda items: page(request, items))
+    context_events = event_context(row, game, request.user, member, event_form)
+    draft = request.GET.get("discuss", "")
+    if member and request.method == "GET" and draft.isascii() and draft.isdigit() and len(draft) <= 19:
+        activity = next((e for e in context_events["upcoming_events"] if e.pk == int(draft)), None)
+        if activity:
+            form.initial.update(title=activity.title, category="discussions")
+            form.fields["content"].widget.attrs["autofocus"] = True
+            context["activity_draft"] = True
     if isinstance(event_form, RulesForm):
         context["rules_form"] = event_form
     return render(request, "games/game_groups.html", {
         "selected": game, "member": member, "form": form,
-        **event_context(row, game, request.user, member, event_form), **context,
+        **context_events, **context,
     }, status=400 if event_form is not None else 200)
 
 

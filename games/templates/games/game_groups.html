@@ -1,21 +1,24 @@
 {% extends "games/base.html" %}
 {% load static %}
-{% block title %}{{ selected.title|default:"Game Communities" }} | GameHub{% endblock %}
+{% block title %}{% if activity_index %}Events &amp; Challenges{% else %}{{ selected.title|default:"Game Communities" }}{% endif %} | GameHub{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/leadership.css' %}?v=451">
-<script defer src="{% static 'games/js/leadership.js' %}?v=451"></script>
-<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=46">
+<script defer src="{% static 'games/js/leadership.js' %}?v=compact2"></script>
+<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=activities1">
 <script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
-{% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}?v=5">
-<script defer src="{% static 'games/js/group-discussions.js' %}?v=avatars1"></script>
-<link rel="stylesheet" href="{% static 'games/css/group-discussions.css' %}?v=avatars1">{% endif %}{% endblock %}
+{% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}?v=compact2">
+<script defer src="{% static 'games/js/group-discussions.js' %}?v=activities1"></script>
+<link rel="stylesheet" href="{% static 'games/css/group-discussions.css' %}?v=activities1">{% endif %}{% endblock %}
 {% block content %}
 <section class="community-module gh-groups">
     <nav class="community-nav" aria-label="Game communities">
-        <a href="{% url 'game_groups' %}"{% if not mine and not selected %} aria-current="page"{% endif %}>Game Communities</a>
+        <a href="{% url 'game_groups' %}"{% if not mine and not selected and not activity_index %} aria-current="page"{% endif %}>Game Communities</a>
         <a href="{% url 'game_groups' %}?scope=mine"{% if mine %} aria-current="page"{% endif %}>My Communities</a>
+        <a href="{% url 'game_groups' %}?scope=activities"{% if activity_index %} aria-current="page"{% endif %}>Events &amp; Challenges</a>
     </nav>
     {% for message in messages %}<p role="status" class="community-messages">{{ message }}</p>{% endfor %}
-    {% if selected %}
+    {% if activity_index %}
+    {% include "games/_activity_index.html" %}
+    {% elif selected %}
     <header class="gh-group-hero">
         <span class="gh-banner-frame" {% if selected.igdb_id %}data-art-url="{% url 'group_art' selected.pk %}"{% endif %} aria-hidden="true">
         {% if selected.banner_app_id %}

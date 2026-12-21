@@ -1,0 +1,34 @@
+{% load tz %}
+<h1>Events &amp; Challenges</h1>
+<p class="activity-note">Upcoming supervised examples · Sofia time</p>
+<form class="community-filters activity-filters" method="get">
+    <input type="hidden" name="scope" value="activities">
+    <input type="search" name="q" value="{{ search }}" maxlength="100" placeholder="Search games or activities" aria-label="Game or activity">
+    <select name="kind" aria-label="Activity type">
+        <option value="">All activities</option>
+        <option value="event"{% if kind == "event" %} selected{% endif %}>Events</option>
+        <option value="challenge"{% if kind == "challenge" %} selected{% endif %}>Challenges</option>
+    </select>
+    <label><input type="checkbox" name="mine" value="1"{% if activity_mine %} checked{% endif %}> My communities</label>
+    <button>Apply</button>
+    {% if search or kind or activity_mine %}<a href="?scope=activities">Reset</a>{% endif %}
+</form>
+{% timezone "Europe/Sofia" %}
+{% for event in activities %}
+<a class="activity-link" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
+    <time datetime="{{ event.scheduled_at|date:'c' }}"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</time>
+    <div>
+        <small>{{ event.game.title }} · {% if event.challenge_goal %}Challenge deadline{% else %}Event{% endif %} · {{ event.scheduled_at|date:"D, H:i" }}</small>
+        <h2>{{ event.title }}</h2>
+        <p>{{ event.challenge_goal|default:event.description|truncatechars:110 }}</p>
+    </div>
+    <span>View details →</span>
+</a>
+{% empty %}
+<p class="community-empty">No upcoming activities found. <a href="{% url 'game_groups' %}">Explore communities</a></p>
+{% endfor %}
+{% endtimezone %}
+<nav class="community-nav" aria-label="Activity pages">
+    {% if activities.has_previous %}<a href="{{ activities.previous_url }}">Previous</a>{% endif %}
+    {% if activities.has_next %}<a href="{{ activities.next_url }}">More activities →</a>{% endif %}
+</nav>

@@ -33,6 +33,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from django.core.exceptions import ValidationError
+from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
 from .services.community_actions import FormErrors
 from .community_forms import PostForm
@@ -135,6 +136,8 @@ def change(request, game):
         return change_membership(row, user, action)
     if action == "post":
         return save_post(row, user, request.POST, publish=True)
+    if action in ("create_event", "cancel_event"):
+        return change_event(row, game, user, request.POST)
     return act(row, game, user, request.POST)
 
 
@@ -159,7 +162,18 @@ def group(request, game_id):
         raise PermissionDenied
     form = PostForm(request.POST if request.POST.get("action") == "post" else None)
     form.fields.pop("game_id")
-    if request.method == "POST":
+    event_form = None
+    if request.method == "POST" and request.POST.get("action") in ("create_event", "cancel_event"):
+        try:
+            message = write_community(lambda: change(request, game))
+        except InvalidEvent as error:
+            event_form = error.form
+        except StaleSubmission as error:
+            return HttpResponse(str(error), status=409, content_type="text/plain")
+        else:
+            messages.success(request, message)
+            return redirect(request.path + "#events")
+    elif request.method == "POST":
         if request.POST.get("action") in ("comment", "post") and not member:
             raise PermissionDenied
         try:
@@ -191,7 +205,8 @@ def group(request, game_id):
     context = discussions(row, game, request.user, request.GET, lambda items: page(request, items))
     return render(request, "games/game_groups.html", {
         "selected": game, "member": member, "form": form, **context,
-    })
+        **event_context(row, game, request.user, member, event_form),
+    }, status=400 if event_form is not None else 200)
 
 
 def steam_target(app_id):

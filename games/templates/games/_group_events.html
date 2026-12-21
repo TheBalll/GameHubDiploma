@@ -1,0 +1,58 @@
+{% load tz %}
+{% timezone "Europe/Sofia" %}
+<section id="events" class="community-panel">
+    <div class="ge-heading"><h2>Events</h2><span>{{ upcoming_events|length }} upcoming</span></div>
+    <p class="ge-note">Supervised examples · Sofia time</p>
+    {% if event_form %}
+    <details class="ge-create" {% if event_form.is_bound %}open{% endif %}>
+        <summary>+ Create event</summary>
+        <form method="post" action="{% url 'game_group' selected.pk %}#events">
+            {% csrf_token %}
+            {{ event_form.non_field_errors }}
+            {% for field in event_form %}
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}{{ field.errors }}
+            {% endfor %}
+            <button name="action" value="create_event">Publish event</button>
+        </form>
+    </details>
+    {% endif %}
+    {% for event in upcoming_events %}
+        <article class="ge-card">
+            <div class="ge-date"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</div>
+            <div>
+                <small>{{ event.get_category_display }}</small>
+                <h3>{{ event.title }}</h3>
+                <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"D, j M Y · H:i" }}</time>
+            </div>
+            <details>
+                <summary>Event details</summary>
+                <p>{{ event.description|linebreaksbr }}</p>
+                <small>{{ event.get_supervision_display }} · {{ event.get_age_category_display }}</small>
+                {% if can_cancel %}
+                <details class="ge-cancel">
+                    <summary>Cancel event</summary>
+                    <form method="post" action="{% url 'game_group' selected.pk %}#events">
+                        {% csrf_token %}
+                        <input type="hidden" name="event_id" value="{{ event.pk }}">
+                        <input type="hidden" name="revision" value="{{ event.updated_at.isoformat }}">
+                        <button name="action" value="cancel_event">Confirm cancellation</button>
+                    </form>
+                </details>
+                {% endif %}
+            </details>
+        </article>
+    {% empty %}
+        <p class="ge-empty">No upcoming events for {{ selected.title }} yet.</p>
+    {% endfor %}
+    {% if past_events %}
+    <details class="ge-history">
+        <summary>Past &amp; cancelled ({{ past_events|length }})</summary>
+        {% for event in past_events %}
+            <h3>{{ event.title }}</h3>
+            <small>{{ event.scheduled_at|date:"j M Y · H:i" }} · {% if event.event_status == "scheduled" %}Past{% else %}{{ event.get_event_status_display }}{% endif %}</small>
+        {% endfor %}
+    </details>
+    {% endif %}
+</section>
+{% endtimezone %}

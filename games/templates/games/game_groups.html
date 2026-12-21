@@ -3,7 +3,8 @@
 {% block title %}{{ selected.title|default:"Game Communities" }} | GameHub{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=424">
 <script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
-{% if selected %}<script defer src="{% static 'games/js/group-discussions.js' %}?v=3"></script>
+{% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}">
+<script defer src="{% static 'games/js/group-discussions.js' %}?v=3"></script>
 <link rel="stylesheet" href="{% static 'games/css/group-discussions.css' %}?v=3">{% endif %}{% endblock %}
 {% block content %}
 <section class="community-module gh-groups">
@@ -38,7 +39,7 @@
         </div>
     </header>
     <nav class="community-nav" aria-label="On this page">
-        <a href="#overview">Overview</a><a href="#discussions">Discussions</a>
+        <a href="#overview">Overview</a><a href="#discussions">Discussions</a><a href="#events">Events</a>
     </nav>
     <div class="gh-group-columns">
     <div>
@@ -52,6 +53,7 @@
     <div role="status" id="discussion-status"></div>
     {% include "games/_group_discussions.html" %}
     </div>
+    <aside class="gh-group-side">
     <section class="community-panel gh-activity">
         <span class="gh-eyebrow">Community activity</span>
         <strong>{{ selected.activity.recent }}</strong>
@@ -59,6 +61,8 @@
         {% if selected.activity.latest %}<small>Latest discussion · {{ selected.activity.latest|date:"j M Y" }}</small>
         {% endif %}
     </section>
+    {% include "games/_group_events.html" %}
+    </aside>
     </div>
     {% else %}
     <h1>{% if mine %}My Communities{% else %}Game Communities{% endif %}</h1>

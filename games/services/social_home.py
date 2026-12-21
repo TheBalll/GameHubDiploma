@@ -1,0 +1,71 @@
+"""Home cards for signed-in players in the local community experience."""
+from datetime import timedelta
+
+from django.db.models import F, Q
+from django.utils import timezone
+
+from games.community_models import Community, CommunityEvent, CommunityMembership, CommunityPost, LeadershipNotice, Moderation
+from games.models import CompatibilityBlock, FriendRequest, Review
+from .community_access import local_game_access
+from .community_catalog import canonical_games, eligible_games
+from .community_references import community_tables
+from .compatibility_access import sharing_state
+from .group_suggestions import suggest_groups
+
+
+def friend_activity(user, games):
+    links = FriendRequest.objects.filter(
+        Q(sender=user) | Q(receiver=user), status=FriendRequest.Status.ACCEPTED,
+        sender__is_active=True, receiver__is_active=True,
+    )
+    friends = {b if a == user.pk else a: pk for a, b, pk in
+               links.values_list("sender_id", "receiver_id", "pk")}
+    for a, b in CompatibilityBlock.objects.filter(
+        Q(blocker=user) | Q(blocked=user)
+    ).values_list("blocker_id", "blocked_id"):
+        friends.pop(b if a == user.pk else a, None)
+    if not friends:
+        return []
+    reviews = list(Review.objects.filter(
+        user_id__in=friends.keys(), game_id__in=games, created_at__lte=timezone.now(),
+    ).select_related("user", "game").order_by("-created_at", "-pk")[:3])
+    liked = set(Review.objects.filter(
+        user=user, rating__gte=7, game_id__in=[r.game_id for r in reviews],
+    ).values_list("game_id", flat=True))
+    for review in reviews:
+        if review.rating >= 7 and review.game_id in liked:
+            link = links.filter(pk=friends[review.user_id]).first()
+            review.shared = bool(link and sharing_state(link, user.pk)["allowed"])
+    return reviews
+
+
+def social_home(request):
+    if not local_game_access(request) or LeadershipNotice._meta.db_table not in community_tables("default"):
+        return None
+    user = request.user
+    source = eligible_games().only("id", "title", "genre", "steam_id", "igdb_id")
+    hidden = set(Community.objects.filter(is_active=False).values_list("game_id", flat=True))
+    entries = canonical_games(source.order_by("title", "pk")).values()
+    games = {g.pk: g for g, _ in entries if g.pk not in hidden and g.title.strip()}
+    joined = list(CommunityMembership.objects.filter(
+        user=user, community__is_active=True, community__game_id__in=games.keys(),
+    ).order_by("-pk").values_list("community__game_id", flat=True))
+    memberships = set(joined)
+    ranked = suggest_groups(user, list(games.values()), memberships, {g.pk: i for g, i in entries})
+    picks = [g for g in ranked[:2] if getattr(g, "suggestion", None)]
+    now = timezone.now()
+    visible = dict(community__game_id=F("game_id"), community__is_active=True,
+                   removed_at=None, moderation_status=Moderation.APPROVED)
+    posts = CommunityPost.objects.filter(
+        **visible, game_id__in=memberships, created_at__lte=now,
+    ).select_related("game").order_by("-created_at", "-pk")
+    events = CommunityEvent.objects.filter(
+        **visible, game_id__in=memberships or games.keys(), scheduled_at__gt=now,
+        event_status=CommunityEvent.State.SCHEDULED,
+    ).select_related("game").order_by("scheduled_at", "pk")
+    return {
+        "minute_ago": now - timedelta(minutes=1),
+        "mine": [games[pk] for pk in joined[:4]], "count": len(joined),
+        "posts": list(posts[:3]), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),
+        "events": list(events[:3]), "picks": picks, "friends": friend_activity(user, games.keys()),
+    }

@@ -55,8 +55,10 @@ from django.db import OperationalError, transaction
 from django.views.decorators.cache import never_cache
 from django.views.decorators.vary import vary_on_headers
 from random import randrange
+from .services.social_home import social_home
 
 
+@never_cache
 def home(request):
     # Select a random featured game with an image
     featured_games = (
@@ -96,6 +98,7 @@ def home(request):
     )
 
     context = {
+        "social": social_home(request),
         "featured_game": featured_game,
         "discover_games": discover_games,
         "community_picks": community_picks,

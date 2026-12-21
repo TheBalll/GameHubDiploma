@@ -18,14 +18,14 @@
     </details>
     {% endif %}
     {% for event in upcoming_events %}
-        <article class="ge-card">
+        <article class="ge-card" id="activity-{{ event.pk }}">
             <div class="ge-date"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</div>
             <div>
                 <small>{% if event.challenge_goal %}Challenge · {% endif %}{{ event.get_category_display }}</small>
                 <h3>{{ event.title }}</h3>
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"D, j M Y · H:i" }}</time>
             </div>
-            <details>
+            <details{% if request.GET.activity == event.pk|stringformat:"s" %} open{% endif %}>
                 <summary>{% if event.challenge_goal %}Challenge details{% else %}Event details{% endif %}</summary>
                 {% if event.challenge_goal %}<p><b>Goal</b> · {{ event.challenge_goal }}</p>{% endif %}
                 <p>{{ event.description|linebreaksbr }}</p>

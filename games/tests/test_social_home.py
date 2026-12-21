@@ -1,0 +1,82 @@
+from datetime import timedelta
+
+from django.contrib.auth.models import User
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from games.models import (Community, CommunityEvent, CommunityMembership, CommunityPost,
+                          CompatibilityBlock, FriendRequest, Game, Review, UserProfile)
+
+
+@override_settings(DEBUG=True, GAMEHUB_PRESENTATION=False)
+class SocialHomeTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.player = User.objects.create_user(username="one")
+        self.other = User.objects.create_user(username="two")
+        self.client.force_login(self.player)
+        self.game = Game.objects.create(title="Garden", release_year=2024, genre="Puzzle")
+        self.group = Community.objects.create(game=self.game, name="Garden", slug="garden")
+        self.url = reverse("home")
+
+    def test_guest_and_modes(self):
+        self.assertContains(self.client.get(self.url), "Find your gaming community")
+        with self.settings(GAMEHUB_PRESENTATION=True):
+            self.assertNotContains(self.client.get(self.url), 'class="sh"')
+        self.assertNotContains(self.client.get(self.url, HTTP_VIA="proxy"), 'class="sh"')
+        self.client.logout()
+        self.assertNotContains(self.client.get(self.url), 'class="sh"')
+
+    def test_posts_membership_and_visibility(self):
+        post = CommunityPost.objects.create(community=self.group, game=self.game, author=self.other,
+            title="New tactics", content="Discuss", category="tips", moderation_status="approved")
+        self.assertNotContains(self.client.get(self.url), "New tactics")
+        CommunityMembership.objects.create(community=self.group, user=self.player)
+        result = self.client.get(self.url)
+        self.assertContains(result, f"?topic={post.pk}#discussions")
+        self.assertIn("no-store", result["Cache-Control"])
+        post.moderation_status = "pending"
+        post.save()
+        self.assertNotContains(self.client.get(self.url), "New tactics")
+        post.moderation_status = "approved"
+        post.removed_at = timezone.now()
+        post.save()
+        self.assertNotContains(self.client.get(self.url), "New tactics")
+
+    def test_event(self):
+        event = CommunityEvent.objects.create(community=self.group, game=self.game, organizer=self.other,
+            title="Tournament", description="Game night", category="strategy", age_category="all_ages",
+            supervision="moderated_online", moderation_status="approved",
+            scheduled_at=timezone.now()+timedelta(days=1))
+        self.assertContains(self.client.get(self.url), f"#activity-{event.pk}")
+        page = self.client.get(reverse("game_group", args=[self.game.pk]), {"activity": event.pk})
+        self.assertContains(page, "<details open>")
+        event.event_status = "cancelled"
+        event.save()
+        self.assertNotContains(self.client.get(self.url), "Tournament")
+        event.event_status = "scheduled"
+        event.scheduled_at = timezone.now()-timedelta(hours=1)
+        event.save()
+        self.assertNotContains(self.client.get(self.url), "Tournament")
+
+    def test_friend_activity(self):
+        for user in [self.player, self.other]:
+            Review.objects.create(user=user, game=self.game, rating=9, comment="Great")
+            UserProfile.objects.update_or_create(user=user, defaults={"compatibility_sharing_mode": "private"})
+        self.assertNotContains(self.client.get(self.url), 'class="sh-open"')
+        FriendRequest.objects.create(sender=self.other, receiver=self.player, status="accepted")
+        result = self.client.get(self.url)
+        self.assertContains(result, 'class="sh-open"')
+        self.assertNotContains(result, "You both rated")
+        UserProfile.objects.filter(user__in=[self.player,self.other]).update(compatibility_sharing_mode="friends")
+        self.assertContains(self.client.get(self.url), "You both rated")
+        CompatibilityBlock.objects.create(blocker=self.other, blocked=self.player)
+        self.assertNotContains(self.client.get(self.url), 'class="sh-open"')
+
+    def test_join_from_home(self):
+        Review.objects.create(user=self.player, game=self.game, rating=9, comment="Great")
+        self.assertContains(self.client.get(self.url), 'aria-label="Join Garden"')
+        self.client.post(reverse("game_group", args=[self.game.pk]), {"action":"join"})
+        self.assertNotContains(self.client.get(self.url), 'aria-label="Join Garden"')
+        self.assertContains(self.client.get(self.url), "Start a discussion in Garden")

@@ -1,0 +1,79 @@
+{% load tz %}
+<section class="sh" aria-label="Community home">
+    <div class="sh-head">
+        <div><small>Community hub</small>
+            <h2>{% if social.mine %}Your communities{% else %}Find your gaming community{% endif %}</h2>
+            {% if not social.mine %}<p>Pick a game you enjoy to find discussions and events here.</p>{% endif %}
+        </div>
+        <a class="sh-primary" href="{% url 'game_groups' %}">Explore communities →</a>
+    </div>
+    {% if social.mine %}
+    <nav class="sh-chips" aria-label="My communities">
+        {% for game in social.mine %}<a href="{% url 'game_group' game.pk %}">{{ game.title }}</a>{% endfor %}
+        <a href="{% url 'game_groups' %}?scope=mine">View all ({{ social.count }})</a>
+    </nav>
+    {% endif %}
+    <div class="sh-grid">
+        <div>
+        {% if social.mine %}
+        <section>
+            <div class="sh-row"><h3>Community feed</h3><span>{{ social.recent }} new in 7 days</span></div>
+            {% for post in social.posts %}
+            <a class="sh-item" href="{% url 'game_group' post.game_id %}?topic={{ post.pk }}#discussions">
+                <small>{{ post.game.title }} · {% if post.created_at > social.minute_ago %}Just now{% else %}{{ post.created_at|timesince }} ago{% endif %}</small>
+                <strong>{{ post.title }}</strong>
+                <p>{{ post.content|truncatechars:105 }}</p>
+            </a>
+            {% empty %}
+            <p>No discussions yet. Ask a question or share a tip.</p>
+            <a href="{% url 'game_group' social.mine.0.pk %}#discussions">Start a discussion in {{ social.mine.0.title }} →</a>
+            {% endfor %}
+        </section>
+        {% endif %}
+        {% if social.picks %}
+        <section>
+            <h3>Suggested communities</h3>
+            {% for game in social.picks %}
+            <div class="sh-item sh-row">
+                <a href="{% url 'game_group' game.pk %}"><strong>{{ game.title }}</strong><p>{{ game.suggestion }}</p></a>
+                <form method="post" action="{% url 'game_group' game.pk %}">{% csrf_token %}
+                    <button class="sh-primary" name="action" value="join" aria-label="Join {{ game.title }}">Join</button>
+                </form>
+            </div>
+            {% endfor %}
+        </section>
+        {% elif not social.mine %}
+        <section><h3>Start with a favorite game</h3><p>Open Game Details and join its community. You can be the first member.</p>
+            <a href="{% url 'games_list' %}">Find a game →</a></section>
+        {% endif %}
+        </div>
+        <div>
+        {% if social.events or social.mine %}
+        <section>
+            <h3>Upcoming events</h3>
+            {% timezone "Europe/Sofia" %}
+            {% for event in social.events %}
+            <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
+                <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"d" }}<small>{{ event.scheduled_at|date:"M" }}</small></time>
+                <div><small>{{ event.game.title }}</small><strong>{{ event.title }}</strong>
+                    <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
+            </a>
+            {% empty %}<p>No upcoming activities in your communities.</p>{% endfor %}
+            {% endtimezone %}
+        </section>
+        {% endif %}
+        <section>
+            <div class="sh-row"><h3>Friends activity</h3><a href="{% url 'my_friends' %}">Friends →</a></div>
+            {% for review in social.friends %}
+            <div class="sh-item">
+                <a href="{% url 'public_profile' review.user_id %}">{{ review.user.username }}</a> rated
+                <a href="{% url 'game_detail' review.game_id %}">{{ review.game.title }}</a> {{ review.rating }}/10
+                {% if review.shared %}<p>You both rated this game 7/10 or higher.</p>{% endif %}
+                <a class="sh-open" href="{% url 'game_group' review.game_id %}">Open community →</a>
+            </div>
+            {% empty %}<p>Public reviews from your friends will appear here.</p>
+                <a href="{% url 'find_friends' %}">Find friends →</a>{% endfor %}
+        </section>
+        </div>
+    </div>
+</section>

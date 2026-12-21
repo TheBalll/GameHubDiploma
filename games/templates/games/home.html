@@ -3,9 +3,10 @@
 {% load static %}
 {% load community_display %}
 
-{% block title %}Discover Games | GameHub{% endblock %}
+{% block title %}{% if social %}Community Home{% else %}Discover Games{% endif %} | GameHub{% endblock %}
 
 {% block extra_css %}
+{% if social %}<link rel="stylesheet" href="{% static 'games/css/social-home.css' %}?v=5">{% endif %}
 <link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}?v=refined">
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
 {% endblock %}
@@ -13,6 +14,7 @@
 {% block content %}
 
 <div class="gh-home gh-theme">
+    {% if social %}{% include "games/_social_home.html" %}{% endif %}
 
     <section class="gh-hero gh-panel" aria-labelledby="featured-game-title">
         {% if featured_game %}

@@ -1,17 +1,16 @@
-"""Staff-curated example activities for local game communities."""
-from zoneinfo import ZoneInfo
-
+"""Leader-curated example activities for local game communities."""
+from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from games.community_forms import EventForm
+from games.community_forms import EventForm, validate_demo_text
 from games.community_models import CommunityEvent, Moderation
-from .community_actions import StaleSubmission, membership_for
+from .community_actions import StaleSubmission
 from .group_discussions import key
+from .leadership import SOFIA, Role, RulesForm, claim, current_role, leader_id, leadership_context, note_activity
 
-SOFIA = ZoneInfo("Europe/Sofia")
 State = CommunityEvent.State
 
 
@@ -23,6 +22,19 @@ class InvalidEvent(Exception):
 
 class ActivityForm(EventForm):
     game_id = None
+    kind = forms.ChoiceField(choices=[("event", "Event"), ("challenge", "Challenge")], required=False)
+    challenge_goal = forms.CharField(max_length=200, required=False, validators=[validate_demo_text])
+    field_order = ["kind", "title", "challenge_goal", "category", "scheduled_at", "age_category", "supervision", "description"]
+
+    def __init__(self, *args, **kwargs):
+        # The discussion form on the same page also has title and category fields.
+        super().__init__(*args, auto_id="activity_%s", **kwargs)
+
+    def clean(self):
+        data = super().clean()
+        if data.get("kind") == "challenge" and not data.get("challenge_goal"):
+            self.add_error("challenge_goal", "Describe the goal for players.")
+        return data
 
     def clean_scheduled_at(self):
         date = self.cleaned_data["scheduled_at"]
@@ -31,8 +43,9 @@ class ActivityForm(EventForm):
         return date
 
 
-def allowed(user, operation):
-    return user.is_staff and user.has_perm(f"games.{operation}_communityevent")
+class ClaimForm(ActivityForm):
+    welcome = RulesForm.base_fields["welcome"]
+    agree = forms.BooleanField(label="I will keep activities supervised and follow the community rules.")
 
 
 def published(row, game):
@@ -44,37 +57,51 @@ def published(row, game):
 def event_context(row, game, user, member, form=None):
     now = timezone.now()
     upcoming = Q(event_status=State.SCHEDULED, scheduled_at__gt=now)
+    leader = leader_id(row)
+    is_leader = bool(member and leader == user.pk)
     events = published(row, game) if row else CommunityEvent.objects.none()
     return {
         "upcoming_events": events.filter(upcoming).order_by("scheduled_at", "pk"),
         "past_events": events.exclude(upcoming).order_by("-scheduled_at", "-pk"),
-        "event_form": (form or ActivityForm()) if member and allowed(user, "add") else None,
-        "can_cancel": member and allowed(user, "change"),
+        "event_form": (form if isinstance(form, ActivityForm) else ActivityForm()) if is_leader else None,
+        **leadership_context(row, user, member),
+        "can_cancel": is_leader,
+        "is_leader": is_leader,
+        "has_leader": leader is not None,
     }
 
 
 def change_event(row, game, user, data):
-    membership_for(row, user.pk, required=True)
+    # Recheck inside the serialized write, even for an already open form.
+    action = data["action"]
+    if not row or row.game_id != game.pk:
+        raise PermissionDenied
+    if action != "claim" and current_role(row, user) == Role.MEMBER:
+        raise PermissionDenied
     if data["action"] == "cancel_event":
-        if not allowed(user, "change"):
-            raise PermissionDenied
         event = get_object_or_404(published(row, game), pk=key(data, "event_id"))
         if (event.event_status != State.SCHEDULED or event.scheduled_at <= timezone.now()
                 or data.get("revision") != event.updated_at.isoformat()):
             raise StaleSubmission("Event changed. Refresh and retry.")
         event.event_status = State.CANCELLED
         event.save(update_fields=["event_status", "updated_at"])
-        return "Event cancelled."
-    if not allowed(user, "add"):
+        note_activity(row, user)
+        return "Activity cancelled."
+    if action not in ("claim", "create_event"):
         raise PermissionDenied
     event = CommunityEvent(community=row, game=game, organizer=user, moderation_status=Moderation.APPROVED)
     with timezone.override(SOFIA):
-        form = ActivityForm(data, instance=event)
+        form = (ClaimForm if action == "claim" else ActivityForm)(data, instance=event)
         if not form.is_valid():
             raise InvalidEvent(form)
+    if action == "claim":
+        claim(row, user, form.cleaned_data["welcome"])
     if CommunityEvent.objects.filter(community=row, game=game, title__iexact=event.title,
                                      scheduled_at=event.scheduled_at, removed_at=None).exists():
         form.add_error("title", "An event with this title and time already exists.")
         raise InvalidEvent(form)
+    if form.cleaned_data.get("kind") == "challenge":
+        event.challenge_goal = form.cleaned_data["challenge_goal"]
     form.save()
-    return "Event published."
+    note_activity(row, user)
+    return "Welcome, Trial Leader!" if action == "claim" else "Activity published."

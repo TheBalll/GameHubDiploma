@@ -1,4 +1,4 @@
-"""Verify a pre-0025 SQLite backup without migrating the source database."""
+"""Verify a pre-migration SQLite backup without migrating the source database."""
 
 import hashlib
 import sqlite3
@@ -23,7 +23,7 @@ def digest(db):
 
 
 class Command(BaseCommand):
-    help = "Create and verify a recovery copy before applying games.0025_game_communities."
+    help = "Create and verify a recovery copy before applying the next community migration."
 
     def handle(self, *args, **options):
         source = Path(connection.settings_dict["NAME"]).resolve()
@@ -31,11 +31,13 @@ class Command(BaseCommand):
             raise CommandError("Expected a local SQLite database.")
         executor = MigrationExecutor(connection)
         plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
-        if [(m.app_label, m.name, reverse) for m, reverse in plan] != [("games", "0025_game_communities", False)]:
-            raise CommandError("Expected only games.0025_game_communities to be pending.")
+        if len(plan) != 1 or plan[0][1] or plan[0][0].app_label != "games" or plan[0][0].name not in {
+            "0025_game_communities", "0026_community_leadership",
+        }:
+            raise CommandError("Expected only one pending community migration (0025 or 0026).")
         root = Path(settings.BASE_DIR).parent / "GameHub Backups" / "R4"
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        backup = root / f"before-0025-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite3"
+        backup = root / f"before-{plan[0][0].name[:4]}-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite3"
         with backup.open("xb"):
             pass
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as original:

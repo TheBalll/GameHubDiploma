@@ -5,7 +5,7 @@
     <p class="ge-note">Supervised examples · Sofia time</p>
     {% if event_form %}
     <details class="ge-create" {% if event_form.is_bound %}open{% endif %}>
-        <summary>+ Create event</summary>
+        <summary>+ Create event or challenge</summary>
         <form method="post" action="{% url 'game_group' selected.pk %}#events">
             {% csrf_token %}
             {{ event_form.non_field_errors }}
@@ -13,7 +13,7 @@
                 <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                 {{ field }}{{ field.errors }}
             {% endfor %}
-            <button name="action" value="create_event">Publish event</button>
+            <button name="action" value="create_event">Publish activity</button>
         </form>
     </details>
     {% endif %}
@@ -21,17 +21,18 @@
         <article class="ge-card">
             <div class="ge-date"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</div>
             <div>
-                <small>{{ event.get_category_display }}</small>
+                <small>{% if event.challenge_goal %}Challenge · {% endif %}{{ event.get_category_display }}</small>
                 <h3>{{ event.title }}</h3>
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"D, j M Y · H:i" }}</time>
             </div>
             <details>
-                <summary>Event details</summary>
+                <summary>{% if event.challenge_goal %}Challenge details{% else %}Event details{% endif %}</summary>
+                {% if event.challenge_goal %}<p><b>Goal</b> · {{ event.challenge_goal }}</p>{% endif %}
                 <p>{{ event.description|linebreaksbr }}</p>
                 <small>{{ event.get_supervision_display }} · {{ event.get_age_category_display }}</small>
                 {% if can_cancel %}
                 <details class="ge-cancel">
-                    <summary>Cancel event</summary>
+                    <summary>Cancel {% if event.challenge_goal %}challenge{% else %}event{% endif %}</summary>
                     <form method="post" action="{% url 'game_group' selected.pk %}#events">
                         {% csrf_token %}
                         <input type="hidden" name="event_id" value="{{ event.pk }}">

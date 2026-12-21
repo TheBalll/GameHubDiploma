@@ -52,8 +52,12 @@
         }
         board.replaceWith(next);
         board = next;
-        for (const selector of [".gh-activity", "[data-group-stats]"]) {
-            document.querySelector(selector).replaceWith(doc.querySelector(selector));
+        for (const selector of [".gh-activity", "[data-group-stats]", ".ld-panel"]) {
+            const panel = doc.querySelector(selector);
+            if (panel && selector !== ".ld-panel") document.querySelector(selector)?.replaceWith(panel);
+            if (panel && selector === ".ld-panel" && !panel.querySelector("dialog")) {
+                document.querySelector(".ld-panel")?.replaceWith(panel);
+            }
         }
     }
 
@@ -189,7 +193,7 @@
                 const url = new URL(location.href);
                 url.searchParams.delete("page");
                 if (action === "post") url.searchParams.set("sort", "latest");
-                if (board.dataset.topic && !body.has("comment_id") && ["edit", "remove", "uphold"].includes(action)) {
+                if (board.dataset.topic && !body.has("comment_id") && ["edit", "remove", "uphold", "hide_spam"].includes(action)) {
                     url.searchParams.delete("topic");
                 }
                 url.hash = "discussions";

@@ -33,6 +33,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from django.core.exceptions import ValidationError
+from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
+from .community_models import LeadershipNotice
 from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
 from .services.community_actions import FormErrors
@@ -55,8 +57,11 @@ def local_only(view):
         if not local_game_access(request):
             raise Http404
         try:
-            if not has_community_game(Community, "default", community_tables("default")):
+            tables = community_tables("default")
+            if not has_community_game(Community, "default", tables):
                 return HttpResponse("Game communities require database update 0025.", status=503)
+            if LeadershipNotice._meta.db_table not in tables:
+                return HttpResponse("Game communities require database update 0026.", status=503)
             return view(request, **kwargs)
         except OperationalError as error:
             return database_busy_response(error, message="Communities are busy. Please try again.")
@@ -113,7 +118,7 @@ def groups(request):
             game.poster = f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{game.steam_id}/library_600x900.jpg"
     template = "games/_group_cards.html" if owner else "games/game_groups.html"
     return render(request, template, {
-        "games": batch, "mine": mine, "search": term, "joined": joined,
+        **reminders(request.user), "games": batch, "mine": mine, "search": term, "joined": joined,
     })
 
 
@@ -134,11 +139,36 @@ def change(request, game):
         raise Http404
     if action == "leave":
         return change_membership(row, user, action)
+    if action == "read_notice":
+        LeadershipNotice.objects.filter(community=row, user=user).update(unread=False)
+        return "Notice dismissed."
+    if action == "start_trial":
+        claim(row, user)
+        return "You’re now the Trial Leader."
+    if action == "resign":
+        if current_role(row, user) == Role.MEMBER:
+            raise PermissionDenied
+        release(CommunityMembership.objects.get(community=row, user=user))
+        return "You stepped down and remain a member."
+    if action == "rules":
+        if current_role(row, user) != Role.LEADER:
+            raise PermissionDenied
+        rules = RulesForm(request.POST)
+        if not rules.is_valid():
+            raise InvalidEvent(rules)
+        row.welcome = rules.cleaned_data["welcome"]
+        row.save(update_fields=["welcome"])
+        return "Rules updated."
     if action == "post":
-        return save_post(row, user, request.POST, publish=True)
-    if action in ("create_event", "cancel_event"):
+        result = save_post(row, user, request.POST, publish=True)
+        note_activity(row, user)
+        return result
+    if action in ("create_event", "cancel_event", "claim"):
         return change_event(row, game, user, request.POST)
-    return act(row, game, user, request.POST)
+    result = act(row, game, user, request.POST)
+    if action in ("comment", "pin", "unpin", "hide_spam", "approve", "reject", "uphold", "dismiss"):
+        note_activity(row, user)
+    return result
 
 
 @local_only
@@ -156,6 +186,7 @@ def group(request, game_id):
     row = Community.objects.filter(game=game).first()
     if row and not row.is_active:
         raise Http404
+    refresh_roles(row, request.user)
     member = row and CommunityMembership.objects.filter(community=row, user=request.user).exists()
     owner = request.headers.get("X-Discussion-Owner")
     if owner is not None and owner != str(request.user.pk):
@@ -163,7 +194,9 @@ def group(request, game_id):
     form = PostForm(request.POST if request.POST.get("action") == "post" else None)
     form.fields.pop("game_id")
     event_form = None
-    if request.method == "POST" and request.POST.get("action") in ("create_event", "cancel_event"):
+    if request.method == "POST" and request.POST.get("action") in (
+        "create_event", "cancel_event", "claim", "start_trial", "resign", "rules", "read_notice",
+    ):
         try:
             message = write_community(lambda: change(request, game))
         except InvalidEvent as error:
@@ -172,7 +205,7 @@ def group(request, game_id):
             return HttpResponse(str(error), status=409, content_type="text/plain")
         else:
             messages.success(request, message)
-            return redirect(request.path + "#events")
+            return redirect(request.path + ("#leadership" if request.POST["action"] == "start_trial" else "#events"))
     elif request.method == "POST":
         if request.POST.get("action") in ("comment", "post") and not member:
             raise PermissionDenied
@@ -203,9 +236,11 @@ def group(request, game_id):
         if len(links) == 1:
             game.banner_app_id = next(iter(links))
     context = discussions(row, game, request.user, request.GET, lambda items: page(request, items))
+    if isinstance(event_form, RulesForm):
+        context["rules_form"] = event_form
     return render(request, "games/game_groups.html", {
-        "selected": game, "member": member, "form": form, **context,
-        **event_context(row, game, request.user, member, event_form),
+        "selected": game, "member": member, "form": form,
+        **event_context(row, game, request.user, member, event_form), **context,
     }, status=400 if event_form is not None else 200)
 
 

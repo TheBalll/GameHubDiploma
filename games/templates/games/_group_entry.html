@@ -1,5 +1,5 @@
 <article class="gh-entry" id="{% if comment %}reply{% else %}post{% endif %}-{{ item.pk }}">
-    <small>{% if item.author_id == user.pk %}You{% else %}Community member{% endif %} · {{ item.created_at|date:"j M Y, H:i" }}
+    {% if item.pinned %}<span class="ld-tag">Pinned</span> {% endif %}<small>{% if item.author_id == user.pk %}You{% else %}Community member{% endif %} · {{ item.created_at|date:"j M Y, H:i" }}
         {% if not comment %} · {{ item.get_category_display }}{% endif %}
         {% if item.moderation_status != "approved" %} · <strong>{{ item.get_moderation_status_display }}</strong>{% endif %}
     </small>
@@ -40,6 +40,18 @@
                     <label>Reason<select name="category" required><option value="">Choose reason</option>{% for value,label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
                     <button name="action" value="report">Send report</button>
                 </form>
+            </details>
+            {% endif %}
+        {% endif %}
+        {% if is_leader and item.moderation_status == "approved" %}
+            {% if not comment %}
+            <form method="post">{% include "games/_group_keys.html" %}
+                <button class="gh-chip" name="action" value="{% if item.pinned %}unpin{% else %}pin{% endif %}">{% if item.pinned %}Unpin{% else %}Pin{% endif %}</button>
+            </form>
+            {% endif %}
+            {% if item.author_id != user.pk and not item.flags %}
+            <details><summary class="gh-chip">Hide spam</summary>
+                <form method="post">{% include "games/_group_keys.html" %}<button name="action" value="hide_spam">Confirm hide</button></form>
             </details>
             {% endif %}
         {% endif %}

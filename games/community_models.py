@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.core.validators import MaxLengthValidator, RegexValidator
 
-from .services.community_references import detach_discussion_game, protect_community_game, protect_community_reference
+from .services.community_references import clear_leadership_notice, detach_discussion_game, protect_community_game, protect_community_reference
 
 
 class Moderation(models.TextChoices):
@@ -23,6 +23,7 @@ class Community(models.Model):
     game = models.OneToOneField(
         "games.Game", null=True, blank=True, on_delete=protect_community_game, related_name="+",
     )
+    welcome = models.TextField(blank=True, editable=False)
     city_theme = models.CharField(max_length=80, blank=True)
     country_code = models.CharField(max_length=2, blank=True, validators=[RegexValidator(r"^[A-Z]{2}$")])
     cover_asset = models.CharField(
@@ -59,7 +60,27 @@ class Community(models.Model):
         return self.name
 
 
+class LeadershipNotice(models.Model):
+    community = models.ForeignKey(Community, on_delete=clear_leadership_notice)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=clear_leadership_notice)
+    retry_at = models.DateTimeField()
+    unread = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["community", "user"], name="leadership_notice_once")]
+
+
 class CommunityMembership(models.Model):
+    class Role(models.TextChoices):
+        MEMBER = "member", "Member"
+        INTERIM = "interim_leader", "Interim Leader"
+        LEADER = "leader", "Community Leader"
+
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.MEMBER, editable=False)
+    role_assigned_at = models.DateTimeField(null=True, editable=False)
+    last_leader_activity_at = models.DateTimeField(null=True, editable=False)
+    active_days = models.JSONField(default=list, editable=False)
+
     community = models.ForeignKey(Community, on_delete=models.PROTECT)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=protect_community_reference, related_name="+")
     joined_at = models.DateTimeField(auto_now_add=True)
@@ -67,6 +88,13 @@ class CommunityMembership(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["community", "user"], name="community_member_once"),
+            models.UniqueConstraint(fields=["community"], condition=models.Q(role__in=["interim_leader", "leader"]),
+                                    name="one_community_leader"),
+            models.CheckConstraint(name="valid_community_role", condition=(
+                models.Q(role="member", role_assigned_at=None, last_leader_activity_at=None)
+                | models.Q(role__in=["interim_leader", "leader"], role_assigned_at__isnull=False,
+                           last_leader_activity_at__isnull=False)
+            )),
         ]
 
 
@@ -92,6 +120,7 @@ class ModeratedContent(models.Model):
 
 
 class CommunityPost(ModeratedContent):
+    pinned = models.BooleanField(default=False, editable=False)
     class Category(models.TextChoices):
         GENERAL = "general", "General Gaming"
         RECOMMENDATIONS = "recommendations", "Game Recommendations"
@@ -149,6 +178,7 @@ class CommunityPostLike(models.Model):
 
 
 class CommunityEvent(ModeratedContent):
+    challenge_goal = models.CharField(max_length=200, blank=True, editable=False)
     class Category(models.TextChoices):
         VIDEO = "video", "Video Gaming"
         COMPETITIVE = "competitive", "Competitive Gaming"

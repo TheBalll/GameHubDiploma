@@ -84,3 +84,13 @@ def detach_discussion_game(collector, field, sub_objs, using):
 
 
 detach_discussion_game.lazy_sub_objs = True
+
+
+def clear_leadership_notice(collector, field, sub_objs, using):
+    """Allow deletes on older schemas where notices do not exist yet."""
+    from django.db.models import CASCADE
+    if field.model._meta.db_table in community_tables(using):
+        CASCADE(collector, field, sub_objs, using)
+
+
+clear_leadership_notice.lazy_sub_objs = True

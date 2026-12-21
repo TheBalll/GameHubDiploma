@@ -1,0 +1,54 @@
+.gh-groups .ld-panel, .gh-groups .ld-welcome, .gh-groups .ld-note { overflow-wrap: anywhere; }
+.gh-groups .ld-panel { background: linear-gradient(140deg,#242140,#191e2e 75%); border: 1px solid #49416e; }
+.ld-tag { display:inline-block; text-transform:uppercase; font-weight:700; font-size:11px; letter-spacing:1.2px; color:#bfb1ff; }
+.gh-groups .ld-panel h2 { margin: 10px 0; font-size: 21px; line-height:1.25; color:#fafaff; }
+.gh-groups .ld-panel p, .ld-note { color:#c6cbe1; font-size:14px; line-height:1.55; margin:10px 0 16px; }
+.ld-note, .ld-welcome { padding:14px 16px; border-radius:12px; background:#242b42; margin-bottom:16px; }
+.ld-note a, .ld-panel summary { color:#cabcff; cursor:pointer; font-weight:600; }
+.ld-panel summary { font-size:14px; }
+.ld-panel .ld-meter { display:flex; justify-content:space-between; margin-top:14px; color:#c9d0e6; font-size:14px; }
+.ld-panel progress { height:7px; width:100%; border:0; border-radius:8px; overflow:hidden; background:#373852; accent-color:#a48bff; }
+.ld-panel progress::-webkit-progress-bar { background:#373852; }
+.ld-panel progress::-webkit-progress-value { background:linear-gradient(90deg,#876af0,#b8a6ff); }
+.gh-groups .ld-panel p.ld-warning { color:#ffcd83; }
+.gh-groups .ld-panel button { border:1px solid #49516a; border-radius:10px; padding:10px 14px; background:#272e44; color:white; font:600 14px/1.35 system-ui; cursor:pointer; }
+.gh-groups .ld-panel button.ld-primary { background:#6745da; border-color:#8967fc; }
+.gh-groups .ld-panel button:hover { background:#7555e4; }
+.ld-panel > button { width:100%; }
+.ld-panel button span { margin-left:6px; }
+#lead-modal {
+    box-sizing: border-box;
+    width: min(450px, 94vw);
+    max-height: 90vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    margin: auto;
+    padding: 26px;
+    background: #191f30;
+    border: 1px solid #49496a;
+    border-radius: 18px;
+    box-shadow: 0 24px 90px #03051099;
+    color: #f6f7ff;
+}
+#lead-modal::backdrop { background: #060913c4; backdrop-filter: blur(4px); }
+#lead-modal h2 { font-size: 24px; }
+#lead-modal footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 20px 0 0;
+    padding: 0;
+    position: static;
+    background: none;
+    border: none;
+    height: auto;
+    min-height: 0;
+}
+.ld-trial { padding: 14px 16px; background: #242a41; border-radius: 12px; font-size: 14px; }
+#lead-modal .ld-trial p { margin: 4px 0 0; }
+.ld-panel :focus-visible { outline: 2px solid #b9a5ff; outline-offset: 2px; }
+.ld-panel .errorlist { color: #ffb6bd; font-size: 14px; margin: 6px 0; }
+.ld-note form { margin-top: 10px; }
+.ld-note b { display: block; margin-bottom: 4px; color: #f2efff; }
+.gh-groups .ld-panel textarea { background: #101524; color: white; padding: 10px; font: 14px/1.4 system-ui; width: 100%; max-width: 100%; border: 1px solid #424e6b; border-radius: 10px; box-sizing: border-box; }

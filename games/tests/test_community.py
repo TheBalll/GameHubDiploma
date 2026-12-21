@@ -577,18 +577,21 @@ class CommunitySchemaTests(TransactionTestCase):
             name="Sample", slug="sample", city_theme="Test", country_code="BG",
         )
 
+    def historical(self, migration, name):
+        return MigrationExecutor(connection).loader.project_state([("games", migration)]).apps.get_model("games", name)
+
     def test_game_community_upgrade_preserves_city_members_and_discussions(self):
         self.addCleanup(self.restore_latest_schema)
         self.migration("0024_demo_teammates")
         city = self.legacy_city()
         owner = User.objects.create_user(username="writer")
-        member = CommunityMembership.objects.create(community_id=city.pk, user=owner)
+        member = self.historical("0024_demo_teammates", "CommunityMembership").objects.create(community_id=city.pk, user_id=owner.pk)
         linked = game("Original", 711)
-        post = CommunityPost.objects.create(community_id=city.pk, author=owner, game=linked,
+        post = self.historical("0024_demo_teammates", "CommunityPost").objects.create(community_id=city.pk, author_id=owner.pk, game_id=linked.pk,
                                             title="Existing", content="Original post.", category="tips")
         game("Removable on 0024").delete()
         self.migration("0025_game_communities")
-        current = Community.objects.get(pk=city.pk)
+        current = self.historical("0025_game_communities", "Community").objects.get(pk=city.pk)
         self.assertEqual((current.game_id, current.city_theme, current.country_code), (None, "Test", "BG"))
         member.refresh_from_db()
         post.refresh_from_db()
@@ -612,8 +615,8 @@ class CommunitySchemaTests(TransactionTestCase):
         self.assertEqual(LibraryEntry.objects.get(pk=entry.pk).game_id, previous.pk)
         self.migration(MIGRATION)
         community = self.legacy_city()
-        membership = CommunityMembership.objects.create(community_id=community.pk, user=legacy)
-        CommunityGameInterest.objects.create(membership=membership, game=previous)
+        membership = self.historical(MIGRATION, "CommunityMembership").objects.create(community_id=community.pk, user_id=legacy.pk)
+        CommunityGameInterest.objects.create(membership_id=membership.pk, game=previous)
         with self.assertRaises(ProtectedError):
             previous.delete()
         with self.assertRaises(ProtectedError):
@@ -621,7 +624,7 @@ class CommunitySchemaTests(TransactionTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             CommunityReport.objects.create(reporter=legacy, category="other")
         with self.assertRaises(IntegrityError), transaction.atomic():
-            CommunityMembership.objects.create(community_id=community.pk, user=legacy)
+            self.historical(MIGRATION, "CommunityMembership").objects.create(community_id=community.pk, user_id=legacy.pk)
         self.assertEqual(Review.objects.filter(game=previous).count(), 1)
         self.assertTrue(LibraryEntry.objects.filter(user=legacy, game=previous).exists())
 
@@ -647,8 +650,8 @@ class CommunitySchemaTests(TransactionTestCase):
         self.migration(MIGRATION)
         protected = pair(556, 778)
         community = self.legacy_city()
-        membership = CommunityMembership.objects.create(community_id=community.pk, user=user)
-        CommunityGameInterest.objects.create(membership=membership, game_id=protected.source_id)
+        membership = self.historical(MIGRATION, "CommunityMembership").objects.create(community_id=community.pk, user_id=user.pk)
+        CommunityGameInterest.objects.create(membership_id=membership.pk, game_id=protected.source_id)
         with self.assertRaises(CatalogConflict):
             merge_catalog_games([protected], apply=True)
         self.assertTrue(all(model.objects.filter(game_id=protected.source_id).exists()
@@ -665,7 +668,7 @@ class CommunitySchemaTests(TransactionTestCase):
         ).pk
         game("Removable on schema 0022").delete()
         self.migration(RELATED_DISCUSSIONS_MIGRATION)
-        post = CommunityPost.objects.get(pk=post_id)
+        post = self.historical(RELATED_DISCUSSIONS_MIGRATION, "CommunityPost").objects.get(pk=post_id)
         self.assertIsNone(post.game_id)
         old = Game.objects.create(title="Source", release_year=2025, steam_id=810)
         target = game("Canonical", 910)

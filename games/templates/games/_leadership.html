@@ -1,0 +1,53 @@
+{% load tz %}
+{% timezone "Europe/Sofia" %}
+{% if role_notice %}
+<div class="ld-note" role="status"><b>Thanks for leading.</b> Your role was released after inactivity. {% if retry_at %}You can apply again on {{ retry_at|date:"j M Y, H:i" }} (Sofia).{% endif %}
+<form method="post">{% csrf_token %}<button name="action" value="read_notice">Dismiss</button></form></div>
+{% endif %}
+{% if can_claim %}
+<section class="community-panel ld-panel ld-invite">
+    <span class="ld-tag">Open role</span>
+    <h2>Lead this community</h2>
+    <p>Start discussions, host challenges and keep the community welcoming.</p>
+    <button class="ld-primary" data-launch type="button">Try leading this community →</button>
+    <dialog id="lead-modal" aria-labelledby="ld-heading" aria-describedby="ld-info">
+        <form method="post" action="{% url 'game_group' selected.pk %}">
+            {% csrf_token %}
+            <span class="ld-tag">Community leadership</span>
+            <h2 id="ld-heading">Lead {{ selected.title }}?</h2>
+            <p id="ld-info">As Trial Leader, you can host events, pin posts and hide spam. You can step down at any time.</p>
+            <div class="ld-trial"><strong>How the trial works</strong>
+                <p>You become Community Leader automatically once you’ve held the role for 7 days, contributed on 3 different days and the community has 10 members.</p>
+                <p>After 7 days without activity, the role opens up again.</p>
+            </div>
+            <footer>
+                <button type="button" data-close>Cancel</button>
+                <button class="ld-primary" name="action" value="start_trial">Start trial</button>
+            </footer>
+        </form>
+    </dialog>
+</section>
+{% elif my_role %}
+<section id="leadership" class="community-panel ld-panel">
+    <span class="ld-tag">{{ role_label }}</span>
+    {% if my_role == 'interim_leader' %}
+    <h2>Leadership progress</h2>
+    <p>Meet all three goals to become Community Leader automatically.</p>
+    <div class="ld-meter">Days in role <b>{{ trial_days }} / 7 days</b></div><progress aria-label="Trial days" max="7" value="{{ trial_days }}"></progress>
+    <div class="ld-meter">Members <b>{{ current_members }} / 10</b></div><progress aria-label="Members" max="10" value="{{ current_members }}"></progress>
+    <div class="ld-meter">Days you contributed <b>{{ activity_days }} / 3</b></div><progress aria-label="Active days" max="3" value="{{ activity_days }}"></progress>
+    {% else %}
+    <h2>Leader tools</h2>
+    <details {% if rules_form.is_bound %}open{% endif %}><summary>Edit welcome &amp; rules</summary>
+        <form method="post">{% csrf_token %}{{ rules_form.as_p }}<button name="action" value="rules">Save changes</button></form>
+    </details>
+    {% endif %}
+    <p class="{% if warning %}ld-warning{% endif %}">{% if warning %}Less than 48 hours left. {% endif %}Post, reply, host an activity or moderate by <b>{{ expires|date:"j M, H:i" }}</b> (Sofia) to keep your role.</p>
+    <details><summary>Step down</summary>
+        <p>You stay a member. Your activities remain and the role reopens.</p>
+        <form method="post">{% csrf_token %}<button name="action" value="resign">Confirm step down</button></form>
+    </details>
+</section>
+{% elif retry_at and not role_notice %}<p class="ld-note">You can apply again on {{ retry_at|date:"j M Y, H:i" }} (Sofia).</p>
+{% elif at_limit %}<p class="ld-note">You lead 3 communities. Step down from one before taking another role.</p>{% endif %}
+{% endtimezone %}

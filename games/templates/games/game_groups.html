@@ -1,10 +1,12 @@
 {% extends "games/base.html" %}
 {% load static %}
 {% block title %}{{ selected.title|default:"Game Communities" }} | GameHub{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=424">
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/leadership.css' %}?v=451">
+<script defer src="{% static 'games/js/leadership.js' %}?v=451"></script>
+<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=424">
 <script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
-{% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}">
-<script defer src="{% static 'games/js/group-discussions.js' %}?v=3"></script>
+{% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}?v=2">
+<script defer src="{% static 'games/js/group-discussions.js' %}?v=45"></script>
 <link rel="stylesheet" href="{% static 'games/css/group-discussions.css' %}?v=3">{% endif %}{% endblock %}
 {% block content %}
 <section class="community-module gh-groups">
@@ -44,6 +46,7 @@
     <div class="gh-group-columns">
     <div>
     <section class="community-panel" id="overview">
+        {% if rules %}<div class="ld-welcome"><h2>Welcome &amp; rules</h2><p>{{ rules|linebreaksbr }}</p></div>{% endif %}
         <h2>Overview</h2>
         {% if selected.genre and selected.genre != 'Unknown' %}<p class="community-kicker">{{ selected.genre }}</p>{% endif %}
         {% if selected.description and selected.description != 'No description available.' %}
@@ -54,6 +57,7 @@
     {% include "games/_group_discussions.html" %}
     </div>
     <aside class="gh-group-side">
+    {% include "games/_leadership.html" %}
     <section class="community-panel gh-activity">
         <span class="gh-eyebrow">Community activity</span>
         <strong>{{ selected.activity.recent }}</strong>
@@ -66,6 +70,8 @@
     </div>
     {% else %}
     <h1>{% if mine %}My Communities{% else %}Game Communities{% endif %}</h1>
+    {% for note in role_notices %}<p class="ld-note">Leadership released due to inactivity · <a href="{% url 'game_group' note.community.game_id %}">{{ note.community.name }}</a></p>{% endfor %}
+    {% for warning in role_warnings %}<p class="ld-note">Leadership expires within 48 hours · <a href="{% url 'game_group' warning.community.game_id %}">{{ warning.community.name }}</a></p>{% endfor %}
     <form method="get" class="community-filters">
         {% if mine %}<input type="hidden" name="scope" value="mine">{% endif %}
         <label>Find a game <input type="search" name="q" maxlength="100" value="{{ search }}"></label>

@@ -32,13 +32,16 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
+from django.core.exceptions import ValidationError
+from .services.group_discussions import act, discussions, key
+from .services.community_actions import FormErrors
 from .community_forms import PostForm
-from .community_models import Community, CommunityMembership, CommunityPost, Moderation
+from .community_models import Community, CommunityMembership, CommunityPost, CommunityPostLike, Moderation
 from .community_views import page, search_term
 from .http_errors import database_busy_response
 from .services.community_access import local_game_access, visible_game_cover
 from .services.community_actions import (
-    InvalidInput, StaleSubmission, canonical_selection, change_membership, moderate_content, save_post, write_community,
+    InvalidInput, StaleSubmission, canonical_selection, change_membership, save_post, write_community,
 )
 from .services.community_catalog import canonical_games, eligible_games
 from .services.community_references import community_tables, has_community_game
@@ -113,10 +116,6 @@ def groups(request):
     })
 
 
-def can_review(user):
-    return user.is_staff and user.has_perm("games.change_communitypost")
-
-
 def change(request, game):
     user = get_object_or_404(get_user_model(), pk=request.user.pk, is_active=True)
     if canonical_selection(game.pk).pk != game.pk:
@@ -135,19 +134,8 @@ def change(request, game):
     if action == "leave":
         return change_membership(row, user, action)
     if action == "post":
-        return save_post(row, user, request.POST)
-    if action in ("approve", "reject") and can_review(user):
-        key = request.POST.get("post_id", "")
-        if not (key.isascii() and key.isdecimal() and len(key) <= 19 and 0 < int(key) < 2**63):
-            raise Http404
-        post = get_object_or_404(CommunityPost, pk=int(key), community=row, game=game,
-                                 moderation_status=Moderation.PENDING, removed_at=None)
-        if request.POST.get("revision") != post.updated_at.isoformat():
-            raise StaleSubmission("The discussion changed. Refresh and try again.")
-        status = Moderation.APPROVED if action == "approve" else Moderation.REJECTED
-        moderate_content(post, user, status, post.updated_at)
-        return "Discussion reviewed."
-    raise PermissionDenied
+        return save_post(row, user, request.POST, publish=True)
+    return act(row, game, user, request.POST)
 
 
 @local_only
@@ -166,14 +154,30 @@ def group(request, game_id):
     if row and not row.is_active:
         raise Http404
     member = row and CommunityMembership.objects.filter(community=row, user=request.user).exists()
+    owner = request.headers.get("X-Discussion-Owner")
+    if owner is not None and owner != str(request.user.pk):
+        raise PermissionDenied
     form = PostForm(request.POST if request.POST.get("action") == "post" else None)
     form.fields.pop("game_id")
-    if request.method == "POST" and (not form.is_bound or form.is_valid()):
+    if request.method == "POST":
+        if request.POST.get("action") in ("comment", "post") and not member:
+            raise PermissionDenied
         try:
             result = write_community(lambda: change(request, game))
+        except (FormErrors, ValidationError) as error:
+            errors = ([msg for group in error.errors.values() for msg in group]
+                      if isinstance(error, FormErrors) else error.messages)
+            return HttpResponse(" ".join(errors), status=400, content_type="text/plain")
         except (InvalidInput, StaleSubmission) as error:
             return HttpResponse(str(error), status=409, content_type="text/plain")
+        if owner is not None:
+            if request.POST.get("action") in ("like", "unlike"):
+                likes = CommunityPostLike.objects.filter(post_id=key(request.POST, "post_id"))
+                return JsonResponse({"message": result, "liked": likes.filter(user=request.user).exists(), "likes": likes.count()})
+            return JsonResponse({"message": result})
         messages.success(request, result)
+        if "topic" in request.GET and request.POST.get("action") in ("comment", "like", "unlike", "report"):
+            return redirect(request.path + "?topic=" + str(key(request.GET, "topic")) + "#discussions")
         return redirect("game_group", game.pk)
     community_overview([game])
     game.banner_app_id = game.steam_id
@@ -184,14 +188,10 @@ def group(request, game_id):
         links = confirmed_steam_igdb_links(set(candidates))
         if len(links) == 1:
             game.banner_app_id = next(iter(links))
-    review = can_review(request.user)
-    allowed = Q(moderation_status=Moderation.APPROVED) | Q(author=request.user)
-    if review:
-        allowed |= Q(moderation_status=Moderation.PENDING)
-    posts = CommunityPost.objects.filter(allowed, community=row, game=game, removed_at=None).order_by("-created_at", "-pk")
+    context = discussions(row, game, request.user, request.GET, lambda items: page(request, items))
     return render(request, "games/game_groups.html", {
-        "selected": game, "member": member, "form": form, "posts": page(request, posts), "review": review,
-    }, status=400 if form.is_bound else 200)
+        "selected": game, "member": member, "form": form, **context,
+    })
 
 
 def steam_target(app_id):

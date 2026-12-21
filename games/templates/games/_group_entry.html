@@ -1,0 +1,61 @@
+<article class="gh-entry" id="{% if comment %}reply{% else %}post{% endif %}-{{ item.pk }}">
+    <small>{% if item.author_id == user.pk %}You{% else %}Community member{% endif %} · {{ item.created_at|date:"j M Y, H:i" }}
+        {% if not comment %} · {{ item.get_category_display }}{% endif %}
+        {% if item.moderation_status != "approved" %} · <strong>{{ item.get_moderation_status_display }}</strong>{% endif %}
+    </small>
+    {% if not comment %}<h3>{% if not topic and item.moderation_status == "approved" %}<a data-thread href="?topic={{ item.pk }}&sort={{ sort }}#discussions">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3>{% endif %}
+    <p class="community-prose">{{ item.content }}</p>
+    <div class="gh-controls">
+        {% if not comment and item.moderation_status == "approved" %}
+            {% if member %}
+                <form method="post">{% csrf_token %}
+                    <input type="hidden" name="post_id" value="{{ post.pk }}">
+                    <button class="gh-chip gh-heart" name="action" value="{% if item.liked %}unlike{% else %}like{% endif %}" aria-pressed="{{ item.liked|yesno:'true,false' }}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 6l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/></svg><span data-like-label>{% if item.liked %}Liked{% else %}Like{% endif %}</span><span data-likes>{{ item.likes }}</span></button>
+                </form>
+            {% else %}<small>{{ item.likes }} like{{ item.likes|pluralize }}</small>{% endif %}
+            {% if not topic %}<a class="gh-chip" data-thread href="?topic={{ item.pk }}&sort={{ sort }}#discussions"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 11a9 8.5 0 0 1-12.6 7.8L3 21l1.5-5A9 8.5 0 1 1 21 11Z"/></svg>Replies <span data-replies>{{ item.replies }}</span></a>{% endif %}
+            {% if not topic and item.waiting %}<small>Replies awaiting review</small>{% endif %}
+        {% endif %}
+        {% if member and item.author_id == user.pk %}
+            {% if item.moderation_status != "rejected" %}<details><summary class="gh-chip">Edit</summary>
+                <form method="post" class="community-form">
+                    {% include "games/_group_keys.html" %}
+                    {% if not comment %}
+                    <label>Title<input name="title" value="{{ item.title }}" maxlength="160" required></label>
+                    <label>Category<select name="category">{% for value,label in categories %}<option value="{{ value }}" {% if value == item.category %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                    {% endif %}
+                    <label>Content<textarea name="content" rows="4" maxlength="{% if comment %}2000{% else %}4000{% endif %}" required>{{ item.content }}</textarea></label>
+                    <button name="action" value="edit">Save changes</button>
+                </form>
+            </details>
+            {% endif %}<details><summary class="gh-chip">Delete</summary>
+                <form method="post">{% include "games/_group_keys.html" %}
+                    <button name="action" value="remove">Confirm deletion</button>
+                </form>
+            </details>
+        {% elif member and item.moderation_status == "approved" %}
+            {% if item.reported %}<small class="gh-reported">Reported</small>{% else %}
+            <details class="gh-flag"><summary class="gh-chip"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 22V4m0 0c5-5 9 4 15-1v11c-6 5-10-4-15 1"/></svg>Report</summary>
+                <form method="post">{% include "games/_group_keys.html" %}
+                    <label>Reason<select name="category" required><option value="">Choose reason</option>{% for value,label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+                    <button name="action" value="report">Send report</button>
+                </form>
+            </details>
+            {% endif %}
+        {% endif %}
+        {% if can_moderate and item.author_id != user.pk %}
+            {% if item.moderation_status == "pending" %}
+            <form method="post">{% include "games/_group_keys.html" %}
+                <button name="action" value="approve">Approve</button>
+                <button name="action" value="reject">Reject</button>
+            </form>
+            {% elif item.flags and item.moderation_status == "approved" %}
+            <form method="post">{% include "games/_group_keys.html" %}
+                {{ item.flags }} pending report{{ item.flags|pluralize }}
+                <button name="action" value="uphold">Hide content</button>
+                <button name="action" value="dismiss">Dismiss reports</button>
+            </form>
+            {% endif %}
+        {% endif %}
+    </div>
+</article>

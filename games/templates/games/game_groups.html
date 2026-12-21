@@ -2,7 +2,9 @@
 {% load static %}
 {% block title %}{{ selected.title|default:"Game Communities" }} | GameHub{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=424">
-<script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>{% endblock %}
+<script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
+{% if selected %}<script defer src="{% static 'games/js/group-discussions.js' %}?v=3"></script>
+<link rel="stylesheet" href="{% static 'games/css/group-discussions.css' %}?v=3">{% endif %}{% endblock %}
 {% block content %}
 <section class="community-module gh-groups">
     <nav class="community-nav" aria-label="Game communities">
@@ -24,7 +26,7 @@
         <div>
             <span class="gh-eyebrow">Game community</span>
             <h1>{{ selected.title }}</h1>
-            <p>{{ selected.member_count }} member{{ selected.member_count|pluralize }} · {{ selected.activity.total }} discussion{{ selected.activity.total|pluralize }}</p>
+            <p data-group-stats>{{ selected.member_count }} member{{ selected.member_count|pluralize }} · {{ selected.activity.total }} discussion{{ selected.activity.total|pluralize }}</p>
             <div class="community-actions">
                 <a href="{% url 'game_detail' selected.pk %}">Game Details</a>
                 <form method="post">
@@ -47,36 +49,8 @@
         <p>{{ selected.description|truncatewords:60 }}</p>
         {% else %}<p>Share tips, ask questions and discuss {{ selected.title }} with other players.</p>{% endif %}
     </section>
-    <section class="community-panel" id="discussions">
-        <h2>Discussions</h2>
-        {% if member %}
-        <details {% if form.errors %}open{% endif %}>
-            <summary>Start a discussion</summary>
-            <form method="post" class="community-form">
-                {% csrf_token %}
-                {{ form.as_p }}
-                <button name="action" value="post">Submit for review</button>
-            </form>
-        </details>
-        {% else %}<p>Join to start a discussion.</p>{% endif %}
-        {% for post in posts %}
-        <article class="community-panel">
-            <h3 class="community-prose">{{ post.title }}</h3>
-            <small>{{ post.get_category_display }} · {{ post.created_at|date:"j M Y" }} · {{ post.get_moderation_status_display }}</small>
-            <p class="community-prose">{{ post.content }}</p>
-            {% if review and post.author_id != user.pk and post.moderation_status == "pending" %}
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="post_id" value="{{ post.pk }}">
-                <input type="hidden" name="revision" value="{{ post.updated_at.isoformat }}">
-                <button name="action" value="approve">Approve</button>
-                <button name="action" value="reject">Reject</button>
-            </form>
-            {% endif %}
-        </article>
-        {% empty %}<p class="community-subtle">No discussions yet.</p>{% endfor %}
-        {% include "games/community/_pagination.html" with result=posts %}
-    </section>
+    <div role="status" id="discussion-status"></div>
+    {% include "games/_group_discussions.html" %}
     </div>
     <section class="community-panel gh-activity">
         <span class="gh-eyebrow">Community activity</span>

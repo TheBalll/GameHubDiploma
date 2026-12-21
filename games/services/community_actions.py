@@ -146,7 +146,7 @@ def scoped_game(community, game_id):
     return selected
 
 
-def save_post(community, user, data, post=None):
+def save_post(community, user, data, post=None, *, publish=False):
     membership_for(community, user.pk, required=True)
     form = PostForm(data, instance=post or CommunityPost(community=community, author=user))
     game_id = validate_form(form).get("game_id")
@@ -156,13 +156,13 @@ def save_post(community, user, data, post=None):
         except Http404:
             form.add_error("game_id", "Choose an available game from the local catalog.")
             raise FormErrors(form) from None
-    return save_moderated_form(form)
+    return save_moderated_form(form, publish=publish)
 
 
-def save_comment(community, post, user, data, comment=None):
+def save_comment(community, post, user, data, comment=None, *, publish=False):
     membership_for(community, user.pk, required=True)
     form = CommentForm(data, instance=comment or CommunityComment(post=post, author=user))
-    return save_moderated_form(form)
+    return save_moderated_form(form, publish=publish)
 
 
 def submit_event(community, user, data):
@@ -177,14 +177,16 @@ def submit_event(community, user, data):
     event.save()
 
 
-def save_moderated_form(form):
+def save_moderated_form(form, *, publish=False):
     validate_form(form)
     if form.instance.pk and not form.has_changed():
         return "No changes to save."
     record = form.save(commit=False)
-    record.moderation_status = Moderation.PENDING
+    if publish and record.pk and record.moderation_status == Moderation.REJECTED:
+        raise PermissionDenied
+    record.moderation_status = Moderation.APPROVED if publish else Moderation.PENDING
     record.save()
-    return "Saved for moderation."
+    return "Published." if publish else "Saved for moderation."
 
 
 def own_content(model, user, **scope):

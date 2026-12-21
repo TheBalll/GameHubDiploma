@@ -1,0 +1,133 @@
+#discussions { min-width: 0; }
+#discussion-status:not(:empty) {
+    position: sticky;
+    top: 76px;
+    z-index: 3;
+    background: #30264e;
+    padding: 12px 16px;
+    border-radius: 10px;
+}
+.gh-entry {
+    padding: 18px 0;
+    border-top: 1px solid var(--community-border);
+    margin-top: 14px;
+}
+#discussions .gh-entry h3 { margin: 8px 0; }
+#discussions .gh-entry small { color: #b7c1d5; }
+#discussions .gh-entry strong { color: #fbbf77; }
+#discussions .community-prose { white-space: pre-wrap; margin: 10px 0 16px; }
+#discussions summary { cursor: pointer; color: var(--community-accent); font-weight: 600; }
+#discussions .gh-compose > summary {
+    background: #6947e6;
+    color: white;
+    padding: 10px 15px;
+    border-radius: 9px;
+    width: fit-content;
+}
+#discussions a { text-decoration: none; }
+#discussions a:hover { text-decoration: underline; }
+#discussions .gh-sort, .gh-controls, #discussions [data-pages] {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: .9rem;
+}
+#discussions .gh-sort { margin: 18px 0; gap: 6px; }
+#discussions .gh-sort a { padding: 7px 10px; border-radius: 7px; color: #b7c1d5; }
+#discussions .gh-sort [aria-current] { background: #392d5b; color: white; }
+.gh-controls details[open] { flex-basis: 100%; }
+#discussions .gh-controls form { margin: 0; }
+#discussions details[open] > form { margin: 12px 0; }
+#discussions .community-form :is(textarea, select, input:not([type=hidden])) { width: 100%; min-width: 0; }
+#discussions button { border-color: #494564; }
+#discussions button:is([value=remove], [value=uphold]) { color: #ffbfcd; }
+#discussions[aria-busy=true] { opacity: .8; }
+#discussions [data-pages] { justify-content: center; }
+
+#discussions .gh-controls { gap: 8px; }
+#discussions .gh-controls .gh-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1px solid #394157;
+    background: #22293b;
+    color: #d7dff2;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    list-style: none;
+    box-shadow: none;
+}
+.gh-chip::-webkit-details-marker { display: none; }
+.gh-chip svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-width: 1.8;
+}
+.gh-chip :is([data-likes], [data-replies]) {
+    font-variant-numeric: tabular-nums;
+    border-left: 1px solid #ffffff36;
+    padding-left: 8px;
+}
+#discussions .gh-controls .gh-chip:hover { background: #303853; color: white; }
+#discussions .gh-controls .gh-heart[aria-pressed=true] {
+    background: #392236;
+    border-color: #78405f;
+    color: #ffabc6;
+}
+.gh-heart[aria-pressed=true] svg { fill: currentColor; }
+#discussions .gh-controls .gh-chip:focus-visible { outline: 2px solid #bca8ff; outline-offset: 3px; }
+.gh-flag, .gh-reported { margin-left: auto; }
+#discussions .gh-flag .gh-chip { color: #b6bfd5; border-color: transparent; background: transparent; }
+#discussions .gh-flag[open] .gh-chip, #discussions .gh-flag .gh-chip:hover {
+    color: #ffbfbd;
+    background: #39252e;
+}
+#discussions .gh-controls .gh-flag[open] form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+    background: #111623;
+    padding: 14px;
+    border-radius: 12px;
+    margin-top: 8px;
+}
+.gh-flag label { display: grid; flex: 1; gap: 6px; }
+
+#discussions .gh-reply-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; min-height: 36px; }
+#discussions .gh-reply-bar h2 { margin: 0; font-size: 20px; }
+.gh-reply-bar span { font-size: 14px; color: #cec1ff; padding: 3px 9px; background: #352e51; border-radius: 14px; vertical-align: middle; }
+.gh-reply-bar small, .gh-reply-actions small { color: #b7c1d5; }
+#discussions .gh-reply summary, #discussions .gh-reply button {
+    display: flex; align-items: center; gap: 8px; padding: 8px 15px; border: 1px solid #795af0;
+    background: #6040d4; color: white; border-radius: 10px; font-size: 14px; font-weight: 600;
+    line-height: 18px; cursor: pointer; list-style: none;
+}
+#discussions .gh-reply summary { margin: -50px 0 14px auto; width: fit-content; }
+.gh-reply summary::-webkit-details-marker { display: none; }
+.gh-reply svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-linejoin: round; stroke-width: 1.8; }
+#discussions .gh-reply[open] summary, #discussions .gh-reply [data-cancel] { background: #252c40; border-color: #414c66; }
+#discussions .gh-reply :is(summary,button):hover { background: #7453df; }
+#discussions .gh-reply form { width: 100%; max-width: none; box-sizing: border-box; display: block; margin: 0; padding: 14px; border: 1px solid #414a63; background: #111624; border-radius: 14px; }
+#discussions .gh-reply form textarea { display: block; box-sizing: border-box; width: 100%; max-width: none; resize: vertical; min-height: 88px; padding: 12px; background: #191f30; color: white; border: 1px solid #414a63; border-radius: 9px; font: inherit; }
+.gh-reply :focus-visible { outline: 2px solid #bca8ff; outline-offset: 2px; }
+.gh-reply-actions { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.gh-reply-actions small { margin-right: auto; }
+.gh-reply [data-reply-error]:not(:empty) { margin-top: 10px; color: #ffbcc9; }
+#discussions[data-topic]:not([data-topic=""]) [data-entries] .gh-entry {
+    padding: 16px 18px; background: #131927; border: 1px solid #30394f; border-radius: 14px;
+}

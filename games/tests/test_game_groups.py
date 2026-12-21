@@ -37,6 +37,13 @@ class LocalGroupTests(TestCase):
         self.client.post(self.path, {"action":"post", "title":"One topic", "category":"tips", "content":"A tip"})
         post = CommunityPost.objects.get()
         self.assertEqual(post.game_id, self.game.pk)
+        self.assertEqual(post.moderation_status, "approved")
+        self.client.force_login(User.objects.create_user(username="reader"))
+        self.assertContains(self.client.get(self.path), "One topic")
+        self.assertContains(self.client.get(self.index), "1 member · 1 discussion")
+        # Existing pending posts retain their review workflow.
+        post.moderation_status = "pending"
+        post.save()
         decision = {"action":"approve", "post_id":post.pk, "revision":post.updated_at.isoformat()}
         self.client.force_login(User.objects.create_user(username="other"))
         self.assertNotContains(self.client.get(self.path), "One topic")

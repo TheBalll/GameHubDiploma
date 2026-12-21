@@ -3,7 +3,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from games.models import (
-    Game, Community, CommunityMembership, CommunityPost, CommunityComment, CommunityPostLike, CommunityReport,
+    UserProfile, Game, Community, CommunityMembership, CommunityPost, CommunityComment, CommunityPostLike, CommunityReport,
 )
 
 
@@ -29,6 +29,31 @@ class DiscussionTests(TestCase):
 
     def send(self, action, **data):
         return self.client.post(self.path, {"post_id":self.post.pk, "action":action, **data})
+
+    def test_author_names_and_compact_byline(self):
+        self.send("comment", content="Welcome")
+        for path in (self.path, self.thread):
+            response = self.client.get(path)
+            self.assertContains(response, '<bdi class="gh-author">@writer</bdi>')
+            self.assertNotContains(response, 'Community member ·')
+        self.assertContains(response, '<bdi class="gh-author">@reader</bdi>')
+        self.writer.username = "private@example.org"
+        self.writer.save()
+        self.assertNotContains(self.client.get(self.thread), "private@example.org")
+
+    def test_author_links_for_posts_and_replies(self):
+        UserProfile.objects.update_or_create(user=self.writer, defaults={"avatar": "profile_avatars/writer.jpg"})
+        self.send("comment", content="Hello")
+        response = self.client.get(self.thread)
+        self.assertContains(response, 'src="/media/profile_avatars/writer.jpg"', count=1)
+        for author in (self.writer, self.user):
+            url = reverse("public_profile", args=[author.pk])
+            self.assertContains(response, f'class="gh-byline" href="{url}"')
+        self.writer.is_active = False
+        self.writer.save()
+        response = self.client.get(self.path)
+        self.assertNotContains(response, "writer.jpg")
+        self.assertNotContains(response, 'class="gh-byline"')
 
     def test_like_repeat_and_sort(self):
         newer = self.create_post("Second")

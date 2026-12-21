@@ -3,6 +3,9 @@
 {% load static %}
 
 {% block extra_css %}
+    {% load community_display %}
+    <link rel="stylesheet" href="{% static "games/css/player-page.css" %}">
+    <script defer src="{% static "games/js/player-page.js" %}"></script>
     {% if compatibility_sharing %}
         <link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">
     {% endif %}
@@ -13,68 +16,22 @@
 {% endblock %}
 
 {% block content %}
-
-<section class="profile-page">
-
-    <!-- PUBLIC PROFILE HEADER -->
-    <div class="profile-header">
-
-        <!-- PROFILE AVATAR -->
-        <div class="profile-avatar">
-            {% if user_profile.avatar %}
-                <img
-                    src="{{ user_profile.avatar.url }}"
-                    alt="Profile picture"
-                    class="profile-avatar-image"
-                >
-            {% elif user_profile.profile_name %}
-                {{ user_profile.profile_name|first|upper }}
-            {% else %}
-                {{ profile_user.username|first|upper }}
-            {% endif %}
+<section class="player" aria-labelledby="player-name">
+    <header class="player-head">
+        <div class="player-avatar" aria-hidden="true">
+            {{ user_profile.profile_name|default:profile_user.username|first|upper }}
+            {% if user_profile.avatar %}<img src="{{ user_profile.avatar.url }}" alt="">{% endif %}
         </div>
-
-        <!-- PROFILE INFORMATION -->
-        <div class="profile-info">
-
-            <p class="profile-label">PLAYER PROFILE</p>
-
-            <!-- PROFILE NAME AND FRIENDSHIP STATUS -->
-            <div class="profile-name-row">
-                <h1>
-                    {{ user_profile.profile_name|default:profile_user.username }}
-                </h1>
-
-                {% if friendship_status == "friends" %}
-                    <span class="friendship-badge">
-                        <span class="friendship-badge-icon">✓</span>
-                        Friends
-                    </span>
-                {% endif %}
+        <div class="player-id">
+            <h1 id="player-name">{{ user_profile.profile_name|default:profile_user.username }}</h1>
+            <div class="player-info">
+                <bdi>@{{ profile_user.username }}</bdi>
+                <span>Joined {{ profile_user.date_joined|date:"j M Y" }}</span>
+                {% if friendship_status == "friends" %}<span class="player-friend">✓ Friends</span>{% endif %}
             </div>
-
-            <!-- USERNAME -->
-            <p class="profile-username">
-                @{{ profile_user.username }}
-            </p>
-
-            <!-- BIO -->
-            {% if user_profile.bio %}
-                <p class="profile-bio">
-                    {{ user_profile.bio }}
-                </p>
-            {% else %}
-                <p class="profile-bio">
-                    GameHub Member
-                </p>
-            {% endif %}
-
-            <!-- JOIN DATE -->
-            <p class="profile-joined">
-                Joined {{ profile_user.date_joined|date:"d M Y" }}
-            </p>
-
-            <!-- PROFILE ACTIONS -->
+            {% if user_profile.bio %}<p>{{ user_profile.bio }}</p>{% endif %}
+        </div>
+        <div class="player-actions">
             {% if user.is_authenticated %}
 
                 {% if user.id == profile_user.id %}
@@ -88,10 +45,6 @@
                     </a>
                     {% elif friendship_status == "friends" %}
 
-                     {% if compatibility_sharing %}
-                        {% include 'games/_compatibility_sharing.html' %}
-                        <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>
-                     {% endif %}
 
                      <!-- REMOVE FRIEND -->
 
@@ -192,102 +145,42 @@
                 {% endif %}
 
             {% endif %}
-
         </div>
-
-    </div>
-
-
-    <!-- PROFILE STATISTICS -->
-    <div class="profile-stats">
-
-        <div class="profile-stat-card">
-            <span>{{ games_count }}</span>
-            <p>Games in Library</p>
-        </div>
-
-        <div class="profile-stat-card">
-            <span>{{ reviews_count }}</span>
-            <p>Reviews Written</p>
-        </div>
-
-    </div>
-
-
-    <!-- GAME LIBRARY -->
-    <div class="profile-section">
-
-        <div class="profile-section-header">
-            <h2>Game Library</h2>
-        </div>
-
-        <div class="profile-items">
-
+    </header>
+                     {% if compatibility_sharing %}
+                        {% include 'games/_compatibility_sharing.html' %}
+                        <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>
+                     {% endif %}
+    <div class="player-grid">
+        <section class="player-card" aria-labelledby="player-games">
+            <header><h2 id="player-games">Game Library <span>{{ games_count }}</span></h2>
+                {% include "games/_player_pager.html" with page=library_entries key="games" other="reviews" current=user_reviews.number label="Game library" %}
+            </header>
             {% for entry in library_entries %}
-
-                <div class="profile-item">
-
-                    <h3>
-                        <a href="{% url 'game_detail' entry.game.id %}">
-                            {{ entry.game.title }}
-                        </a>
-                    </h3>
-
-                    <p>
-                        {{ entry.get_status_display }}
-                    </p>
-
+            <a class="player-game" href="{% url 'game_detail' entry.game_id %}">
+                <span class="player-cover" aria-hidden="true">{{ entry.game.title|first|upper }}
+                    {% with cover=entry.game.background_image|visible_game_cover:community_demo_available %}
+                    {% if cover %}<img src="{{ cover }}" alt="" referrerpolicy="no-referrer">{% endif %}
+                    {% endwith %}
+                </span>
+                <div><strong>{{ entry.game.title }}</strong>
+                    {% if entry.game.genre and entry.game.genre != "Unknown" %}<small>{{ entry.game.genre }}</small>{% endif %}
                 </div>
-
-            {% empty %}
-
-                <p class="profile-empty">
-                    No games in this library yet.
-                </p>
-
-            {% endfor %}
-
-        </div>
-
-    </div>
-
-
-    <!-- USER REVIEWS -->
-    <div class="profile-section">
-
-        <div class="profile-section-header">
-            <h2>Reviews</h2>
-        </div>
-
-        <div class="profile-items">
-
+                <span class="player-state is-{{ entry.status }}">{{ entry.get_status_display }}</span>
+            </a>
+            {% empty %}<p class="player-empty">No games in this library yet.</p>{% endfor %}
+        </section>
+        <section class="player-card" aria-labelledby="player-reviews">
+            <header><h2 id="player-reviews">Reviews <span>{{ reviews_count }}</span></h2>
+                {% include "games/_player_pager.html" with page=user_reviews key="reviews" other="games" current=library_entries.number label="Reviews" %}
+            </header>
             {% for review in user_reviews %}
-
-                <div class="profile-item">
-
-                    <!-- GAME TITLE -->
-                    <h3>
-                        <a href="{% url 'game_detail' review.game.id %}#reviews">
-                            {{ review.game.title }}
-                        </a>
-                    </h3>
-
-                    <!-- RATING -->
-                    <span class="profile-rating">
-                        {{ review.rating }}/10
-                    </span>
-
-                    <!-- REVIEW COMMENT -->
-                    <p>
-                        {{ review.comment }}
-                    </p>
-
-                    <!-- REVIEW DATE -->
-                    <small>
-                        {{ review.created_at|date:"d M Y" }}
-                    </small>
-
-                    <!-- ADMIN REVIEW ACTIONS -->
+            <article class="player-review">
+                <a href="{% url 'game_detail' review.game_id %}#review-{{ review.pk }}">
+                    <strong>{{ review.game.title }}</strong><b>{{ review.rating }}/10</b>
+                </a>
+                <small>{{ review.created_at|date:"j M Y" }}</small>
+                <p>{{ review.comment|truncatechars:145 }}</p>
                     {% if perms.games.delete_review %}
 
                         <div class="review-actions">
@@ -311,24 +204,11 @@
                         </div>
 
                     {% endif %}
-
-                </div>
-
-            {% empty %}
-
-                <p class="profile-empty">
-                    No reviews written yet.
-                </p>
-
-            {% endfor %}
-
-        </div>
-
+            </article>
+            {% empty %}<p class="player-empty">No reviews written yet.</p>{% endfor %}
+        </section>
     </div>
-
 </section>
-
-
 <!-- DELETE REVIEW MODAL -->
 <div
     id="profileDeleteModal"

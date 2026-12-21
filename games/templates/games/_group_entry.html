@@ -1,6 +1,17 @@
 <article class="gh-entry" id="{% if comment %}reply{% else %}post{% endif %}-{{ item.pk }}">
-    {% if item.pinned %}<span class="ld-tag">Pinned</span> {% endif %}<small>{% if item.author_id == user.pk %}You{% else %}Community member{% endif %} · {{ item.created_at|date:"j M Y, H:i" }}
-        {% if not comment %} · {{ item.get_category_display }}{% endif %}
+    {% if item.pinned %}<span class="ld-tag">Pinned</span> {% endif %}
+    <small>
+        {% if item.author.is_active and "@" not in item.author.username %}
+            <a class="gh-byline" href="{% url 'public_profile' item.author_id %}" aria-label="View @{{ item.author.username }}’s profile">
+                <span class="gh-byline-avatar" aria-hidden="true">
+                    {{ item.author.username|first|upper }}
+                    {% if item.author.profile.avatar %}
+                        <img src="{{ item.author.profile.avatar.url }}" width="34" height="34" alt="" loading="lazy">
+                    {% endif %}
+                </span>
+                <bdi class="gh-author">@{{ item.author.username }}</bdi>
+            </a>
+        {% elif item.author_id == user.pk %}You{% else %}Community member{% endif %}
         {% if item.moderation_status != "approved" %} · <strong>{{ item.get_moderation_status_display }}</strong>{% endif %}
     </small>
     {% if not comment %}<h3>{% if not topic and item.moderation_status == "approved" %}<a data-thread href="?topic={{ item.pk }}&sort={{ sort }}#discussions">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3>{% endif %}

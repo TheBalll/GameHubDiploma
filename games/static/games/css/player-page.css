@@ -1,0 +1,86 @@
+.player {
+    --line: #32374b;
+    --muted: #acb6ce;
+    width: min(1120px, 94%);
+    margin: 26px auto;
+    color: #f5f6ff;
+    overflow-wrap: anywhere;
+}
+.player :is(h1,h2,p,form) { margin: 0; }
+.player a { text-decoration: none; color: inherit; }
+.player :is(a,button):focus-visible { outline: 3px solid #bcadff; outline-offset: 3px; }
+.player-head,.player-card {
+    border: 1px solid var(--line);
+    background: #191e2d;
+    border-radius: 18px;
+}
+.player-head {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    align-items: center;
+    gap: 24px;
+    padding: 26px 30px;
+    background: radial-gradient(ellipse at 2% 20%,#39305d,transparent 58%),linear-gradient(112deg,#242039,#191e2d 68%);
+}
+.player-avatar,.player-cover {
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(130deg,#6446b9,#294468);
+    font-weight: 700;
+}
+.player-avatar {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px #1a192c,0 0 0 6px #8870da;
+    font-size: 2rem;
+}
+.player img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.player h1 { font-size: 1.9rem; letter-spacing: -.03em; line-height: 1.18; }
+.player-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: .88rem; color: #c2c8dc; margin-top: 5px; }
+.player-info bdi { color: #d3bfff; font-weight: 600; }
+.player-friend { color: #83ebce; }
+.player-id p { margin-top: 10px; line-height: 1.45; color: #e3e3f3; font-size: .94rem; }
+.player-actions .friend-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; }
+.player-actions :is(a,button) {
+    display: inline-flex; align-items: center; gap: 6px; border-radius: 10px; padding: 11px 18px;
+    background: #6442d6; color: white; font-size: .92rem; font-weight: 600; border: 1px solid #8669ed; cursor: pointer;
+}
+.player-actions .friend-secondary-btn { background: #242a3d; border-color: #454c62; }
+.player-actions :is(a,button):hover { filter: brightness(1.13); }
+.player-grid { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 18px; margin-top: 18px; align-items: start; }
+.player-card { padding: 0 21px 6px; }
+.player-card header,.player-review a,.player-card nav,.player h2 {
+    display: flex; justify-content: space-between; gap: 10px; align-items: center;
+}
+.player-card header { min-height: 64px; flex-wrap: wrap; }
+.player h2 { font-size: 1.16rem; }
+.player h2 span,.player-state,.player-review b {
+    color: #d4c7ff; background: #342d54; font-size: .8rem; font-weight: 600; padding: 5px 10px;
+    border-radius: 8px; white-space: nowrap; line-height: 1.25;
+}
+.player-card nav { color: var(--muted); font-size: .84rem; font-variant-numeric: tabular-nums; }
+.player-card nav :is(a,span) {
+    display: grid; place-items: center; width: 32px; height: 32px; font-size: 1.4rem; line-height: 1;
+    background: #292f43; border: 1px solid #434c64; color: white; border-radius: 9px;
+}
+.player-card nav span { opacity: .35; }
+.player-card nav a:hover { background: #6042b1; }
+.player-game,.player-review,.player .player-empty { border-top: 1px solid var(--line); padding: 12px 0; }
+.player-game { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: 13px; }
+.player-cover { width: 48px; height: 56px; border-radius: 8px; }
+.player-card strong { font-size: .98rem; line-height: 1.32; color: #f2f4ff; }
+.player-card a:hover strong { color: #c7b5ff; text-decoration: underline; text-underline-offset: 3px; }
+.player-card small { display: block; color: var(--muted); margin-top: 4px; font-size: .81rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-state.is-playing,.player-review b { color: #86ead2; background: #193e3e; }
+.player-state.is-completed { color: #acccff; background: #233856; }
+.player-state.is-dropped { color: #e0c3c9; background: #40303e; }
+.player-review { padding: 17px 0; }
+.player-review p,.player-empty { margin-top: 9px; color: #c7cfe0; font-size: .92rem; line-height: 1.5; }
+@media (max-width: 930px) {
+    .player-grid { grid-template-columns: minmax(0,1fr); }
+    .player-head { grid-template-columns: auto minmax(0,1fr); }
+    .player-actions { grid-column: 1/-1; }
+}

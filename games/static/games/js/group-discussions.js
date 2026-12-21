@@ -1,6 +1,14 @@
 (() => {
     let board = document.querySelector("#discussions");
-    if (!board || !window.fetch) return;
+    if (!board) return;
+    // Keep the initial visible when an avatar is missing, including after paging.
+    document.addEventListener("error", event => {
+        if (event.target.matches?.(".gh-byline-avatar img")) event.target.remove();
+    }, true);
+    for (const image of board.querySelectorAll(".gh-byline-avatar img")) {
+        if (image.complete && !image.naturalWidth) image.remove();
+    }
+    if (!window.fetch) return;
     const notice = document.querySelector("#discussion-status");
     const headers = {"X-Discussion-Owner": board.dataset.owner};
     let busy = false;
@@ -88,7 +96,7 @@
         if (link) perform(() => load(link.href, true));
     }
     document.addEventListener("click", event => {
-        const link = event.target.closest("#discussions a");
+        const link = event.target.closest("#discussions a:is([data-thread], [data-more], [data-previous])");
         if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
         event.preventDefault();
         if (link.hasAttribute("data-more")) return more();

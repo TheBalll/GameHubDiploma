@@ -32,7 +32,9 @@ def visible(user, model, full=False):
 
 def annotated(query, user, field, full):
     reports = CommunityReport.objects.filter(**{field: OuterRef("pk")})
-    query = query.annotate(reported=Exists(reports.filter(reporter=user)))
+    query = query.select_related("author__profile").defer(
+        "author__password", "author__email", "author__profile__bio",
+    ).annotate(reported=Exists(reports.filter(reporter=user)))
     if full or (may_review(user, query.model) and may_review(user, CommunityReport)):
         query = query.annotate(flags=Count(
             "communityreport", filter=Q(communityreport__status="pending"), distinct=True,

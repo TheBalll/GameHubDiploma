@@ -1198,13 +1198,19 @@ def public_profile(request, user_id):
                 else:
                     friendship_status = "received"
 
+    games_page = Paginator(library_entries.order_by("-added_at", "-pk"), 5).get_page(
+        request.GET.get("games", "1")[:10]
+    )
+    reviews_page = Paginator(user_reviews.order_by("-created_at", "-pk"), 3).get_page(
+        request.GET.get("reviews", "1")[:10]
+    )
     context = {
         "profile_user": profile_user,
         "user_profile": user_profile,
-        "user_reviews": user_reviews,
-        "library_entries": library_entries,
-        "reviews_count": user_reviews.count(),
-        "games_count": library_entries.count(),
+        "user_reviews": reviews_page,
+        "library_entries": games_page,
+        "reviews_count": reviews_page.paginator.count,
+        "games_count": games_page.paginator.count,
         "friendship": friendship,
         "friendship_status": friendship_status,
     }

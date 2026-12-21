@@ -129,3 +129,26 @@
 .gh-activity strong { display: block; font-size: 2.4rem; color: #74dfb4; }
 .gh-activity small { color: #b6bfd5; }
 @media (max-width: 900px) { .gh-group-columns { grid-template-columns: minmax(0,1fr); } }
+
+.gh-groups .gh-pick {
+    display: flex;
+    align-items: center;
+    background: linear-gradient(110deg, #292442, var(--community-panel));
+    border-color: #534778;
+}
+.gh-groups .gh-pick a { flex: 1; min-width: 0; padding-right: 8px; }
+.gh-groups .gh-pick form { margin: 0 16px 0 0; }
+.gh-groups .gh-pick button {
+    background: #6845db;
+    color: white;
+    padding: 9px 18px;
+    border-radius: 9px;
+    border: 1px solid #977afc;
+    font-weight: 600;
+    cursor: pointer;
+}
+.gh-groups .gh-pick button:hover { background: #7451e2; }
+.gh-groups .gh-pick :focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.gh-groups .gh-pick .gh-reason { color: #cbbaff; margin: 4px 0 8px; }
+.gh-pick .gh-counts, .gh-recent { display: block; color: #c4cce1; font-size: .82rem; }
+.gh-groups .gh-pick-label { font-size: 1.15rem; margin: 20px 0 12px; }

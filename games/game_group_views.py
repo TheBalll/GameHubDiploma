@@ -35,6 +35,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from django.core.exceptions import ValidationError
 from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
 from .community_models import LeadershipNotice
+from .services.group_suggestions import suggest_groups
 from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
 from .services.community_actions import FormErrors
@@ -98,7 +99,8 @@ def groups(request):
     ).order_by("title", "pk")
     if term:
         source = source.filter(title__icontains=term)
-    catalog = {g.pk: g for g, _ in canonical_games(source).values() if g.title.strip()}
+    canonical = canonical_games(source).values()
+    catalog = {g.pk: g for g, _ in canonical if g.title.strip()}
     hidden = set(Community.objects.filter(is_active=False).values_list("game_id", flat=True))
     joined = set(CommunityMembership.objects.filter(
         user=request.user, community__is_active=True, community__game__isnull=False,
@@ -107,6 +109,9 @@ def groups(request):
     owner = request.headers.get("X-Group-Owner")
     if owner is not None and owner != str(request.user.pk):
         raise PermissionDenied
+    if not mine and not term:
+        identities = {g.pk: igdb for g, igdb in canonical}
+        rows = suggest_groups(request.user, rows, joined, identities)
     batch = page(request, rows)
     community_overview(batch.object_list)
     covers = dict(IgdbGameMetadata.objects.filter(

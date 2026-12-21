@@ -3,7 +3,7 @@
 {% block title %}{{ selected.title|default:"Game Communities" }} | GameHub{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/leadership.css' %}?v=451">
 <script defer src="{% static 'games/js/leadership.js' %}?v=451"></script>
-<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=424">
+<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=46">
 <script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
 {% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}?v=2">
 <script defer src="{% static 'games/js/group-discussions.js' %}?v=45"></script>
@@ -77,6 +77,7 @@
         <label>Find a game <input type="search" name="q" maxlength="100" value="{{ search }}"></label>
         <button>Search</button>
     </form>
+    {% if games.0.suggestion %}<h2 class="gh-pick-label">Suggested communities</h2>{% endif %}
     {% include "games/_group_cards.html" %}
     <div data-group-footer>
         <span role="status" aria-live="polite"></span>

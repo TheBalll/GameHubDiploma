@@ -37,3 +37,33 @@
 .gh-catalog-pagination { display: flex; gap: var(--gh-space-2); }
 
 .gh-explore [hidden], .gh-explore #games-loading-status:empty { display: none; }
+
+.catalog-highlights > h2 {
+    display:flex; align-items:center; gap:12px; margin:0;
+    color:var(--gh-text); font-weight:600; font-size:.95rem;
+}
+.catalog-highlights > h2::before { content:""; height:15px; width:4px; background:#75edd4; border-radius:4px; }
+.spot-grid { display:flex; gap:14px; margin-top:14px; flex-wrap:wrap; }
+.spot-grid a { text-decoration:none; color:#fff; border:1px solid #32394d; border-radius:14px; }
+.spot-grid a:hover { border-color:#75edd4; }
+.spot-feature {
+    position:relative; isolation:isolate; overflow:hidden; flex:1 1 270px; min-height:160px;
+    display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+    padding:20px; background:linear-gradient(125deg,#17182c,#55418a);
+}
+.spot-feature img,.spot-feature::before,.spot-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.spot-feature img { z-index:-2; }
+.spot-feature::before { content:""; z-index:-1; background:linear-gradient(90deg,#090b19f5,#10132399 62%,#11132722); }
+.spot-feature small { font-size:.7rem; font-weight:700; letter-spacing:.13em; text-transform:uppercase; color:#90f4df; }
+.spot-feature strong { font-size:clamp(1.25rem,1.8vw,1.7rem); line-height:1.15; margin:7px 0 16px; text-shadow:0 2px 5px #090a15; }
+.spot-feature span { color:#082323; background:#75edd4; padding:7px 14px; border-radius:30px; font-size:.83rem; font-weight:650; }
+.spot-feature b { margin-left:6px; }
+.spot-picks { flex:2 1 490px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; }
+.spot-picks:has(a:nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.spot-picks a { display:flex; gap:13px; align-items:center; background:#181d2b; padding:9px 12px; }
+.spot-cover { position:relative; display:grid; place-items:center; width:47px; height:62px; flex:none; border-radius:7px; background:linear-gradient(135deg,#59428d,#196064); overflow:hidden; }
+.spot-picks small { display:block; margin-top:4px; color:#b6bdd2; font-size:.8rem; }
+.spot-picks b { color:#ffda87; font-weight:600; }
+.spot-grid strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.spot-picks strong { font-size:.96rem; }
+@media (max-width:560px) { .spot-picks:has(a:nth-child(4)) { grid-template-columns:1fr; } }

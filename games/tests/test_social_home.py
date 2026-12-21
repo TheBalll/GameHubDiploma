@@ -80,3 +80,31 @@ class SocialHomeTests(TestCase):
         self.client.post(reverse("game_group", args=[self.game.pk]), {"action":"join"})
         self.assertNotContains(self.client.get(self.url), 'aria-label="Join Garden"')
         self.assertContains(self.client.get(self.url), "Start a discussion in Garden")
+
+    def test_discovery_moves_to_explore_for_signed_in_players(self):
+        self.game.background_image = "https://example.org/garden.jpg"
+        self.game.save()
+        Review.objects.create(user=self.other, game=self.game, rating=9, comment="Great")
+        page = self.client.get(self.url)
+        self.assertContains(page, 'class="sh"')
+        self.assertNotContains(page, '<details class="sh-games"')
+        self.assertContains(page, 'data-recommendations ', count=1)
+        for marker in ('featured-game-title', 'gh-shortcuts', 'data-mode="preview"',
+                       'Explore the Catalog', 'gh-section-picks', 'gh-community-cta', 'upcoming.js'):
+            self.assertNotContains(page, marker)
+        explore = self.client.get(reverse("games_list"))
+        self.assertContains(explore, '<section class="catalog-highlights"')
+        self.assertContains(explore, "Featured Game &amp; Community Picks")
+        self.assertContains(explore, "9.0/10")
+        self.assertEqual(explore.context["featured_game"], self.game)
+        self.assertEqual(list(explore.context["community_picks"]), [self.game])
+        alternative = Game.objects.create(title="Summit", release_year=2025,
+                                          background_image="https://example.org/summit.jpg")
+        explore = self.client.get(reverse("games_list"))
+        self.assertEqual(explore.context["featured_game"], alternative)
+        self.assertEqual(list(explore.context["community_picks"]), [self.game])
+        self.client.logout()
+        guest = self.client.get(self.url)
+        for marker in ('featured-game-title', 'gh-shortcuts', 'data-mode="preview"',
+                       'Explore the Catalog', 'gh-section-picks', 'gh-community-cta'):
+            self.assertContains(guest, marker)

@@ -1,0 +1,84 @@
+/* Orbit actions. Keep icon controls, navigation, and form fields independent. */
+:root {
+    --orbit-mint: #75edd4;
+    --orbit-ink: #082323;
+    --orbit-ring: #adfff0;
+}
+body :is(
+    .gh-button-ui:not(.gh-profile-trigger,.gh-sidebar-toggle),
+    .gh-groups .community-actions a, .gh-groups .community-actions button,
+    .gh-groups .community-filters button, .gh-pick button, .ld-panel button,
+    #discussions .gh-compose > summary, #discussions .gh-reply > summary,
+    #discussions .community-form button, #events button, #events .ge-create:not([open]) > summary,
+    .sh-primary, .library-button, .upcoming-button, .steam-integration-button,
+    .teammates-button, .player-actions :is(a,button), .profile-edit-btn,
+    .add-library-btn, .auth-btn, .auth-submit-btn, .friend-primary-btn,
+    .friend-secondary-btn, .friends-find-btn, .find-friends-button,
+    .friend-card-profile-btn, .compatibility-button, .sl-primary-btn,
+    .edit-review-btn, .delete-review-btn, .delete-modal-actions button
+) {
+    border-radius: 999px;
+    font-weight: 650;
+    transition: background-color .16s, border-color .16s, box-shadow .16s, transform .16s;
+
+    &:focus-visible {
+        outline: 3px solid var(--orbit-ring);
+        outline-offset: 3px;
+        box-shadow: 0 0 0 3px #101322;
+    }
+    &:is(:disabled,[aria-disabled=true]) {
+        opacity: .63;
+        cursor: not-allowed;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        &:enabled:hover, &:is(a,summary):hover { transform: translateY(-1px); }
+        &:active:not(:disabled) { transform: scale(.98); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}
+body :is(
+    .gh-button-ui--primary, .sh .sh-primary, .gh-groups button[value=join],
+    .gh-groups .community-filters button, .gh-pick button[value=join],
+    #events .ge-create:not([open]) > summary, #events button[value=create_event],
+    #discussions .gh-compose > summary, #discussions .gh-reply:not([open]) > summary,
+    #discussions button:is([value=comment],[value=post],[value=edit]),
+    .ld-panel button.ld-primary, .library-button--primary, .add-library-btn,
+    .profile-edit-btn, .friend-primary-btn, .friends-find-btn, .find-friends-button,
+    .auth-submit-btn, .upcoming-button-primary, .steam-integration-primary,
+    .sl-primary-btn, .teammates-button:not(.teammates-button-secondary,.teammates-button-danger)
+):not(:disabled,[aria-disabled=true]) {
+    color: var(--orbit-ink);
+    background: var(--orbit-mint);
+    border-color: var(--orbit-ring);
+    text-shadow: none;
+    box-shadow: inset 0 1px #ffffff57, 0 3px 16px #37e0d31c;
+
+    &:hover {
+        background: #99f7e4;
+        filter: none;
+        box-shadow: 0 3px 20px #37e0d33b;
+    }
+}
+body :is(.gh-hero-actions .gh-button-ui:not(.gh-button-ui--primary),
+    .gh-groups .community-actions a, .gh-groups button[value=leave],
+    .player-actions .friend-secondary-btn, #discussions .gh-reply [data-cancel]) {
+    background: #242a3b;
+    color: #eef2ff;
+    border: 1px solid #40495e;
+    &:hover { border-color: var(--orbit-mint); color: var(--orbit-ring); }
+}
+#events .ge-types label input:checked + span {
+    background: var(--orbit-mint);
+    color: var(--orbit-ink);
+}
+#events .ge-types, #events .ge-types label span { border-radius: 999px; }
+#discussions .gh-reply > summary svg { fill: currentColor; }
+#discussions .gh-compose > summary { list-style: none; }
+#discussions .gh-compose > summary::before,
+#events .ge-create:not([open]) > summary::before {
+    content: "+";
+    margin-right: .45em;
+    font-weight: 800;
+}

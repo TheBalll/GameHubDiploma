@@ -2,7 +2,7 @@
 <section class="sh" aria-label="Community home">
     <div class="sh-head">
         <div><small>Community hub</small>
-            <h2>{% if social.mine %}Your communities{% else %}Find your gaming community{% endif %}</h2>
+            <h1>{% if social.mine %}Your communities{% else %}Find your gaming community{% endif %}</h1>
             {% if not social.mine %}<p>Pick a game you enjoy to find discussions and events here.</p>{% endif %}
         </div>
         <a class="sh-primary" href="{% url 'game_groups' %}">Explore communities →</a>
@@ -17,7 +17,7 @@
         <div>
         {% if social.mine %}
         <section>
-            <div class="sh-row"><h3>Community feed</h3><span>{{ social.recent }} new in 7 days</span></div>
+            <div class="sh-row"><h2>Community feed</h2><span>{{ social.recent }} new in 7 days</span></div>
             {% for post in social.posts %}
             <a class="sh-item" href="{% url 'game_group' post.game_id %}?topic={{ post.pk }}#discussions">
                 <small>{{ post.game.title }} · {% if post.created_at > social.minute_ago %}Just now{% else %}{{ post.created_at|timesince }} ago{% endif %}</small>
@@ -32,7 +32,7 @@
         {% endif %}
         {% if social.picks %}
         <section>
-            <h3>Suggested communities</h3>
+            <h2>Suggested communities</h2>
             {% for game in social.picks %}
             <div class="sh-item sh-row">
                 <a href="{% url 'game_group' game.pk %}"><strong>{{ game.title }}</strong><p>{{ game.suggestion }}</p></a>
@@ -43,14 +43,14 @@
             {% endfor %}
         </section>
         {% elif not social.mine %}
-        <section><h3>Start with a favorite game</h3><p>Open Game Details and join its community. You can be the first member.</p>
+        <section><h2>Start with a favorite game</h2><p>Open Game Details and join its community. You can be the first member.</p>
             <a href="{% url 'games_list' %}">Find a game →</a></section>
         {% endif %}
         </div>
         <div>
 
         <section>
-            <div class="sh-row"><h3>Upcoming events</h3><a href="{% url 'game_groups' %}?scope=activities">View all →</a></div>
+            <div class="sh-row"><h2>Upcoming events</h2><a href="{% url 'game_groups' %}?scope=activities">View all →</a></div>
             {% timezone "Europe/Sofia" %}
             {% for event in social.events %}
             <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
@@ -62,7 +62,7 @@
             {% endtimezone %}
         </section>
         <section>
-            <div class="sh-row"><h3>Friends activity</h3><a href="{% url 'my_friends' %}">Friends →</a></div>
+            <div class="sh-row"><h2>Friends activity</h2><a href="{% url 'my_friends' %}">Friends →</a></div>
             {% for review in social.friends %}
             <div class="sh-item">
                 <a href="{% url 'public_profile' review.user_id %}">{{ review.user.username }}</a> rated

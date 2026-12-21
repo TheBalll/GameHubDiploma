@@ -1,8 +1,8 @@
 {% extends 'games/base.html' %}
-{% load static %}
+{% load static community_display %}
 
 {% block title %}Explore Games | GameHub{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/explore.css' %}?v=unified">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/explore.css' %}?v=visible">{% endblock %}
 {% block content %}
 <section class="gh-explore gh-theme" id="search-page-app"
          data-api-url="{% url 'search_results' %}" data-login-url="{% url 'login' %}"
@@ -12,6 +12,41 @@
         <form id="game-import-csrf-form" method="post" hidden>{% csrf_token %}</form>
     {% endif %}
     <header class="gh-page-heading"><h1>Explore Games</h1></header>
+    {% if featured_game or community_picks %}
+        <section class="catalog-highlights" aria-labelledby="highlights-heading">
+            <h2 id="highlights-heading">{% if featured_game %}Featured Game{% endif %}{% if featured_game and community_picks %} &amp; {% endif %}{% if community_picks %}Community Picks{% endif %}</h2>
+            <div class="spot-grid">
+                {% if featured_game %}
+                    <a class="spot-feature" href="{% url 'game_detail' featured_game.pk %}">
+                        {% with cover=featured_game.background_image|visible_game_cover:community_demo_available %}
+                            {% if cover %}<img src="{{ cover }}" loading="lazy" alt="">{% endif %}
+                        {% endwith %}
+                        <small>Featured Game</small>
+                        <strong>{{ featured_game.title }}</strong>
+                        <span>View details <b aria-hidden="true">→</b></span>
+                    </a>
+                {% endif %}
+                {% if community_picks %}
+                    <div class="spot-picks">
+                        {% for game in community_picks %}
+                            <a href="{% url 'game_detail' game.pk %}">
+                                <span class="spot-cover" aria-hidden="true">
+                                    {{ game.title|first }}
+                                    {% with cover=game.background_image|visible_game_cover:community_demo_available %}
+                                        {% if cover %}<img src="{{ cover }}" loading="lazy" alt="">{% endif %}
+                                    {% endwith %}
+                                </span>
+                                <span><strong>{{ game.title }}</strong>
+                                    <small><b>★ {{ game.avg_rating|floatformat:1 }}/10</b> · {{ game.review_count }} review{{ game.review_count|pluralize }}</small>
+                                </span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+        <script src="{% static 'games/js/home-hero.js' %}?v=spotlight" defer></script>
+    {% endif %}
     <form id="search-page-form" class="gh-filter-bar gh-panel gh-explore-filters" method="get" action="{% url 'games_list' %}" role="search" aria-label="Explore filters">
         <label>Search games
             <input id="search-page-query" class="gh-control" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Search by title">

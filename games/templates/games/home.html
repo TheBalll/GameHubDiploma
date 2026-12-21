@@ -6,15 +6,20 @@
 {% block title %}{% if social %}Community Home{% else %}Discover Games{% endif %} | GameHub{% endblock %}
 
 {% block extra_css %}
-{% if social %}<link rel="stylesheet" href="{% static 'games/css/social-home.css' %}?v=5">{% endif %}
+{% if social %}<link rel="stylesheet" href="{% static 'games/css/social-home.css' %}?v=7">{% endif %}
 <link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}?v=refined">
+{% if not social %}
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">
+{% endif %}
 {% endblock %}
 
 {% block content %}
 
 <div class="gh-home gh-theme">
-    {% if social %}{% include "games/_social_home.html" %}{% endif %}
+    {% if social %}
+        {% include "games/_social_home.html" %}
+        {% include "games/_recommendations.html" %}
+    {% else %}
 
     <section class="gh-hero gh-panel" aria-labelledby="featured-game-title">
         {% if featured_game %}
@@ -417,12 +422,15 @@
 
     </section>
 
+    {% endif %}
 </div>
 
 {% if user.is_authenticated %}
     <script src="{% static 'games/js/recommendations.js' %}?v=match-explanation-stage-2" defer></script>
 {% endif %}
+{% if not social %}
 <script src="{% static 'games/js/home-hero.js' %}" defer></script>
 <script src="{% static 'games/js/upcoming.js' %}" defer></script>
+{% endif %}
 
 {% endblock %}

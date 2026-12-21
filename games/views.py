@@ -58,32 +58,12 @@ from random import randrange
 from .services.social_home import social_home
 
 
-@never_cache
-def home(request):
+def _catalog_highlights(*, explore=False):
     # Select a random featured game with an image
     featured_games = (
         Game.objects
         .exclude(background_image="")
         .order_by("id")
-    )
-
-    featured_count = featured_games.count()
-
-    featured_game = (
-        featured_games[randrange(featured_count)]
-        if featured_count > 0
-        else None
-    )
-
-    # Load games with their community ratings
-    discover_games = (
-        Game.objects
-        .exclude(background_image="")
-        .annotate(
-            avg_rating=Avg("review__rating"),
-            review_count=Count("review")
-        )
-        .order_by("-id")[:6]
     )
 
     # Find the highest-rated games
@@ -97,13 +77,41 @@ def home(request):
         .order_by("-avg_rating", "-review_count", "title")[:4]
     )
 
-    context = {
-        "social": social_home(request),
-        "featured_game": featured_game,
-        "discover_games": discover_games,
-        "community_picks": community_picks,
-    }
+    if explore:
+        community_picks = list(community_picks)
+        alternatives = featured_games.exclude(pk__in=[game.pk for game in community_picks])
+        if alternatives.exists():
+            featured_games = alternatives
 
+    featured_count = featured_games.count()
+
+    featured_game = (
+        featured_games[randrange(featured_count)]
+        if featured_count > 0
+        else None
+    )
+
+    return {"featured_game": featured_game, "community_picks": community_picks}
+
+
+@never_cache
+def home(request):
+    social = social_home(request)
+    if social:
+        return render(request, "games/home.html", {"social": social})
+
+    # Load games with their community ratings
+    discover_games = (
+        Game.objects
+        .exclude(background_image="")
+        .annotate(
+            avg_rating=Avg("review__rating"),
+            review_count=Count("review")
+        )
+        .order_by("-id")[:6]
+    )
+
+    context = {**_catalog_highlights(), "discover_games": discover_games}
     return render(request, "games/home.html", context)
 
 def games_list(request):
@@ -944,6 +952,7 @@ def search_results(request):
     page_number = request.GET.get("page", 1)
     if request.GET.get("format") != "json":
         return render(request, "games/games_list.html", {
+            **(_catalog_highlights(explore=True) if request.user.is_authenticated else {}),
             "query": query, "genre": genre, "genres": genres, "sort": sort,
             "page_obj": Paginator(games, 12).get_page(page_number),
         })

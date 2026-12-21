@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from games.community_forms import EventForm, validate_demo_text
 from games.community_models import CommunityEvent, Moderation
+from .activity_choice import with_choices
 from .community_actions import StaleSubmission
 from .group_discussions import key
 from .leadership import SOFIA, Role, RulesForm, claim, current_role, leader_id, leadership_context, note_activity
@@ -63,7 +64,7 @@ def event_context(row, game, user, member, form=None):
     is_leader = bool(member and leader == user.pk)
     events = published(row, game) if row else CommunityEvent.objects.none()
     return {
-        "upcoming_events": events.filter(upcoming).order_by("scheduled_at", "pk"),
+        "upcoming_events": with_choices(events.filter(upcoming), user).order_by("scheduled_at", "pk"),
         "past_events": events.exclude(upcoming).order_by("-scheduled_at", "-pk"),
         "event_form": (form if isinstance(form, ActivityForm) else ActivityForm()) if is_leader else None,
         **leadership_context(row, user, member),

@@ -277,3 +277,15 @@ CommunityReport._meta.constraints.extend([
     allowed("category", CommunityReport.Category, "community_report_valid_cat"),
     allowed("status", CommunityReport.State, "community_report_valid_state"),
 ])
+
+
+class ActivityParticipation(models.Model):
+    """One membership's choice for a supervised example activity."""
+    membership = models.ForeignKey(CommunityMembership, on_delete=models.CASCADE)
+    event = models.ForeignKey(CommunityEvent, on_delete=models.CASCADE)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["membership", "event"], name="one_activity_choice"),
+        ]

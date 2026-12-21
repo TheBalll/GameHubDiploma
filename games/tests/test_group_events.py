@@ -209,3 +209,46 @@ class ActivityIndexTests(TestCase):
         self.assertNotContains(self.client.get(self.index), "Team puzzle")
         self.client.logout()
         self.assertEqual(self.client.get(self.index).status_code,404)
+
+    def test_choice_is_private_persistent_and_idempotent(self):
+        from games.community_models import ActivityParticipation
+        url = reverse("game_group", args=[self.game.pk])
+        data = dict(action="join_activity", event_id=self.event.pk, revision=self.event.updated_at.isoformat())
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        member = CommunityMembership.objects.create(community=self.group, user=self.user)
+        headers = {"HTTP_X_DISCUSSION_OWNER": str(self.user.pk)}
+        self.assertEqual(self.client.post(url, data, HTTP_X_DISCUSSION_OWNER="0").status_code, 403)
+        csrf = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)
+        csrf.force_login(self.user)
+        self.assertEqual(csrf.post(url, data, **headers).status_code, 403)
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, data, **headers).json(), {"participating": True})
+        self.assertEqual(ActivityParticipation.objects.count(), 1)
+        self.client.logout()
+        self.client.force_login(self.user)
+        for path in (self.index, url, reverse("home")):
+            self.assertContains(self.client.get(path), 'value="leave_activity"')
+        other = User.objects.create_user(username="other_member")
+        CommunityMembership.objects.create(community=self.group, user=other)
+        self.client.force_login(other)
+        self.assertNotContains(self.client.get(url), 'value="leave_activity"')
+        self.client.force_login(self.user)
+        for _ in range(2):
+            self.assertFalse(self.client.post(url, {**data, "action":"leave_activity"}, **headers).json()["participating"])
+        self.assertFalse(ActivityParticipation.objects.exists())
+        self.client.post(url, data)
+        member.delete()
+        self.assertFalse(ActivityParticipation.objects.exists())
+
+    def test_activity_validity_and_scope(self):
+        url = reverse("game_group", args=[self.game.pk])
+        CommunityMembership.objects.create(community=self.group, user=self.user)
+        data = dict(action="join_activity", event_id=self.event.pk, revision=self.event.updated_at.isoformat())
+        self.assertEqual(self.client.post(url, {**data, "revision":"old"}).status_code, 409)
+        for changes, code in [({"event_status":"cancelled"},409), ({"moderation_status":"pending"},404),
+                              ({"removed_at":timezone.now()},404), ({"game":None},404),
+                              ({"scheduled_at":timezone.now()-timedelta(days=1)},409)]:
+            CommunityEvent.objects.filter(pk=self.event.pk).update(**changes)
+            self.assertEqual(self.client.post(url, data).status_code, code)
+            self.event.save()
+            data["revision"] = self.event.updated_at.isoformat()

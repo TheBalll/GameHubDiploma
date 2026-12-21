@@ -1,11 +1,13 @@
 """Home cards for signed-in players in the local community experience."""
 from datetime import timedelta
 
-from django.db.models import F, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 
-from games.community_models import Community, CommunityEvent, CommunityMembership, CommunityPost, LeadershipNotice, Moderation
+from games.community_models import Community, CommunityEvent, CommunityMembership, CommunityPost, CommunityPostLike, LeadershipNotice, Moderation
 from games.models import CompatibilityBlock, FriendRequest, Review
+from games.community_models import ActivityParticipation
+from .activity_choice import with_choices
 from .community_access import local_game_access
 from .community_catalog import canonical_games, eligible_games
 from .community_references import community_tables
@@ -40,7 +42,7 @@ def friend_activity(user, games):
 
 
 def social_home(request):
-    if not local_game_access(request) or LeadershipNotice._meta.db_table not in community_tables("default"):
+    if not local_game_access(request) or not {LeadershipNotice._meta.db_table, ActivityParticipation._meta.db_table}.issubset(community_tables("default")):
         return None
     user = request.user
     source = eligible_games().only("id", "title", "genre", "steam_id", "igdb_id")
@@ -59,6 +61,16 @@ def social_home(request):
     posts = CommunityPost.objects.filter(
         **visible, game_id__in=memberships, created_at__lte=now,
     ).select_related("game").order_by("-created_at", "-pk")
+    latest = list(posts.values_list("pk", flat=True)[:3])
+    feed = posts.filter(pk__in=latest).select_related("author__profile").defer(
+        "author__password", "author__email", "author__profile__bio",
+    ).annotate(
+        liked=Exists(CommunityPostLike.objects.filter(post_id=OuterRef("pk"), user=user)),
+        likes=Count("communitypostlike", distinct=True),
+        replies=Count("communitycomment", distinct=True, filter=Q(
+            communitycomment__removed_at=None, communitycomment__moderation_status=Moderation.APPROVED,
+        )),
+    )
     events = CommunityEvent.objects.filter(
         **visible, game_id__in=memberships or games.keys(), scheduled_at__gt=now,
         event_status=CommunityEvent.State.SCHEDULED,
@@ -66,6 +78,6 @@ def social_home(request):
     return {
         "minute_ago": now - timedelta(minutes=1),
         "mine": [games[pk] for pk in joined[:4]], "count": len(joined),
-        "posts": list(posts[:3]), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),
-        "events": list(events[:3]), "picks": picks, "friends": friend_activity(user, games.keys()),
+        "groups": [games[pk] for pk in joined], "posts": list(feed), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),
+        "events": list(with_choices(events, user)[:3]), "picks": picks, "friends": friend_activity(user, games.keys()),
     }

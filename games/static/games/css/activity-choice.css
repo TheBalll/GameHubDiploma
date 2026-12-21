@@ -1,0 +1,15 @@
+:is(.sh,.gh-groups,#events) .activity-choice {
+    grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:0;
+}
+.sh .sh-event + .activity-choice { padding:0 0 15px 66px; }
+.gh-groups .activity-link + .activity-choice { margin:8px 0 18px; }
+:is(.sh,.gh-groups,#events) .activity-choice button {
+    width:auto; margin:0; padding:8px 15px; border:1px solid #adfff0; border-radius:999px;
+    background:#75edd4; color:#082323; font:650 14px/1.35 system-ui; cursor:pointer;
+}
+:is(.sh,.gh-groups,#events) .activity-choice button[value=leave_activity] {
+    background:#222b3d; color:#e4e9f4; border-color:#465169;
+}
+:is(.sh,.gh-groups,#events) .activity-choice button:hover { filter:brightness(1.09); border-color:#75edd4; }
+:is(.sh,.gh-groups,#events) .activity-choice button:disabled { opacity:.65; cursor:progress; }
+:is(.sh,.gh-groups,#events) .activity-choice small { color:#91e7d6; font-size:13px; }

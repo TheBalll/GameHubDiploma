@@ -19,11 +19,12 @@
     <time datetime="{{ event.scheduled_at|date:'c' }}"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</time>
     <div>
         <small>{{ event.game.title }} · {% if event.challenge_goal %}Challenge deadline{% else %}Event{% endif %} · {{ event.scheduled_at|date:"D, H:i" }}</small>
-        <h2>{{ event.title }}</h2>
+        <h2 id="choice-title-{{ event.pk }}">{{ event.title }}</h2>
         <p>{{ event.challenge_goal|default:event.description|truncatechars:110 }}</p>
     </div>
     <span>View details →</span>
 </a>
+{% include "games/_activity_choice.html" %}
 {% empty %}
 <p class="community-empty">No upcoming activities found. <a href="{% url 'game_groups' %}">Explore communities</a></p>
 {% endfor %}

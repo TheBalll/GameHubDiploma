@@ -18,16 +18,70 @@
         {% if social.mine %}
         <section>
             <div class="sh-row"><h2>Community feed</h2><span>{{ social.recent }} new in 7 days</span></div>
-            {% for post in social.posts %}
-            <a class="sh-item" href="{% url 'game_group' post.game_id %}?topic={{ post.pk }}#discussions">
-                <small>{{ post.game.title }} · {% if post.created_at > social.minute_ago %}Just now{% else %}{{ post.created_at|timesince }} ago{% endif %}</small>
-                <strong>{{ post.title }}</strong>
-                <p>{{ post.content|truncatechars:105 }}</p>
-            </a>
-            {% empty %}
-            <p>No discussions yet. Ask a question or share a tip.</p>
-            <a href="{% url 'game_group' social.mine.0.pk %}#discussions">Start a discussion in {{ social.mine.0.title }} →</a>
-            {% endfor %}
+            <div data-feed-owner="{{ user.pk }}">
+                <details class="feed-write" hidden>
+                    <summary class="sh-primary">+ New post</summary>
+                    <form method="post" action="{% url 'game_group' social.mine.0.pk %}" data-action="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="category" value="discussions">
+                        <label>Community
+                            <select name="destination" required>
+                                {% for game in social.groups %}<option value="{% url 'game_group' game.pk %}">{{ game.title }}</option>{% endfor %}
+                            </select>
+                        </label>
+                        <input name="title" aria-label="Discussion title" placeholder="Discussion title" maxlength="160" required>
+                        <textarea name="content" aria-label="Post content" rows="3" placeholder="Share a tip or ask a question…" maxlength="4000" required></textarea>
+                        <button class="sh-primary">Publish post</button>
+                        <span role="status"></span>
+                    </form>
+                </details>
+                {% for post in social.posts %}
+                {% url 'game_group' post.game_id as group_url %}
+                <article class="sh-item feed-post">
+                    <div class="feed-meta">
+                        {% if post.author.is_active and "@" not in post.author.username %}
+                        <a class="feed-author" href="{% url 'public_profile' post.author_id %}">
+                            <span aria-hidden="true">{{ post.author.username|first|upper }}{% if post.author.profile.avatar %}<img src="{{ post.author.profile.avatar.url }}" alt="">{% endif %}</span>
+                            <bdi>@{{ post.author.username }}</bdi>
+                        </a>
+                        {% else %}Community member{% endif %}
+                        <a href="{{ group_url }}">{{ post.game.title }}</a>
+                        <small>{% if post.created_at > social.minute_ago %}Just now{% else %}{{ post.created_at|timesince }} ago{% endif %}</small>
+                    </div>
+                    <a class="feed-topic" href="{{ group_url }}?topic={{ post.pk }}#discussions">
+                        <strong>{{ post.title }}</strong>
+                        <p>{{ post.content|truncatechars:240 }}</p>
+                    </a>
+                    <div class="feed-actions" hidden>
+                        <form method="post" action="{{ group_url }}" data-action="{% if post.liked %}unlike{% else %}like{% endif %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="post_id" value="{{ post.pk }}">
+                            <button class="feed-like" aria-pressed="{{ post.liked|yesno:'true,false' }}">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-3 4 7 0 12 7C17 0 27 4 21 12Z"/></svg>
+                                <span>{% if post.liked %}Liked{% else %}Like{% endif %}</span><b>{{ post.likes }}</b>
+                            </button>
+                            <span role="status"></span>
+                        </form>
+                        <button type="button" class="feed-reply" aria-expanded="false" aria-controls="reply-{{ post.pk }}">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17A9 9 0 1 1 10 21L3 22Z"/></svg>
+                            Reply <b>{{ post.replies }}</b>
+                        </button>
+                        <a href="{{ group_url }}?topic={{ post.pk }}#discussions">Full discussion →</a>
+                    </div>
+                    <form id="reply-{{ post.pk }}" method="post" action="{{ group_url }}" data-action="comment" hidden>
+                        {% csrf_token %}
+                        <input type="hidden" name="post_id" value="{{ post.pk }}">
+                        <textarea name="content" rows="2" maxlength="2000" aria-label="Your reply" placeholder="Write a reply…" required></textarea>
+                        <button class="sh-primary">Post reply</button>
+                        <span role="status"></span>
+                    </form>
+                    <p role="status" class="feed-success"></p>
+                </article>
+                {% empty %}
+                    <p>No discussions yet. Ask a question or share a tip.</p>
+                    <a href="{% url 'game_group' social.mine.0.pk %}#discussions">Start a discussion in {{ social.mine.0.title }} →</a>
+                {% endfor %}
+            </div>
         </section>
         {% endif %}
         {% if social.picks %}
@@ -55,9 +109,10 @@
             {% for event in social.events %}
             <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"d" }}<small>{{ event.scheduled_at|date:"M" }}</small></time>
-                <div><small>{{ event.game.title }}</small><strong>{{ event.title }}</strong>
+                <div><small>{{ event.game.title }}</small><strong id="choice-title-{{ event.pk }}">{{ event.title }}</strong>
                     <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
             </a>
+            {% include "games/_activity_choice.html" %}
             {% empty %}<p>No upcoming activities{% if social.mine %} in your communities{% endif %}.</p>{% endfor %}
             {% endtimezone %}
         </section>

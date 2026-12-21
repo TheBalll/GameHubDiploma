@@ -1,0 +1,13 @@
+{% if event.can_participate %}
+<form class="activity-choice" method="post" action="{% url 'game_group' event.game_id %}" data-owner="{{ user.pk }}">
+    {% csrf_token %}
+    <input type="hidden" name="event_id" value="{{ event.pk }}">
+    <input type="hidden" name="revision" value="{{ event.updated_at.isoformat }}">
+    <button name="action" value="{% if event.participating %}leave_activity{% else %}join_activity{% endif %}"
+            data-type="{% if event.challenge_goal %}challenge{% else %}event{% endif %}"
+            aria-describedby="choice-title-{{ event.pk }}">
+        {% if event.participating %}Leave{% else %}Join{% endif %} {% if event.challenge_goal %}challenge{% else %}event{% endif %}
+    </button>
+    <small role="status">{% if event.participating %}Joined{% endif %}</small>
+</form>
+{% endif %}

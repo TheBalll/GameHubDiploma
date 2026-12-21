@@ -34,7 +34,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from django.core.exceptions import ValidationError
 from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
-from .community_models import LeadershipNotice, CommunityEvent
+from .community_models import LeadershipNotice, CommunityEvent, ActivityParticipation
+from .services.activity_choice import ACTIONS as CHOICE_ACTIONS, choose_activity, with_choices
 from .services.group_suggestions import suggest_groups
 from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
@@ -63,6 +64,8 @@ def local_only(view):
                 return HttpResponse("Game communities require database update 0025.", status=503)
             if LeadershipNotice._meta.db_table not in tables:
                 return HttpResponse("Game communities require database update 0026.", status=503)
+            if ActivityParticipation._meta.db_table not in tables:
+                return HttpResponse("Game communities require database update 0027.", status=503)
             return view(request, **kwargs)
         except OperationalError as error:
             return database_busy_response(error, message="Communities are busy. Please try again.")
@@ -108,7 +111,7 @@ def activity_index(request):
     if term:
         events = events.filter(Q(title__icontains=term) | Q(game__title__icontains=term))
     return render(request, "games/game_groups.html", {
-        "activity_index": True, "activities": page(request, events),
+        "activity_index": True, "activities": page(request, with_choices(events, request.user)),
         "activity_mine": mine, "kind": kind, "search": term,
     })
 
@@ -170,6 +173,8 @@ def change(request, game):
         raise Http404
     if action == "leave":
         return change_membership(row, user, action)
+    if action in CHOICE_ACTIONS:
+        return choose_activity(row, game, user, request.POST)
     if action == "read_notice":
         LeadershipNotice.objects.filter(community=row, user=user).update(unread=False)
         return "Notice dismissed."
@@ -249,6 +254,8 @@ def group(request, game_id):
         except (InvalidInput, StaleSubmission) as error:
             return HttpResponse(str(error), status=409, content_type="text/plain")
         if owner is not None:
+            if request.POST.get("action") in CHOICE_ACTIONS:
+                return JsonResponse({"participating": request.POST["action"] == "join_activity"})
             if request.POST.get("action") in ("like", "unlike"):
                 likes = CommunityPostLike.objects.filter(post_id=key(request.POST, "post_id"))
                 return JsonResponse({"message": result, "liked": likes.filter(user=request.user).exists(), "likes": likes.count()})

@@ -108,3 +108,26 @@ class SocialHomeTests(TestCase):
         for marker in ('featured-game-title', 'gh-shortcuts', 'data-mode="preview"',
                        'Explore the Catalog', 'gh-section-picks', 'gh-community-cta'):
             self.assertContains(guest, marker)
+
+    def test_feed_actions_share_discussion_state_and_require_membership(self):
+        CommunityMembership.objects.create(community=self.group, user=self.player)
+        url = reverse("game_group", args=[self.game.pk])
+        def send(action, **data):
+            return self.client.post(url, dict(action=action, **data),
+                                    HTTP_X_DISCUSSION_OWNER=str(self.player.pk))
+
+        self.assertEqual(send("post", category="discussions", title="New strategy",
+                              content="How do you solve this puzzle?").status_code, 200)
+        post = CommunityPost.objects.get(community=self.group)
+        self.assertTrue(send("like", post_id=post.pk).json()["liked"])
+        self.assertEqual(send("comment", post_id=post.pk, content="Try the corner tiles.").status_code, 200)
+        page = self.client.get(self.url)
+        entry = page.context["social"]["posts"][0]
+        self.assertEqual((entry.likes, entry.liked, entry.replies), (1, True, 1))
+        self.assertContains(page, reverse("public_profile", args=[self.player.pk]))
+        self.assertFalse(send("unlike", post_id=post.pk).json()["liked"])
+        self.client.force_login(self.other)
+        self.assertEqual(send("like", post_id=post.pk).status_code, 403)
+        self.assertNotContains(self.client.get(self.url), "New strategy")
+        self.assertEqual(self.client.post(url, {"action": "comment", "content": "Hello",
+            "post_id": post.pk}, HTTP_X_DISCUSSION_OWNER=str(self.other.pk)).status_code, 403)

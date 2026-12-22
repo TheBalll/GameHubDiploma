@@ -82,6 +82,7 @@ urlpatterns = [
 
     path('reviews/<int:review_id>/edit/', views.edit_review, name='edit_review'),
 
+    path("users/<int:user_id>/compare-ratings/", views.rating_permission, name="rating_permission"),
     path('users/<int:user_id>/', views.public_profile, name='public_profile'),
     path('compatibility/<int:friend_id>/', compatibility_views.compatibility_details,
          name='compatibility_details'),

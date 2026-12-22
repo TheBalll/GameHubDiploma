@@ -4,7 +4,7 @@
 
 {% block extra_css %}
     {% load community_display %}
-    <link rel="stylesheet" href="{% static "games/css/player-page.css" %}">
+    <link rel="stylesheet" href="{% static "games/css/player-page.css" %}?v=shared">
     <script defer src="{% static "games/js/player-page.js" %}"></script>
     {% if compatibility_sharing %}
         <link rel="stylesheet" href="{% static 'games/css/compatibility.css' %}">
@@ -147,6 +147,9 @@
             {% endif %}
         </div>
     </header>
+    {% if rating_comparison %}
+        {% include "games/_rating_comparison.html" with match=rating_comparison %}
+    {% endif %}
                      {% if compatibility_sharing %}
                         {% include 'games/_compatibility_sharing.html' %}
                         <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>

@@ -1,0 +1,37 @@
+<section id="compare-games" aria-labelledby="compare-title">
+    <div class="compare-head">
+        <div>
+            <h2 id="compare-title">{% if match.mutual %}Shared favorites{% else %}Compare games{% endif %}</h2>
+            {% if match.mutual %}
+                <p>Games you both rated 7/10 or higher on GameHub.</p>
+            {% elif match.mine %}
+                <p>You've allowed this comparison. Your favorites appear here once you both agree.</p>
+            {% else %}
+                <p>Find games you both rated 7/10 or higher. Both friends must agree. Only public GameHub ratings are compared.</p>
+            {% endif %}
+        </div>
+        <form method="post" action="{% url 'rating_permission' profile_user.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="owner" value="{{ user.pk }}">
+            <input type="hidden" name="friendship" value="{{ match.pair }}">
+            {% if match.mine %}
+                <button class="gh-button-ui" name="choice" value="withdraw">Stop comparing</button>
+            {% else %}
+                <button class="gh-button-ui gh-button-ui--primary" name="choice" value="allow">Allow comparison</button>
+            {% endif %}
+        </form>
+    </div>
+    {% if match.mutual %}
+        {% for game in match.games %}
+            {% if forloop.counter == 4 %}<details><summary>More shared games ({{ match.games|length|add:"-3" }})</summary>{% endif %}
+            <div class="compare-game">
+                <a href="{% url 'game_detail' game.pk %}">{{ game.title }}</a>
+                <span>You <b>{{ game.mine }}/10</b> · <bdi>@{{ profile_user.username }}</bdi> <b>{{ game.theirs }}/10</b></span>
+                <a href="{% url 'game_group' game.pk %}">Open community →</a>
+            </div>
+            {% if forloop.last and forloop.counter >= 4 %}</details>{% endif %}
+        {% empty %}
+            <p class="compare-empty">No shared favorites yet. <a href="{% url 'games_list' %}">Explore games →</a></p>
+        {% endfor %}
+    {% endif %}
+</section>

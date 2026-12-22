@@ -5,7 +5,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from games.community_models import Community, CommunityEvent, CommunityMembership, CommunityPost, CommunityPostLike, LeadershipNotice, Moderation
-from games.models import CompatibilityBlock, FriendRequest, Review
+from games.models import CompatibilityBlock, FriendRequest, RatingPermission, Review
 from games.community_models import ActivityParticipation
 from .activity_choice import with_choices
 from .community_access import local_game_access
@@ -34,10 +34,17 @@ def friend_activity(user, games):
     liked = set(Review.objects.filter(
         user=user, rating__gte=7, game_id__in=[r.game_id for r in reviews],
     ).values_list("game_id", flat=True))
+    permissions = {}
+    for pair, owner in RatingPermission.objects.filter(
+        friendship_id__in=[friends[r.user_id] for r in reviews],
+    ).values_list("friendship_id", "user_id"):
+        permissions.setdefault(pair, set()).add(owner)
     for review in reviews:
+        grants = permissions.get(friends[review.user_id], set())
+        review.mutual = {user.pk, review.user_id}.issubset(grants)
         if review.rating >= 7 and review.game_id in liked:
             link = links.filter(pk=friends[review.user_id]).first()
-            review.shared = bool(link and sharing_state(link, user.pk)["allowed"])
+            review.shared = review.mutual or bool(link and sharing_state(link, user.pk)["allowed"])
     return reviews
 
 

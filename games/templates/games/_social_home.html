@@ -146,6 +146,7 @@
                 <a href="{% url 'public_profile' review.user_id %}">{{ review.user.username }}</a> rated
                 <a href="{% url 'game_detail' review.game_id %}">{{ review.game.title }}</a> {{ review.rating }}/10
                 {% if review.shared %}<p>You both rated this game 7/10 or higher.</p>{% endif %}
+                <a class="sh-open" href="{% url 'public_profile' review.user_id %}#compare-games">{% if review.mutual %}Shared favorites{% else %}Compare games{% endif %} →</a>
                 <a class="sh-open" href="{% url 'game_group' review.game_id %}">Open community →</a>
             </div>
             {% empty %}<p>Public reviews from your friends will appear here.</p>

@@ -84,3 +84,19 @@
     .player-head { grid-template-columns: auto minmax(0,1fr); }
     .player-actions { grid-column: 1/-1; }
 }
+
+#compare-games {
+    scroll-margin-top:94px; margin:16px 0; padding:20px 24px; border-radius:17px;
+    background:linear-gradient(112deg,#1b2c36,#191e2d 68%); border:1px solid #334956;
+}
+.compare-head,.compare-game { display:flex; align-items:center; gap:16px; justify-content:space-between; }
+.compare-head h2 { font-size:1.16rem; }
+.compare-head p,.compare-game span,#compare-games .compare-empty { color:#c0ccdf; font-size:.9rem; }
+.compare-head form { flex:none; }
+.compare-game { border-top:1px solid #394355; margin-top:14px; padding-top:14px; }
+.compare-game a:first-child { flex:1; font-weight:650; }
+.compare-game b { color:#f3f5ff; white-space:nowrap; }
+#compare-games :is(summary,.compare-empty a,.compare-game a:last-child) { color:#86e9d4; font-weight:600; font-size:.9rem; }
+#compare-games summary,#compare-games .compare-empty { margin-top:14px; }
+#compare-games summary { cursor:pointer; }
+#compare-games a:hover { text-decoration:underline; }

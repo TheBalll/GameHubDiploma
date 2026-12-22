@@ -56,6 +56,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.vary import vary_on_headers
 from random import randrange
 from .services.social_home import social_home
+from .services.community_access import local_game_access
+from .services.rating_comparison import comparison, set_permission
 
 
 def _catalog_highlights(*, explore=False):
@@ -1167,7 +1169,22 @@ def edit_profile(request):
     })
 
 
+@never_cache
+@require_POST
+def rating_permission(request, user_id):
+    if not local_game_access(request) or demo_pair(request, user_id):
+        raise Http404
+    if request.POST.get("owner") != str(request.user.pk):
+        raise PermissionDenied
+    try:
+        write_friendship(lambda: set_permission(request.user.pk, user_id, request.POST))
+    except OperationalError as error:
+        return database_busy_response(error, message="Sharing settings are busy. Please try again.")
+    return redirect(reverse("public_profile", args=[user_id]) + "#compare-games")
+
+
 @login_required
+@never_cache
 def public_profile(request, user_id):
     # Намираме потребителя
     profile_user = get_object_or_404(User, id=user_id)
@@ -1224,6 +1241,8 @@ def public_profile(request, user_id):
         "friendship_status": friendship_status,
     }
 
+    if friendship_status == "friends" and local_game_access(request) and not demo_pair(request, user_id):
+        context["rating_comparison"] = comparison(request.user.pk, user_id)
     if friendship_status == "friends" and demo_pair(request, user_id):
         accepted = accepted_friendship(request.user.pk, user_id)
         if accepted:

@@ -518,3 +518,15 @@ class SteamIgdbIdentity(models.Model):
 
     def __str__(self):
         return f"Steam AppID {self.steam_app_id} ({self.status})"
+
+
+class RatingPermission(models.Model):
+    """Allow a friend to compare public GameHub ratings only."""
+    friendship = models.ForeignKey(FriendRequest, on_delete=models.CASCADE, related_name="rating_permissions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    granted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["friendship", "user"], name="one_rating_permission"),
+        ]

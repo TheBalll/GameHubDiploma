@@ -21,7 +21,8 @@
                     Open a friend's profile and expand Gaming Compatibility to compare shared games.
                     Both demo accounts must allow sharing.
                 {% else %}
-                    Stay connected with your gaming friends.
+                    {% if local_game_access %}Open a friend's profile to compare your favorite games with mutual permission.
+                    {% else %}Stay connected with your gaming friends.{% endif %}
                 {% endif %}
             </p>
         </div>

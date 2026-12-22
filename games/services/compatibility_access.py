@@ -135,6 +135,8 @@ def _reconsent_pair(first, second):
 def _invalidate_pair(first, second):
     if _isolated_database():
         CompatibilityReconsent.objects.get_or_create(**_reconsent_keys(first, second))
+    from games.models import RatingPermission
+    RatingPermission.objects.filter(friendship_id__in=pair_requests(first, second).values("pk")).delete()
     CompatibilityConsent.objects.filter(friendship_id__in=pair_requests(first, second).values("pk")).delete()
 
 
@@ -143,6 +145,7 @@ def invalidate_changed_friendship(friendship):
     if friendship.status == FriendRequest.Status.ACCEPTED:
         _invalidate_pair(friendship.sender_id, friendship.receiver_id)
     else:
+        friendship.rating_permissions.all().delete()
         friendship.compatibility_consents.all().delete()
 
 

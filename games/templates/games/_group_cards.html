@@ -22,10 +22,13 @@
                 </div>
             </a>
             {% if game.suggestion %}
+            <div class="pick-buttons">
             <form method="post" action="{% url 'game_group' game.pk %}">
                 {% csrf_token %}
                 <button name="action" value="join" aria-label="Join {{ game.title }}">Join</button>
             </form>
+            {% include "games/_suggestion_choice.html" %}
+            </div>
             {% endif %}
         </article>
     {% empty %}<p class="community-empty">{% if mine and not search %}Join a community from Game Details.{% else %}No matching games.{% endif %}</p>{% endfor %}

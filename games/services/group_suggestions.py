@@ -1,11 +1,12 @@
-"""Prioritize up to two communities using local signals only."""
+"""Prioritize game communities using local signals only."""
 from collections import Counter
+from datetime import timedelta
 
 from django.db.models import Count, F
 from django.utils import timezone
 
-from games.community_models import CommunityEvent, CommunityMembership, Moderation
-from .preference_profile import GENRE_PLACEHOLDERS, build_user_preference_profile
+from games.community_models import CommunityEvent, CommunityMembership, CommunityPost, Moderation
+from .preference_profile import GENRE_PLACEHOLDERS, build_user_preference_profile, normalized_playtime
 
 
 def genres(game):
@@ -13,8 +14,14 @@ def genres(game):
             if name.strip() and name.strip().casefold() not in GENRE_PLACEHOLDERS}
 
 
-def suggest_groups(user, rows, joined, identities):
-    candidates = [g for g in rows if g.pk not in joined]
+def hidden_key(user):
+    return f"hidden_suggestions_{user.pk}"
+
+
+def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=()):
+    for game in rows:
+        game.suggestion = ""
+    candidates = [g for g in rows if g.pk not in joined and g.pk not in hidden]
     if not candidates:
         return rows
     signals = {}
@@ -27,6 +34,7 @@ def suggest_groups(user, rows, joined, identities):
 
     interests = Counter()
     direct = {}
+    strength = {}
     for game in rows:
         item = (signals.get(("igdb", identities[game.pk])) or
                 signals.get(("gamehub", game.pk)) or signals.get(("steam", game.steam_id)))
@@ -36,46 +44,65 @@ def suggest_groups(user, rows, joined, identities):
             continue
         if game.pk in joined or (item and item.score > 0):
             interests.update(genres(game).keys())
+        if item:
+            strength[game.pk] = (item.rating or 0, normalized_playtime(item.playtime_minutes))
         if item and item.rating and item.rating >= 7:
             direct[game.pk] = (5, f"You rated this game {item.rating}/10")
         elif item and item.library_status:
-            direct[game.pk] = (4, "In your GameHub library")
+            status = {"playing": "Playing", "completed": "Completed", "plan_to_play": "Plan to play"}
+            label = status.get(item.library_status)
+            direct[game.pk] = (4 if item.library_status != "plan_to_play" else 3,
+                               "In your GameHub library" + (f" · {label}" if label else ""))
         elif item and item.owned_on_steam:
-            direct[game.pk] = (4, "In your Steam library")
+            direct[game.pk] = (4 if item.playtime_minutes else 2, "In your Steam library")
 
+    now = timezone.now()
+    recent = dict(CommunityPost.objects.filter(
+        community__is_active=True, community__game_id=F("game_id"), removed_at=None,
+        moderation_status=Moderation.APPROVED, created_at__gte=now - timedelta(days=7),
+        created_at__lte=now,
+    ).order_by().values_list("game_id").annotate(total=Count("pk")))
     counts = dict(CommunityMembership.objects.filter(
         community__is_active=True, community__game__isnull=False,
-    ).values_list("community__game_id").annotate(total=Count("pk")))
+    ).order_by().values_list("community__game_id").annotate(total=Count("pk")))
     events = dict(CommunityEvent.objects.filter(
         community__is_active=True, community__game_id=F("game_id"), removed_at=None,
         moderation_status=Moderation.APPROVED, event_status=CommunityEvent.State.SCHEDULED,
-        scheduled_at__gt=timezone.now(),
-    ).values_list("game_id").annotate(total=Count("pk")))
+        scheduled_at__gt=now,
+    ).order_by().values_list("game_id").annotate(total=Count("pk")))
     ranked = []
     for game in candidates:
         size = counts.get(game.pk, 0)
         upcoming = events.get(game.pk, 0)
+        discussions = recent.get(game.pk, 0)
+        labels = genres(game)
+        shared = max(labels, key=interests.__getitem__, default=None)
+        affinity = interests[shared] if shared else 0
         match = direct.get(game.pk)
         if game.pk in direct and not match:
             continue
         if match:
             priority, reason = match
         else:
-            labels = genres(game)
-            shared = max(labels, key=interests.__getitem__, default=None)
-            if shared and interests[shared]:
+            if affinity:
                 priority, reason = 3, f"Matches your interest in {labels[shared]}"
-            elif upcoming:
-                priority, reason = 2, "Upcoming community activity"
+            elif upcoming or discussions:
+                priority = 1
+                reason = "Upcoming community activity" if upcoming else "Active discussions this week"
             elif size:
                 priority, reason = 1, "Explore a community with members"
             else:
                 continue
-        ranked.append(((priority, bool(upcoming), size), game, reason, upcoming))
+        # Prefer a conversation a player can join over an equally relevant quiet group.
+        rank = (priority, bool(upcoming or discussions), bool(upcoming),
+                strength.get(game.pk, (0, 0)), affinity, discussions, size)
+        ranked.append((rank, game, reason, upcoming))
 
     picks = []
-    for _, game, reason, upcoming in sorted(ranked, key=lambda row: row[0], reverse=True)[:2]:
+    for _, game, reason, upcoming in sorted(ranked, key=lambda row: row[0], reverse=True)[:limit]:
         game.suggestion = reason
         game.upcoming_count = upcoming
+        game.suggested_members = counts.get(game.pk, 0)
+        game.suggested_recent = recent.get(game.pk, 0)
         picks.append(game)
-    return picks + [game for game in rows if not hasattr(game, "suggestion")]
+    return picks + [game for game in rows if not game.suggestion]

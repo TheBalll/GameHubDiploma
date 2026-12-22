@@ -10,6 +10,7 @@ urlpatterns = [
     path("game-communities/<int:game_id>/art/", game_group_views.group_art, name="group_art"),
     path("game-communities/steam/<int:steam_id>/", game_group_views.external, name="steam_group"),
     path("game-communities/igdb/<int:igdb_id>/", game_group_views.external, name="external_group"),
+    path("game-communities/suggestions/", game_group_views.suggestion_choice, name="suggestion_choice"),
     path("game-communities/", game_group_views.groups, name="game_groups"),
     path("game-communities/<int:game_id>/", game_group_views.group, name="game_group"),
     path('', views.home, name='home'),

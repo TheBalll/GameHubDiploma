@@ -12,7 +12,7 @@ from .community_access import local_game_access
 from .community_catalog import canonical_games, eligible_games
 from .community_references import community_tables
 from .compatibility_access import sharing_state
-from .group_suggestions import suggest_groups
+from .group_suggestions import hidden_key, suggest_groups
 
 
 def friend_activity(user, games):
@@ -53,8 +53,14 @@ def social_home(request):
         user=user, community__is_active=True, community__game_id__in=games.keys(),
     ).order_by("-pk").values_list("community__game_id", flat=True))
     memberships = set(joined)
-    ranked = suggest_groups(user, list(games.values()), memberships, {g.pk: i for g, i in entries})
-    picks = [g for g in ranked[:2] if getattr(g, "suggestion", None)]
+    hidden_picks = set(request.session.get(hidden_key(user), []))
+    ranked = suggest_groups(user, list(games.values()), memberships, {g.pk: i for g, i in entries},
+                            limit=4, hidden=hidden_picks)
+    picks = [g for g in ranked[:4] if getattr(g, "suggestion", None)]
+    if picks:
+        covers = dict(source.filter(pk__in=[game.pk for game in picks]).values_list("pk", "background_image"))
+        for game in picks:
+            game.suggestion_cover = covers.get(game.pk, "")
     now = timezone.now()
     visible = dict(community__game_id=F("game_id"), community__is_active=True,
                    removed_at=None, moderation_status=Moderation.APPROVED)
@@ -79,5 +85,5 @@ def social_home(request):
         "minute_ago": now - timedelta(minutes=1),
         "mine": [games[pk] for pk in joined[:4]], "count": len(joined),
         "groups": [games[pk] for pk in joined], "posts": list(feed), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),
-        "events": list(with_choices(events, user)[:3]), "picks": picks, "friends": friend_activity(user, games.keys()),
+        "events": list(with_choices(events, user)[:3]), "picks": picks, "has_hidden": bool(hidden_picks), "friends": friend_activity(user, games.keys()),
     }

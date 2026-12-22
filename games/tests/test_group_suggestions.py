@@ -65,9 +65,66 @@ class GroupSuggestionsTests(TestCase):
         Review.objects.create(user=self.user, game=self.game, rating=9, comment="Good")
         first = self.client.get(self.index)
         self.assertContains(first, "You rated this game 9/10")
-        self.assertContains(first, 'value="join"', count=2)
+        self.assertContains(first, 'value="join"', count=6)
         second = self.client.get(self.index, {"page": 2}, HTTP_X_GROUP_OWNER=str(self.user.pk))
         ids = [g.pk for response in (first, second) for g in response.context["games"]]
         self.assertEqual(ids[0], self.game.pk)
         self.assertEqual(len(set(ids)), 19)
         self.assertEqual(len(ids), 19)
+
+    def test_recent_public_activity_breaks_ties_and_join_refreshes_home(self):
+        from games.models import CommunityPost
+        other = User.objects.create_user(username="writer")
+        active = Game.objects.create(title="Zen", genre="Strategy", release_year=2024)
+        group = Community.objects.create(game=active, name="Zen", slug="zen")
+        for game in (active, self.game):
+            Review.objects.create(user=self.user, game=game, rating=9, comment="Good")
+        post = CommunityPost.objects.create(community=group, game=active, author=other,
+            title="Tips", content="Puzzle", category="tips", moderation_status="approved")
+        home = reverse("home")
+        page = self.client.get(home)
+        self.assertEqual(page.context["social"]["picks"][0], active)
+        self.assertContains(page, "1 new discussion in 7 days")
+        self.assertEqual(self.client.get(self.index).context["games"][0], active)
+        for changes in ({"moderation_status":"pending"}, {"moderation_status":"approved", "removed_at":timezone.now()},
+                        {"removed_at":None, "created_at":timezone.now()-timedelta(days=8)}):
+            CommunityPost.objects.filter(pk=post.pk).update(**changes)
+            page = self.client.get(home)
+            self.assertNotContains(page, "1 new discussion in 7 days")
+            self.assertEqual(page.context["social"]["picks"][0], self.game)
+        self.client.post(reverse("game_group", args=[active.pk]), {"action":"join"})
+        self.assertNotIn(active, self.client.get(home).context["social"]["picks"])
+
+    def test_played_steam_game_outweighs_unplayed_and_dropped_is_excluded(self):
+        account = SteamAccount.objects.create(user=self.user, steam_id="123")
+        for idx, minutes in enumerate((0, 60, 900), 1):
+            game = Game.objects.create(title=f"Island {idx}", genre="Adventure", steam_id=idx, release_year=2023)
+            SteamOwnedGame.objects.create(steam_account=account, steam_app_id=idx,
+                                         playtime_minutes=minutes, name=game.title, game=game)
+        page = self.client.get(reverse("home"))
+        self.assertEqual([g.title for g in page.context["social"]["picks"]], ["Island 3", "Island 2", "Island 1"])
+        LibraryEntry.objects.create(user=self.user, game=game, status="dropped")
+        self.assertNotIn(game, self.client.get(reverse("home")).context["social"]["picks"])
+
+    def test_suggestion_limits_hide_replace_and_restore(self):
+        for i in range(16):
+            Game.objects.create(title=f"Other {i}", genre="Strategy", release_year=2024)
+        Review.objects.create(user=self.user, game=self.game, rating=9, comment="Good")
+        home = reverse("home")
+        url = reverse("suggestion_choice")
+        data = {"owner": self.user.pk, "choice": "hide", "game_id": self.game.pk}
+        self.assertEqual(len(self.client.get(home).context["social"]["picks"]), 4)
+        self.assertContains(self.client.get(self.index), 'value="join"', count=6)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {**data, "owner":0}).status_code, 403)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        picks = self.client.get(home).context["social"]["picks"]
+        self.assertEqual(len(picks), 4)
+        self.assertNotIn(self.game, picks)
+        self.assertContains(self.client.get(self.index, {"q":"Garden"}), "Garden")
+        first = self.client.get(self.index, {"scope":"suggested"}).context["games"]
+        second = self.client.get(self.index+first.next_url, HTTP_X_GROUP_OWNER=str(self.user.pk)).context["games"]
+        self.assertEqual(len(set(first.object_list + second.object_list)), 16)
+        self.assertEqual(self.client.get(self.index, {"q":"Garden","scope":"suggested"}).context["games"].paginator.count, 0)
+        self.client.post(url, {"owner":self.user.pk, "choice":"restore"})
+        self.assertIn(self.game, self.client.get(home).context["social"]["picks"])

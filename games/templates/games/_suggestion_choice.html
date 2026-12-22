@@ -1,0 +1,11 @@
+<form class="pick-choice" method="post" action="{% url 'suggestion_choice' %}">
+    {% csrf_token %}
+    <input type="hidden" name="owner" value="{{ user.pk }}">
+    <input type="hidden" name="destination" value="{% if suggested %}suggested{% else %}{{ destination }}{% endif %}">
+    {% if restore %}
+        <button name="choice" value="restore">Restore hidden</button>
+    {% else %}
+        <input type="hidden" name="game_id" value="{{ game.pk }}">
+        <button name="choice" value="hide" aria-label="Not interested in {{ game.title }}">Not interested</button>
+    {% endif %}
+</form>

@@ -72,3 +72,30 @@
         }
     });
 })();
+
+// Refresh only suggestions so a draft in the feed stays intact.
+document.addEventListener("submit", async event => {
+    const form = event.target;
+    if (!form.matches("#suggestions .pick-choice") || !event.submitter) return;
+    event.preventDefault();
+    const section = form.closest("#suggestions");
+    if (section.hasAttribute("aria-busy")) return;
+    const data = new FormData(form);
+    data.set("choice", event.submitter.value);
+    const status = section.querySelector("[role=status]");
+    section.setAttribute("aria-busy", "true");
+    status.textContent = "Updating…";
+    try {
+        const response = await fetch(form.action, {method: "POST", body: data, mode: "same-origin", cache: "no-store"});
+        if (!response.ok) throw new Error("Suggestions unavailable");
+        const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+        const next = doc.querySelector("#suggestions");
+        if (!next || next.dataset.owner !== section.dataset.owner) throw new Error("Session changed");
+        section.replaceWith(next);
+        next.focus({preventScroll: true});
+    } catch {
+        status.textContent = "Update not confirmed. Refresh to check your suggestions.";
+    } finally {
+        section.removeAttribute("aria-busy");
+    }
+});

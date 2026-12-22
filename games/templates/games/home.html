@@ -6,10 +6,12 @@
 {% block title %}{% if social %}Community Home{% else %}Discover Games{% endif %} | GameHub{% endblock %}
 
 {% block extra_css %}
-{% if social %}<link rel="stylesheet" href="{% static 'games/css/activity-choice.css' %}">
+{% if social %}<link rel="stylesheet" href="{% static 'games/css/suggestion-choice.css' %}">
+<link rel="stylesheet" href="{% static 'games/css/activity-choice.css' %}">
 <script defer src="{% static 'games/js/activity-choice.js' %}"></script>
-<link rel="stylesheet" href="{% static 'games/css/social-home.css' %}?v=8">
-<script src="{% static 'games/js/social-home.js' %}" defer></script>{% endif %}
+<link rel="stylesheet" href="{% static 'games/css/social-home.css' %}?v=9">
+<script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
+<script src="{% static 'games/js/social-home.js' %}?v=choices" defer></script>{% endif %}
 <link rel="stylesheet" href="{% static 'games/css/home-redesign.css' %}?v=refined">
 {% if not social %}
 <link rel="stylesheet" href="{% static 'games/css/upcoming.css' %}">

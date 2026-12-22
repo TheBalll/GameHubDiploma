@@ -1,7 +1,8 @@
 {% extends "games/base.html" %}
 {% load static %}
 {% block title %}{% if activity_index %}Events &amp; Challenges{% else %}{{ selected.title|default:"Game Communities" }}{% endif %} | GameHub{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/activity-choice.css' %}">
+{% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/suggestion-choice.css' %}">
+<link rel="stylesheet" href="{% static 'games/css/activity-choice.css' %}">
 <script defer src="{% static 'games/js/activity-choice.js' %}"></script>
 <link rel="stylesheet" href="{% static 'games/css/leadership.css' %}?v=451">
 <script defer src="{% static 'games/js/leadership.js' %}?v=compact2"></script>
@@ -13,7 +14,8 @@
 {% block content %}
 <section class="community-module gh-groups">
     <nav class="community-nav" aria-label="Game communities">
-        <a href="{% url 'game_groups' %}"{% if not mine and not selected and not activity_index %} aria-current="page"{% endif %}>Game Communities</a>
+        <a href="{% url 'game_groups' %}"{% if not mine and not selected and not activity_index and not suggested %} aria-current="page"{% endif %}>Game Communities</a>
+        <a href="{% url 'game_groups' %}?scope=suggested"{% if suggested %} aria-current="page"{% endif %}>Suggested</a>
         <a href="{% url 'game_groups' %}?scope=mine"{% if mine %} aria-current="page"{% endif %}>My Communities</a>
         <a href="{% url 'game_groups' %}?scope=activities"{% if activity_index %} aria-current="page"{% endif %}>Events &amp; Challenges</a>
     </nav>
@@ -74,15 +76,17 @@
     </aside>
     </div>
     {% else %}
-    <h1>{% if mine %}My Communities{% else %}Game Communities{% endif %}</h1>
+    <h1>{% if suggested %}Suggested communities{% elif mine %}My Communities{% else %}Game Communities{% endif %}</h1>
     {% for note in role_notices %}<p class="ld-note">Leadership released due to inactivity · <a href="{% url 'game_group' note.community.game_id %}">{{ note.community.name }}</a></p>{% endfor %}
     {% for warning in role_warnings %}<p class="ld-note">Leadership expires within 48 hours · <a href="{% url 'game_group' warning.community.game_id %}">{{ warning.community.name }}</a></p>{% endfor %}
     <form method="get" class="community-filters">
+        {% if suggested %}<input type="hidden" name="scope" value="suggested">{% endif %}
         {% if mine %}<input type="hidden" name="scope" value="mine">{% endif %}
         <label>Find a game <input type="search" name="q" maxlength="100" value="{{ search }}"></label>
         <button>Search</button>
     </form>
-    {% if games.0.suggestion %}<h2 class="gh-pick-label">Suggested communities</h2>{% endif %}
+    {% if has_hidden and not mine %}{% include "games/_suggestion_choice.html" with restore=True %}{% endif %}
+    {% if games.0.suggestion and not suggested %}<h2 class="gh-pick-label">Suggested communities <a href="?scope=suggested">View all →</a></h2>{% endif %}
     {% include "games/_group_cards.html" %}
     <div data-group-footer>
         <span role="status" aria-live="polite"></span>

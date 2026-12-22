@@ -28,6 +28,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
 from django.db.models import Count, F, Max, Q
 from django.http import Http404, HttpResponse
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
@@ -36,7 +37,7 @@ from django.core.exceptions import ValidationError
 from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
 from .community_models import LeadershipNotice, CommunityEvent, ActivityParticipation
 from .services.activity_choice import ACTIONS as CHOICE_ACTIONS, choose_activity, with_choices
-from .services.group_suggestions import suggest_groups
+from .services.group_suggestions import hidden_key, suggest_groups
 from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
 from .services.community_actions import FormErrors
@@ -117,16 +118,41 @@ def activity_index(request):
 
 
 @local_only
+@require_http_methods(["POST"])
+def suggestion_choice(request):
+    if request.POST.get("owner") != str(request.user.pk):
+        raise PermissionDenied
+    session_key = hidden_key(request.user)
+    if request.POST.get("choice") == "restore":
+        request.session.pop(session_key, None)
+    elif request.POST.get("choice") == "hide":
+        game = canonical_selection(key(request.POST, "game_id"))
+        hidden = request.session.get(session_key, [])
+        if game.pk not in hidden:
+            request.session[session_key] = hidden + [game.pk]
+    else:
+        raise Http404
+    destination = request.POST.get("destination")
+    if destination == "home":
+        return redirect(reverse("home") + "#suggestions")
+    if destination == "suggested":
+        return redirect(reverse("game_groups") + "?scope=suggested")
+    return redirect("game_groups")
+
+
+@local_only
 @require_GET
 def groups(request):
     if request.GET.get("scope") == "activities":
         return activity_index(request)
     mine = request.GET.get("scope") == "mine"
+    suggested = request.GET.get("scope") == "suggested"
+    hidden_picks = set(request.session.get(hidden_key(request.user), []))
     term = search_term(request)
     source = eligible_games().only(
         "id", "igdb_id", "steam_id", "title", "genre", "release_year", "background_image",
     ).order_by("title", "pk")
-    if term:
+    if term and not suggested:
         source = source.filter(title__icontains=term)
     canonical = canonical_games(source).values()
     catalog = {g.pk: g for g, _ in canonical if g.title.strip()}
@@ -138,9 +164,12 @@ def groups(request):
     owner = request.headers.get("X-Group-Owner")
     if owner is not None and owner != str(request.user.pk):
         raise PermissionDenied
-    if not mine and not term:
+    if not mine and (suggested or not term):
         identities = {g.pk: igdb for g, igdb in canonical}
-        rows = suggest_groups(request.user, rows, joined, identities)
+        rows = suggest_groups(request.user, rows, joined, identities,
+                              hidden=hidden_picks, limit=None if suggested else 6)
+        if suggested:
+            rows = [g for g in rows if g.suggestion and term.casefold() in g.title.casefold()]
     batch = page(request, rows)
     community_overview(batch.object_list)
     covers = dict(IgdbGameMetadata.objects.filter(
@@ -152,7 +181,7 @@ def groups(request):
             game.poster = f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{game.steam_id}/library_600x900.jpg"
     template = "games/_group_cards.html" if owner else "games/game_groups.html"
     return render(request, template, {
-        **reminders(request.user), "games": batch, "mine": mine, "search": term, "joined": joined,
+        **reminders(request.user), "games": batch, "mine": mine, "suggested": suggested, "has_hidden": bool(hidden_picks), "search": term, "joined": joined,
     })
 
 

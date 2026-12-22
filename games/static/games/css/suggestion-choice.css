@@ -1,0 +1,17 @@
+#suggestions { scroll-margin-top:85px; container-type:inline-size; }
+.pick-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+.pick-tile { display:grid; gap:14px; align-content:space-between; padding:14px; border:1px solid #353d54; border-radius:14px; background:#141927; }
+#suggestions .sh-pick { align-items:flex-start; gap:12px; }
+#suggestions .sh-pick strong { line-height:1.28; }
+#suggestions .sh-pick small { line-height:1.35; }
+#suggestions .sh-art { width:48px; height:64px; }
+.pick-buttons { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.gh-groups .gh-pick .pick-buttons { flex-direction:column; margin-right:12px; }
+.gh-groups .gh-pick .pick-buttons form { margin:0; }
+:is(#suggestions,.gh-groups) .pick-choice button {
+    background:transparent; color:#b8c2db; font:500 .8rem/1.3 system-ui;
+    padding:8px 4px; cursor:pointer; border:0; box-shadow:none; white-space:nowrap;
+}
+:is(#suggestions,.gh-groups) .pick-choice button:hover { color:white; text-decoration:underline; }
+.gh-pick-label a { float:right; font-size:.9rem; }
+@container (max-width:480px) { .pick-grid { grid-template-columns:1fr; } }

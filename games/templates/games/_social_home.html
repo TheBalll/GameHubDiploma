@@ -1,4 +1,4 @@
-{% load tz %}
+{% load tz community_display %}
 <section class="sh" aria-label="Community home">
     <div class="sh-head">
         <div><small>Community hub</small>
@@ -84,17 +84,40 @@
             </div>
         </section>
         {% endif %}
-        {% if social.picks %}
-        <section>
-            <h2>Suggested communities</h2>
+        {% if social.picks or social.has_hidden %}
+        <section class="sh-picks" id="suggestions" data-owner="{{ user.pk }}" tabindex="-1">
+            <div class="sh-row"><h2>Suggested communities</h2><a href="{% url 'game_groups' %}?scope=suggested">View all →</a></div>
+            <span role="status"></span>
+            <div class="pick-grid">
             {% for game in social.picks %}
-            <div class="sh-item sh-row">
-                <a href="{% url 'game_group' game.pk %}"><strong>{{ game.title }}</strong><p>{{ game.suggestion }}</p></a>
-                <form method="post" action="{% url 'game_group' game.pk %}">{% csrf_token %}
-                    <button class="sh-primary" name="action" value="join" aria-label="Join {{ game.title }}">Join</button>
-                </form>
+            <div class="pick-tile">
+                <a class="sh-pick" href="{% url 'game_group' game.pk %}">
+                    <span class="sh-art gh-group-art" aria-hidden="true">{{ game.title|first|upper }}
+                        {% with cover=game.suggestion_cover|visible_game_cover:community_demo_available %}
+                            {% if cover %}<img data-group-art loading="lazy" src="{{ cover }}" alt="" referrerpolicy="no-referrer">{% endif %}
+                        {% endwith %}
+                    </span>
+                    <div>
+                        <strong>{{ game.title }}</strong>
+                        <p>{{ game.suggestion }}</p>
+                        <small>
+                            {% if game.suggested_members %}{{ game.suggested_members }} member{{ game.suggested_members|pluralize }}{% else %}Be the first to join{% endif %}
+                            {% if game.suggested_recent %} · {{ game.suggested_recent }} new discussion{{ game.suggested_recent|pluralize }} in 7 days{% endif %}
+                            {% if game.upcoming_count %} · {{ game.upcoming_count }} upcoming activit{{ game.upcoming_count|pluralize:"y,ies" }}{% endif %}
+                        </small>
+                    </div>
+                </a>
+                <div class="pick-buttons">
+                    <form method="post" action="{% url 'game_group' game.pk %}">{% csrf_token %}
+                        <button class="sh-primary" name="action" value="join" aria-label="Join {{ game.title }}">Join</button>
+                    </form>
+                    {% include "games/_suggestion_choice.html" with destination="home" %}
+                </div>
             </div>
+            {% empty %}<p>No more suggestions right now.</p>
             {% endfor %}
+            </div>
+            {% if social.has_hidden %}{% include "games/_suggestion_choice.html" with destination="home" restore=True %}{% endif %}
         </section>
         {% elif not social.mine %}
         <section><h2>Start with a favorite game</h2><p>Open Game Details and join its community. You can be the first member.</p>

@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from games.models import (Community, CommunityEvent, CommunityMembership, CommunityPost,
-                          CompatibilityBlock, FriendRequest, Game, Review, UserProfile)
+                          CompatibilityBlock, FriendRequest, Game, RatingPermission, Review, UserProfile)
 
 
 @override_settings(DEBUG=True, GAMEHUB_PRESENTATION=False)
@@ -65,12 +65,18 @@ class SocialHomeTests(TestCase):
             Review.objects.create(user=user, game=self.game, rating=9, comment="Great")
             UserProfile.objects.update_or_create(user=user, defaults={"compatibility_sharing_mode": "private"})
         self.assertNotContains(self.client.get(self.url), 'class="sh-open"')
-        FriendRequest.objects.create(sender=self.other, receiver=self.player, status="accepted")
+        pair = FriendRequest.objects.create(sender=self.other, receiver=self.player, status="accepted")
         result = self.client.get(self.url)
         self.assertContains(result, 'class="sh-open"')
         self.assertNotContains(result, "You both rated")
         UserProfile.objects.filter(user__in=[self.player,self.other]).update(compatibility_sharing_mode="friends")
+        self.assertNotContains(self.client.get(self.url), "You both rated")
+        RatingPermission.objects.create(friendship=pair, user=self.player)
+        self.assertNotContains(self.client.get(self.url), "You both rated")
+        grant = RatingPermission.objects.create(friendship=pair, user=self.other)
         self.assertContains(self.client.get(self.url), "You both rated")
+        grant.delete()
+        self.assertNotContains(self.client.get(self.url), "You both rated")
         CompatibilityBlock.objects.create(blocker=self.other, blocked=self.player)
         self.assertNotContains(self.client.get(self.url), 'class="sh-open"')
 

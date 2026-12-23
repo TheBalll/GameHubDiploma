@@ -69,3 +69,14 @@ class RatingComparisonTests(TestCase):
         self.link.save()
         self.assertEqual(self.choose(self.a).status_code, 404)
         self.assertFalse(RatingPermission.objects.exists())
+
+    def test_removing_user_clears_both_permissions_but_keeps_other_pairs(self):
+        third = User.objects.create_user(username="third")
+        other = FriendRequest.objects.create(sender=self.b, receiver=third, status="accepted")
+        keep = RatingPermission.objects.create(friendship=other, user=self.b)
+        for person in (self.a, self.b):
+            RatingPermission.objects.create(friendship=self.link, user=person)
+        self.a.delete()
+        self.assertEqual(list(RatingPermission.objects.all()), [keep])
+        other.delete()
+        self.assertFalse(RatingPermission.objects.exists())

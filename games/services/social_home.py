@@ -11,7 +11,6 @@ from .activity_choice import with_choices
 from .community_access import local_game_access
 from .community_catalog import canonical_games, eligible_games
 from .community_references import community_tables
-from .compatibility_access import sharing_state
 from .group_suggestions import hidden_key, suggest_groups
 
 
@@ -32,7 +31,7 @@ def friend_activity(user, games):
         user_id__in=friends.keys(), game_id__in=games, created_at__lte=timezone.now(),
     ).select_related("user", "game").order_by("-created_at", "-pk")[:3])
     liked = set(Review.objects.filter(
-        user=user, rating__gte=7, game_id__in=[r.game_id for r in reviews],
+        user=user, rating__gte=7, created_at__lte=timezone.now(), game_id__in=[r.game_id for r in reviews],
     ).values_list("game_id", flat=True))
     permissions = {}
     for pair, owner in RatingPermission.objects.filter(
@@ -42,9 +41,8 @@ def friend_activity(user, games):
     for review in reviews:
         grants = permissions.get(friends[review.user_id], set())
         review.mutual = {user.pk, review.user_id}.issubset(grants)
-        if review.rating >= 7 and review.game_id in liked:
-            link = links.filter(pk=friends[review.user_id]).first()
-            review.shared = review.mutual or bool(link and sharing_state(link, user.pk)["allowed"])
+        # Legacy sharing preferences cannot override a friend's withdrawal.
+        review.shared = review.mutual and review.rating >= 7 and review.game_id in liked
     return reviews
 
 

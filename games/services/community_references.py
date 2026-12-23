@@ -94,3 +94,20 @@ def clear_leadership_notice(collector, field, sub_objs, using):
 
 
 clear_leadership_notice.lazy_sub_objs = True
+
+
+def clear_rating_permissions(collector, field, sub_objs, using):
+    """Cascade normally after 0028, including when a friendship is deleted."""
+    from django.db.models import CASCADE
+
+    if not hasattr(collector, "community_tables"):
+        collector.community_tables = community_tables(using)
+    if has_migrated_table(
+        field.model, using, collector.community_tables, "0028_rating_permission",
+        "The installed rating permission schema is incomplete.",
+    ):
+        CASCADE(collector, field, sub_objs, using)
+
+
+# The queryset itself references the optional table. Check before evaluating it.
+clear_rating_permissions.lazy_sub_objs = True

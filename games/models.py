@@ -8,6 +8,7 @@ from .community_models import (
     Community, CommunityComment, CommunityEvent, CommunityGameInterest, CommunityMembership,
     CommunityPost, CommunityPostLike, CommunityReport,
 )
+from .services.community_references import clear_rating_permissions
 from .teammate_models import TeamListing, TeamParticipation, TeamPosition, TeamReport
 
 class Game(models.Model):
@@ -522,8 +523,8 @@ class SteamIgdbIdentity(models.Model):
 
 class RatingPermission(models.Model):
     """Allow a friend to compare public GameHub ratings only."""
-    friendship = models.ForeignKey(FriendRequest, on_delete=models.CASCADE, related_name="rating_permissions")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    friendship = models.ForeignKey(FriendRequest, on_delete=clear_rating_permissions, related_name="rating_permissions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=clear_rating_permissions, related_name="+")
     granted_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

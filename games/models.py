@@ -359,6 +359,17 @@ class SteamOwnedGame(models.Model):
             return None
         return round(self.playtime_minutes / 60, 1)
 
+    @property
+    def playtime_display(self):
+        minutes = self.playtime_minutes
+        if minutes is None:
+            return "Unavailable"
+        if 0 < minutes < 60:
+            return f"{minutes} min"
+        hours = self.playtime_hours
+        unit = "hour" if hours == 1 else "hours"
+        return f"{hours:g} {unit}"
+
     def __str__(self):
         return f"{self.steam_account.user.username} - {self.name}"
 

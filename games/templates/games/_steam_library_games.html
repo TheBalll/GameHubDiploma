@@ -43,13 +43,7 @@
 
                             <span>PLAYTIME</span>
 
-                            <strong>
-                                {% if item.hours is None %}
-                                    Unavailable
-                                {% else %}
-                                    {{ item.hours }} hours
-                                {% endif %}
-                            </strong>
+                            <strong>{{ item.entry.playtime_display }}</strong>
 
                         </div>
 

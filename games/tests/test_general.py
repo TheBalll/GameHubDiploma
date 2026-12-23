@@ -125,6 +125,19 @@ class MyLibraryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return {game["id"]: game for game in response.json()["games"]}
 
+    def test_consistent_steam_playtime_across_library_and_settings(self):
+        samples = [(None, "Unavailable"), (0, "0 hours"), (1, "1 min"), (59, "59 min"),
+                   (60, "1 hour"), (90, "1.5 hours")]
+        for app_id, (minutes, _) in enumerate(samples, 100):
+            self.owned_game(app_id, f"Sample {app_id}", minutes)
+        games = self.library_games()
+        for app_id, (_, expected) in enumerate(samples, 100):
+            self.assertEqual(games[f"steam-{app_id}"]["playtime_display"], expected)
+        for route in ("steam_library", "steam_settings"):
+            response = self.client.get(reverse(route))
+            for _, expected in samples:
+                self.assertContains(response, f"<strong>{expected}</strong>")
+
     def test_merges_app_id_catalog_link_and_unique_normalized_title(self):
         by_app_id = self.catalog_game("Original Catalog Name", steam_id=100)
         by_link = self.catalog_game("Linked Game")

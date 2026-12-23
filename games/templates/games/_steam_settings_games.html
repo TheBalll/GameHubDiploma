@@ -6,7 +6,7 @@
                 {% for game in steam_games %}
                     <div class="steam-imported-game">
                         <span>{{ game.name }}</span>
-                        <strong>{% if game.hours is None %}Unavailable{% else %}{{ game.hours }} hours{% endif %}</strong>
+                        <strong>{{ game.playtime_display }}</strong>
                     </div>
                 {% endfor %}
             </div>

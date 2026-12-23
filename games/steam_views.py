@@ -20,9 +20,9 @@ from django.views.decorators.http import require_GET, require_POST
 from .models import SteamAccount, SteamOwnedGame
 from .services.catalog_identity import write_catalog
 from .services.steam_library_enrichment import enrich_synced_library
-from .services.game_communities import steam_community_url
+from .services.library_cards import steam_card_links
 from .services.steam_products import (
-    load_steam_products, non_game_product_type, product_type_label, steam_catalog_link_matches,
+    load_steam_products, non_game_product_type, steam_catalog_link_matches,
 )
 from .services.steam_sync import SYNC_MESSAGES, sync_status, sync_steam_library
 
@@ -63,13 +63,7 @@ def steam_settings_page(request):
             .order_by(F("playtime_minutes").desc(nulls_last=True), "name", "steam_app_id")[:8]
         )
 
-        steam_games = [
-            {
-                "name": game.name,
-                "hours": game.playtime_hours,
-            }
-            for game in owned_games
-        ]
+        steam_games = list(owned_games)
 
     context = {
         "steam_account": steam_account,
@@ -534,9 +528,7 @@ def steam_library_page(request):
     page_games = [
         {
             "entry": entry,
-            "hours": entry.playtime_hours,
-            "community_url": steam_community_url(request, entry, products.get(entry.steam_app_id)),
-            "product_type_label": product_type_label(products.get(entry.steam_app_id)),
+            **steam_card_links(request, entry, products.get(entry.steam_app_id)),
             "catalog_link": steam_catalog_link_matches(
                 entry.game, entry.steam_app_id, exact_required=non_game_product_type(products.get(entry.steam_app_id)),
             ),

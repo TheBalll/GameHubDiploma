@@ -128,3 +128,14 @@ class GroupSuggestionsTests(TestCase):
         self.assertEqual(self.client.get(self.index, {"q":"Garden","scope":"suggested"}).context["games"].paginator.count, 0)
         self.client.post(url, {"owner":self.user.pk, "choice":"restore"})
         self.assertIn(self.game, self.client.get(home).context["social"]["picks"])
+
+    def test_equal_scores_keep_catalog_order_across_home_and_directory(self):
+        titles = ["Island " + str(i) for i in range(8)]
+        for title in reversed(titles):
+            game = Game.objects.create(title=title, genre="Adventure", release_year=2025)
+            LibraryEntry.objects.create(user=self.user, game=game, status="playing")
+        home = self.client.get(reverse("home")).context["social"]
+        directory = self.client.get(self.index, {"scope": "suggested"}).context["games"]
+        self.assertEqual([g.title for g in home["picks"]], titles[:4])
+        self.assertEqual([g.title for g in directory], titles)
+        self.assertEqual(self.client.get(self.index, {"scope": "mine"}).context["games"].paginator.count, 0)

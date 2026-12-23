@@ -149,27 +149,30 @@ def groups(request):
     suggested = request.GET.get("scope") == "suggested"
     hidden_picks = set(request.session.get(hidden_key(request.user), []))
     term = search_term(request)
+    owner = request.headers.get("X-Group-Owner")
+    if owner is not None and owner != str(request.user.pk):
+        raise PermissionDenied
+    joined = set(CommunityMembership.objects.filter(
+        user=request.user, community__is_active=True, community__game__isnull=False,
+    ).values_list("community__game_id", flat=True))
     source = eligible_games().only(
         "id", "igdb_id", "steam_id", "title", "genre", "release_year", "background_image",
     ).order_by("title", "pk")
     if term and not suggested:
         source = source.filter(title__icontains=term)
+    if mine:
+        # Keep Steam aliases so a search by their title can still find a joined game.
+        source = source.filter(Q(pk__in=joined) | Q(steam_id__isnull=False, igdb_id__isnull=True))
     canonical = canonical_games(source).values()
     catalog = {g.pk: g for g, _ in canonical if g.title.strip()}
     hidden = set(Community.objects.filter(is_active=False).values_list("game_id", flat=True))
-    joined = set(CommunityMembership.objects.filter(
-        user=request.user, community__is_active=True, community__game__isnull=False,
-    ).values_list("community__game_id", flat=True))
     rows = [g for g in catalog.values() if g.pk not in hidden and (not mine or g.pk in joined)]
-    owner = request.headers.get("X-Group-Owner")
-    if owner is not None and owner != str(request.user.pk):
-        raise PermissionDenied
     if not mine and (suggested or not term):
         identities = {g.pk: igdb for g, igdb in canonical}
         rows = suggest_groups(request.user, rows, joined, identities,
-                              hidden=hidden_picks, limit=None if suggested else 6)
+                              hidden=hidden_picks, limit=None if suggested else 6, picks_only=suggested)
         if suggested:
-            rows = [g for g in rows if g.suggestion and term.casefold() in g.title.casefold()]
+            rows = [g for g in rows if term.casefold() in g.title.casefold()]
     batch = page(request, rows)
     community_overview(batch.object_list)
     covers = dict(IgdbGameMetadata.objects.filter(

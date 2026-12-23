@@ -1,6 +1,7 @@
 """Prioritize game communities using local signals only."""
 from collections import Counter
 from datetime import timedelta
+from heapq import nlargest
 
 from django.db.models import Count, F
 from django.utils import timezone
@@ -18,12 +19,12 @@ def hidden_key(user):
     return f"hidden_suggestions_{user.pk}"
 
 
-def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=()):
+def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=(), picks_only=False):
     for game in rows:
         game.suggestion = ""
     candidates = [g for g in rows if g.pk not in joined and g.pk not in hidden]
     if not candidates:
-        return rows
+        return [] if picks_only else rows
     signals = {}
     for item in build_user_preference_profile(user).games:
         signals[item.identity] = item
@@ -31,6 +32,14 @@ def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=()):
             signals["gamehub", pk] = item
         for app in item.steam_app_ids:
             signals["steam", app] = item
+
+    # Many titles use exactly the same genre list. Parse each distinct list once per request.
+    genre_labels = {}
+
+    def labels_for(game):
+        if game.genre not in genre_labels:
+            genre_labels[game.genre] = genres(game)
+        return genre_labels[game.genre]
 
     interests = Counter()
     direct = {}
@@ -43,7 +52,7 @@ def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=()):
             direct[game.pk] = None
             continue
         if game.pk in joined or (item and item.score > 0):
-            interests.update(genres(game).keys())
+            interests.update(labels_for(game).keys())
         if item:
             strength[game.pk] = (item.rating or 0, normalized_playtime(item.playtime_minutes))
         if item and item.rating and item.rating >= 7:
@@ -75,7 +84,7 @@ def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=()):
         size = counts.get(game.pk, 0)
         upcoming = events.get(game.pk, 0)
         discussions = recent.get(game.pk, 0)
-        labels = genres(game)
+        labels = labels_for(game)
         shared = max(labels, key=interests.__getitem__, default=None)
         affinity = interests[shared] if shared else 0
         match = direct.get(game.pk)
@@ -99,10 +108,15 @@ def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=()):
         ranked.append((rank, game, reason, upcoming))
 
     picks = []
-    for _, game, reason, upcoming in sorted(ranked, key=lambda row: row[0], reverse=True)[:limit]:
+    # Both paths keep the original catalog order when scores tie.
+    best = (sorted(ranked, key=lambda row: row[0], reverse=True) if limit is None
+            else nlargest(limit, ranked, key=lambda row: row[0]))
+    for _, game, reason, upcoming in best:
         game.suggestion = reason
         game.upcoming_count = upcoming
         game.suggested_members = counts.get(game.pk, 0)
         game.suggested_recent = recent.get(game.pk, 0)
         picks.append(game)
+    if picks_only:
+        return picks
     return picks + [game for game in rows if not game.suggestion]

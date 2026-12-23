@@ -137,3 +137,21 @@ class SocialHomeTests(TestCase):
         self.assertNotContains(self.client.get(self.url), "New strategy")
         self.assertEqual(self.client.post(url, {"action": "comment", "content": "Hello",
             "post_id": post.pk}, HTTP_X_DISCUSSION_OWNER=str(self.other.pk)).status_code, 403)
+
+    def test_hidden_and_alias_games_do_not_enter_the_feed(self):
+        from .test_catalog_identity import confirmed
+
+        self.game.igdb_id = 851
+        self.game.save(update_fields=["igdb_id"])
+        alias = Game.objects.create(title="Garden Steam", steam_id=511, release_year=2024)
+        confirmed(511, 851)
+        hidden = Game.objects.create(title="Closed", release_year=2024)
+        Community.objects.create(name="Closed", slug="closed", game=hidden, is_active=False)
+        FriendRequest.objects.create(sender=self.player, receiver=self.other, status="accepted")
+        for game in (self.game, alias, hidden):
+            Review.objects.create(user=self.other, game=game, rating=9, comment="Good")
+        home = self.client.get(self.url).context["social"]
+        self.assertEqual([review.game_id for review in home["friends"]], [self.game.pk])
+        CommunityMembership.objects.create(community=self.group, user=self.player)
+        mine = self.client.get(reverse("game_groups"), {"scope": "mine", "q": "Steam"})
+        self.assertEqual([g.pk for g in mine.context["games"]], [self.game.pk])

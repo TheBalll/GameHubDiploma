@@ -648,3 +648,15 @@ test("checks the saved status after a lost response without submitting again", a
     assert.equal(elements.completedGames.textContent, "1");
     assert.deepEqual(requests, [["GET", "/library/data/"], ["POST", "/library/edit/"], ["GET", "/library/data/"]]);
 });
+
+test("Steam link restores ownership and searches the original Steam title", async () => {
+    const {change, travel, elements, cardTitles} = await loadLibrary([
+        game("Other"), game("Garden", {is_on_steam: true, steam_name: "Botanical"}),
+    ], undefined, {path: "/library/?platform=steam"});
+    assert.deepEqual(cardTitles(), ["Garden"]);
+    await change("librarySource", "all");
+    await travel(-1);
+    assert.equal(elements.librarySource.value, "steam");
+    await change("librarySearch", "botanical", "input");
+    assert.deepEqual(cardTitles(), ["Garden"]);
+});

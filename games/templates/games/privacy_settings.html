@@ -1,0 +1,45 @@
+{% extends "games/base.html" %}
+{% block title %}Privacy | GameHub{% endblock %}
+{% block content %}
+{% include "games/_settings_tabs.html" %}
+<section class="rating-privacy">
+    <header>
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M12 2 3.8 5v6c0 5 4 9 8.2 11 4.2-2 8.2-6 8.2-11V5Z"/>
+            <path d="m8 12 3 3 5-6"/>
+        </svg>
+        <div>
+            <h1>Privacy</h1>
+            <p>Choose who can compare game ratings with you.</p>
+        </div>
+    </header>
+    <div class="grant-list">
+        <h2>Rating comparisons <span>{{ grants|length }}</span></h2>
+        <p>When both friends agree, you can see games you both rated 7/10 or higher.</p>
+        {% for friend, pair, mutual in grants %}
+        <form method="post" action="{% url 'rating_permission' friend.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="owner" value="{{ user.pk }}">
+            <input type="hidden" name="friendship" value="{{ pair }}">
+            <input type="hidden" name="origin" value="privacy">
+            <span class="grant-initial" aria-hidden="true">{{ friend.username|first|upper }}</span>
+            <div>
+                <a href="{% url 'public_profile' friend.pk %}">@{{ friend.username }}</a>
+                {% if mutual %}
+                    <a class="grant-state" href="{% url 'public_profile' friend.pk %}#compare-games">View shared favorites →</a>
+                {% else %}
+                    <small>Waiting for mutual consent</small>
+                {% endif %}
+            </div>
+            <button type="submit" class="gh-button-ui" name="choice" value="withdraw" aria-label="Withdraw permission for {{ friend.username }}">Withdraw permission</button>
+        </form>
+        {% empty %}
+            <strong>No comparisons allowed yet</strong>
+        {% endfor %}
+        <footer>
+            <p>Allow comparisons from a friend’s profile. Withdrawing permission hides shared favorites for both of you. Reviews stay public.</p>
+            <a class="gh-button-ui" href="{% url 'my_friends' %}">My Friends →</a>
+        </footer>
+    </div>
+</section>
+{% endblock %}

@@ -80,3 +80,30 @@ class RatingComparisonTests(TestCase):
         self.assertEqual(list(RatingPermission.objects.all()), [keep])
         other.delete()
         self.assertFalse(RatingPermission.objects.exists())
+
+    def test_privacy_lists_only_outgoing_and_withdraws_own_permission(self):
+        client = self.clients[self.a]
+        path = reverse("privacy_settings")
+        self.choose(self.b)
+        self.assertNotContains(client.get(path), "Withdraw permission")
+        self.choose(self.a)
+        self.assertContains(client.get(reverse("account_settings")), path)
+        self.assertContains(client.get(path), "@Sam")
+        self.assertContains(client.get(path), "View shared favorites")
+        self.choose(self.b, "withdraw")
+        self.assertContains(client.get(path), "Waiting for mutual consent")
+        self.assertNotContains(client.get(path), "View shared favorites")
+        self.choose(self.b)
+        data = {"friendship": self.link.pk, "origin": "privacy", "choice": "withdraw", "owner": self.b.pk}
+        self.assertEqual(client.post(self.url, data).status_code, 403)
+        data["owner"] = self.a.pk
+        self.assertRedirects(client.post(self.url, data), path)
+        self.assertNotContains(client.get(path), "Withdraw permission")
+        self.assertTrue(RatingPermission.objects.filter(user=self.b).exists())
+
+    def test_privacy_excludes_blocks_and_guests(self):
+        self.choose(self.a)
+        CompatibilityBlock.objects.create(blocker=self.b, blocked=self.a)
+        path = reverse("privacy_settings")
+        self.assertNotContains(self.clients[self.a].get(path), "@Sam")
+        self.assertEqual(Client(HTTP_HOST="localhost").get(path).status_code, 302)

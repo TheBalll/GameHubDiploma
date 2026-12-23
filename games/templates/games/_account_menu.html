@@ -14,7 +14,7 @@
         </button>
         <div class="gh-profile-menu gh-popover" id="profileDropdownMenu" hidden>
             <a href="{% url 'profile' %}">My Profile</a>
-            <a href="{% url 'steam_settings' %}">Connected Accounts</a>
+            {% if local_game_access %}<a href="{% url 'account_settings' %}">Settings</a>{% else %}<a href="{% url 'steam_settings' %}">Connected Accounts</a>{% endif %}
             {% if user.is_active and user.is_staff %}
                 <a href="{% url 'admin:index' %}">Django Admin</a>
             {% endif %}

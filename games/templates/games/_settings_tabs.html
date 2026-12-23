@@ -1,0 +1,9 @@
+{% with route=request.resolver_match.url_name %}
+<nav class="hub-tabs settings-tabs" aria-label="Settings">
+    {% if local_game_access %}
+        <a href="{% url 'account_settings' %}" {% if route == 'account_settings' %}aria-current="page"{% endif %}>Account</a>
+        <a href="{% url 'privacy_settings' %}" {% if route == 'privacy_settings' %}aria-current="page"{% endif %}>Privacy</a>
+    {% endif %}
+    <a href="{% url 'steam_settings' %}" {% if route == 'steam_settings' %}aria-current="page"{% endif %}>Connected Accounts</a>
+</nav>
+{% endwith %}

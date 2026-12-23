@@ -95,7 +95,9 @@ document.addEventListener("DOMContentLoaded", () => {
         playingCount.textContent = games.filter(game => game.status === "playing").length;
         completedCount.textContent = games.filter(game => game.status === "completed").length;
         plannedCount.textContent = games.filter(game => game.status === "plan_to_play").length;
-        playtimeCount.textContent = steamGames.length > 0 && knownTimes.length === 0
+        const unavailable = steamGames.length > 0 && knownTimes.length === 0;
+        playtimeCount.dataset.unavailable = String(unavailable);
+        playtimeCount.textContent = unavailable
             ? "Unavailable"
             : `${hoursFormat.format(totalMinutes / 60)}h`;
     }
@@ -247,6 +249,11 @@ document.addEventListener("DOMContentLoaded", () => {
             link.href = game.details_url;
             actions.push(link);
         }
+        if (game.community_url) {
+            const link = element("a", "", "Game Community");
+            link.href = game.community_url;
+            actions.push(link);
+        }
         if (game.edit_url) {
             const button = element("button", "", "Edit Status");
             button.type = "button";
@@ -329,7 +336,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const genre = genreSelect.value;
         const source = sourceSelect?.value || "all";
         matchingGames = games.filter(game => (
-            game.title.toLowerCase().includes(query)
+            (game.title.toLowerCase().includes(query) || (game.steam_name || "").toLowerCase().includes(query))
             && (source !== "steam" || game.is_on_steam)
             && (source !== "gamehub" || game.status)
             && (activeFilter === "all" || (game.status || "not_added") === activeFilter)
@@ -698,6 +705,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function restoreStatusFilter() {
         const url = new URL(window.location.href);
+        const source = url.searchParams.get("platform");
+        if (sourceSelect) sourceSelect.value = ["gamehub", "steam"].includes(source) ? source : "all";
         const status = url.searchParams.get("status");
         activeFilter = availableFilters.has(status) ? status : "all";
         if (status !== null && activeFilter === "all") {
@@ -709,11 +718,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function selectStatusFilter(status) {
-        if (status === activeFilter) return;
         const url = new URL(window.location.href);
+        const source = sourceSelect?.value || "all";
+        if (source === "all") url.searchParams.delete("platform");
+        else url.searchParams.set("platform", source);
         if (status === "all") url.searchParams.delete("status");
         else url.searchParams.set("status", status);
-        window.history.pushState(window.history.state, "", url);
+        if (url.href !== window.location.href) window.history.pushState(window.history.state, "", url);
         activeFilter = status;
         updateStatusButtons();
     }
@@ -729,7 +740,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     searchInput.addEventListener("input", () => renderGames());
     sortSelect.addEventListener("change", () => renderGames());
-    sourceSelect?.addEventListener("change", () => renderGames());
+    sourceSelect?.addEventListener("change", () => {
+        selectStatusFilter(activeFilter);
+        renderGames();
+    });
     genreSelect.addEventListener("change", () => {
         updateGenreOptions();
         renderGames();

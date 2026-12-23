@@ -1,0 +1,28 @@
+{% extends "games/base.html" %}
+{% block title %}Account settings | GameHub{% endblock %}
+{% block content %}
+{% include "games/_settings_tabs.html" %}
+<section class="account-panel">
+    <h1>Account settings</h1>
+    <p>Signed in as <strong>@{{ user.username }}</strong></p>
+    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+    <details {% if email_form.is_bound %}open{% endif %}>
+        <summary><span>Email address<small>{{ user.email|default:"No email added" }}</small></span><b>{% if user.email %}Change{% else %}Add email{% endif %}</b></summary>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="email">
+            {{ email_form.as_p }}
+            <button type="submit" class="gh-button-ui gh-button-ui--primary">Save email</button>
+        </form>
+    </details>
+    <details {% if password_form.is_bound %}open{% endif %}>
+        <summary><span>Password<small>Change the password you use to sign in.</small></span><b>Change</b></summary>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="password">
+            {{ password_form.as_p }}
+            <button type="submit" class="gh-button-ui gh-button-ui--primary">Save password</button>
+        </form>
+    </details>
+</section>
+{% endblock %}

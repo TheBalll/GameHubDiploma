@@ -1,9 +1,14 @@
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.forms import PasswordChangeForm
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_http_methods
+from .forms import AccountEmailForm
 import re
 from hashlib import sha256
 
 import requests
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import HttpResponse, JsonResponse, HttpResponseForbidden, HttpResponseRedirect, Http404
+from django.http import JsonResponse, HttpResponseForbidden, HttpResponseRedirect, Http404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.cache import add_never_cache_headers
@@ -57,7 +62,7 @@ from django.views.decorators.vary import vary_on_headers
 from random import randrange
 from .services.social_home import social_home
 from .services.community_access import local_game_access
-from .services.rating_comparison import comparison, set_permission
+from .services.rating_comparison import comparison, comparison_grants, set_permission
 
 
 def _catalog_highlights(*, explore=False):
@@ -476,16 +481,12 @@ def edit_review(request, review_id):
 @login_required
 @never_cache
 def library(request):
-    library_entries = LibraryEntry.objects.filter(
-        user=request.user
-    )
-
     return render(request, 'games/library.html', {
-        'library_entries': library_entries,
         'steam_sync': sync_status(SteamAccount.objects.filter(user=request.user).first()),
     })
 
 @login_required
+@never_cache
 @require_GET
 def library_data(request):
 
@@ -601,6 +602,10 @@ def library_data(request):
         )
 
         steam_data = {
+            "steam_name": steam_entry.name,
+            "community_url": None if non_game_product_type(product) else external_group_url(
+                request, steam_entry.steam_app_id, steam_entry.name, steam=True,
+            ),
             "is_on_steam": True,
             "steam_app_id": steam_entry.steam_app_id,
             "product_type_label": product_type_label(product),
@@ -1180,7 +1185,22 @@ def rating_permission(request, user_id):
         write_friendship(lambda: set_permission(request.user.pk, user_id, request.POST))
     except OperationalError as error:
         return database_busy_response(error, message="Sharing settings are busy. Please try again.")
+    if request.POST.get("origin") == "privacy" and request.POST.get("choice") == "withdraw":
+        return redirect("privacy_settings")
     return redirect(reverse("public_profile", args=[user_id]) + "#compare-games")
+
+
+@login_required
+@never_cache
+@require_GET
+def privacy_settings(request):
+    if not local_game_access(request):
+        raise Http404
+    grants = [
+        (friend, pair_id, mutual) for friend, pair_id, mutual in comparison_grants(request.user.pk)
+        if not demo_pair(request, friend.pk)
+    ]
+    return render(request, "games/privacy_settings.html", {"grants": grants})
 
 
 @login_required
@@ -1628,3 +1648,30 @@ def remove_friend(request, user_id):
         )
 
     return redirect("public_profile", user_id=friend_user.id)
+
+
+@sensitive_post_parameters()
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def account_settings(request):
+    if not local_game_access(request):
+        raise Http404
+    action = request.POST.get("action") if request.method == "POST" else None
+    if request.method == "POST" and action not in ("email", "password"):
+        raise Http404
+    user = request.user
+    email = AccountEmailForm(user, request.POST if action == "email" else None)
+    password = PasswordChangeForm(user, request.POST if action == "password" else None)
+    if action == "email" and email.is_valid():
+        user.email = email.cleaned_data["email"]
+        user.save(update_fields=["email"])
+        messages.success(request, "Email updated.")
+        return redirect("account_settings")
+    if action == "password" and password.is_valid():
+        update_session_auth_hash(request, password.save())
+        messages.success(request, "Password changed.")
+        return redirect("account_settings")
+    return render(request, "games/account_settings.html", {
+        "email_form": email, "password_form": password,
+    })

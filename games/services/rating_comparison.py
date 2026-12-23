@@ -4,7 +4,7 @@ from django.http import Http404
 from django.utils import timezone
 
 from games.community_models import Community
-from games.models import CompatibilityBlock, RatingPermission, Review
+from games.models import CompatibilityBlock, FriendRequest, RatingPermission, Review
 from .community_catalog import eligible_games
 from .compatibility_access import accepted_friendship
 
@@ -18,6 +18,33 @@ def available_pair(user_id, friend_id):
     ).exists():
         return None
     return pair
+
+
+def comparison_grants(user_id):
+    """Match available_pair in bulk, excluding ambiguous friendships."""
+    pairs = FriendRequest.objects.filter(
+        Q(sender_id=user_id) | Q(receiver_id=user_id),
+        status=FriendRequest.Status.ACCEPTED, sender__is_active=True, receiver__is_active=True,
+    ).select_related("sender", "receiver")
+    allowed = set(RatingPermission.objects.filter(user_id=user_id).values_list("friendship_id", flat=True))
+    if not allowed:
+        return []
+    blocked = {user_id}
+    for a, b in CompatibilityBlock.objects.filter(
+        Q(blocker_id=user_id) | Q(blocked_id=user_id)
+    ).values_list("blocker_id", "blocked_id"):
+        blocked.update((a, b))
+    consents = set(RatingPermission.objects.filter(friendship_id__in=allowed).values_list("friendship_id", "user_id"))
+    unique = {}
+    for pair in pairs:
+        friend = pair.receiver if pair.sender_id == user_id else pair.sender
+        if friend.pk in unique:
+            blocked.add(friend.pk)
+        unique[friend.pk] = (friend, pair.pk)
+    return sorted(
+        ((friend, key, (key, friend.pk) in consents) for friend, key in unique.values() if key in allowed and friend.pk not in blocked),
+        key=lambda row: row[0].username.casefold(),
+    )
 
 
 def set_permission(user_id, friend_id, data):

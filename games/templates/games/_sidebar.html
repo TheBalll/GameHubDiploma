@@ -83,6 +83,7 @@
                                 {% include "games/_dashboard_link.html" with href=communities_url label="Communities" icon="community" only %}
                             {% endif %}
                         {% endif %}
+                        {# Teammates and Smart Team Builder remain demo-only for future development. #}
                         {% if teammates_demo_available %}
                             {% url 'teammates:discover' as teammates_url %}
                             {% if namespace == 'teammates' %}
@@ -94,7 +95,7 @@
                     {% endif %}
                 </section>
                 {% url 'profile' as profile_url %}
-                {% url 'steam_settings' as settings_url %}
+                {% if local_game_access %}{% url 'account_settings' as settings_url %}{% else %}{% url 'steam_settings' as settings_url %}{% endif %}
                 <section class="gh-nav-group" aria-labelledby="nav-account">
                     <h2 id="nav-account" class="gh-nav-group-title">Account</h2>
                     {% if route == 'profile' or route == 'edit_profile' %}
@@ -102,7 +103,7 @@
                     {% else %}
                         {% include "games/_dashboard_link.html" with href=profile_url label="My Profile" icon="profile" only %}
                     {% endif %}
-                    {% if route == 'steam_settings' %}
+                    {% if route == 'steam_settings' or route == 'account_settings' or route == 'privacy_settings' %}
                         {% include "games/_dashboard_link.html" with href=settings_url label="Settings" icon="settings" active=True only %}
                     {% else %}
                         {% include "games/_dashboard_link.html" with href=settings_url label="Settings" icon="settings" only %}

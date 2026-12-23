@@ -45,6 +45,8 @@ urlpatterns = [
 
     path('profile/', views.profile, name='profile'),
     path('profile/compatibility-sharing/', compatibility_views.compatibility_settings, name='compatibility_settings'),
+    path('settings/', views.account_settings, name='account_settings'),
+    path('settings/privacy/', views.privacy_settings, name='privacy_settings'),
     path('profile/edit/', views.edit_profile, name='edit_profile'),
     
     path('library/', views.library, name='library'),

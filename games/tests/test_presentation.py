@@ -68,10 +68,11 @@ class LocalPresentationTests(TestCase):
 
         self.sign_in()
         home = self.client.get('/')
-        for path in ('/games/', '/library/', '/friends/', '/profile/', '/steam/'):
+        for path in ('/games/', '/library/', '/friends/', '/profile/', '/settings/'):
             self.assertEqual(self.nav_href(home, 'gh-sidebar-nav', path), path)
         self.assertContains(self.client.get('/games/'), 'href="/upcoming/"')
-        self.assertContains(self.client.get('/library/'), 'href="/steam/library/"')
+        self.assertNotContains(self.client.get('/library/'), 'href="/steam/library/"')
+        self.assertContains(self.client.get('/steam/'), 'href="/library/?platform=steam"')
         self.assertNotContains(home, 'href="/presentation/teammates/"')
         self.assertNotContains(home, 'href="/admin/"')
         self.assertContains(home, 'name="q"')

@@ -260,3 +260,124 @@ body .gh-page-heading:has(h1 + a) {
 .gh-home:has(.guest-intro) .gh-hero { min-height:250px; }
 .gh-home:has(.guest-intro) .gh-hero-poster { max-width:142px; }
 .gh-home:has(.guest-intro) .gh-hero h1 { font-size:30px; }
+
+.settings-tabs, .rating-privacy {
+    max-width: 900px;
+    margin-inline: auto;
+}
+
+#libraryApp #totalPlaytime[data-unavailable="true"] { font-size: 13px; }
+#libraryApp .library-stat-card:has(#totalPlaytime[data-unavailable="true"]) { gap: 7px; }
+
+.rating-privacy header, .grant-list {
+    border: 1px solid var(--hub-edge);
+    border-radius: 18px;
+    background: #181e2d;
+    padding: 24px 28px;
+}
+.rating-privacy :is(header, form, footer) {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+.rating-privacy header {
+    margin-bottom: 16px;
+    background: radial-gradient(ellipse at top right, #493875, transparent 70%), #191e33;
+}
+.rating-privacy svg, .grant-list .grant-state { color: var(--orbit-mint); }
+.rating-privacy :is(h1,h2,p) { margin: 0; }
+.rating-privacy h1 { font-size: 30px; }
+.rating-privacy h2 { font-size: 20px; }
+.rating-privacy :is(p,small,.grant-state) { color: var(--hub-muted); line-height: 1.55; margin-top: 4px; display: block; font-size: 14px; }
+.grant-list h2 span, .grant-initial {
+    background: #342d54;
+    color: #d3c5ff;
+    border-radius: 50px;
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    font-size: 14px;
+}
+.grant-initial { min-width: 42px; height: 42px; font-size: 19px; }
+.grant-list > p { margin-bottom: 20px; }
+.grant-list form, .grant-list footer { border-top: 1px solid var(--hub-edge); padding: 18px 0; }
+.grant-list form a { overflow-wrap: anywhere; text-decoration: none; font-weight: 600; }
+.grant-list form a:hover { text-decoration: underline; }
+.grant-list .gh-button-ui { flex-shrink: 0; margin-left: auto; }
+.grant-list strong { display: block; padding: 16px; text-align: center; background: #121725; border-radius: 12px; margin-bottom: 18px; }
+.grant-list footer { padding-bottom: 0; }
+.grant-list footer p { max-width: 65ch; }
+
+#libraryApp .steam-integration {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 24px;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+}
+#libraryApp .steam-integration-details { margin: 0; gap: 18px; }
+#libraryApp .steam-integration-details dd { font-size: 14px; }
+#libraryApp .steam-integration :is(.steam-integration-actions,[data-steam-disconnected]) { margin-left: auto; }
+#libraryApp .steam-integration-feedback { order: 2; flex-basis: 100%; }
+#libraryApp .steam-integration-feedback p { margin: 0; }
+#libraryApp .steam-integration-note { order: 3; margin: 0; }
+#libraryApp .steam-integration-note:not([hidden],[data-example]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.account-panel { max-width: 900px; margin-inline: auto; overflow-wrap: anywhere; }
+.account-panel h1 { font-size: 30px; margin: 0 0 6px; }
+.account-panel > p { margin: 0 0 24px; color: var(--hub-muted); }
+.account-panel details {
+    margin-bottom: 14px;
+    background: #181e2d;
+    border: 1px solid var(--hub-edge);
+    border-radius: 16px;
+}
+.account-panel summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    cursor: pointer;
+    padding: 22px 24px;
+    font-weight: 650;
+    font-size: 18px;
+}
+.account-panel small, .account-panel .helptext, .account-panel ul {
+    display: block;
+    font-weight: 400;
+    color: var(--hub-muted);
+    font-size: 14px;
+    margin-top: 6px;
+    line-height: 1.5;
+}
+.account-panel b {
+    flex-shrink: 0;
+    background: #30284f;
+    color: #ddd4ff;
+    border-radius: 24px;
+    padding: 9px 16px;
+    font-size: 14px;
+}
+.account-panel summary:hover b { background: #49397e; }
+.account-panel form { padding: 0 24px 24px; border-top: 1px solid var(--hub-edge); }
+.account-panel form p { margin: 16px 0; }
+.account-panel input:not([type=hidden]) {
+    display: block;
+    width: min(100%, 460px);
+    padding: 12px;
+    margin-top: 6px;
+    color: white;
+    background: #101523;
+    border: 1px solid #525b77;
+    border-radius: 10px;
+}
+.account-panel [role=status] { color: var(--orbit-mint); }
+.account-panel .errorlist { color: #ffadb7; }

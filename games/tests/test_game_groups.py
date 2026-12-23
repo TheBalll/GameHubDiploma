@@ -163,6 +163,9 @@ class LocalGroupTests(TestCase):
         self.client.post(self.path, {"action": "join"})
         account = SteamAccount.objects.create(user=self.owner, steam_id="123")
         SteamOwnedGame.objects.create(steam_account=account, steam_app_id=902, name="Steam Garden")
+        combined = self.client.get(reverse("library_data")).json()["games"][0]
+        self.assertEqual(combined["steam_name"], "Steam Garden")
+        self.assertRedirects(self.client.get(combined["community_url"]), self.path)
         response = self.client.get(reverse("steam_library"))
         url = response.context["page_games"][0]["community_url"]
         self.assertContains(response, url)

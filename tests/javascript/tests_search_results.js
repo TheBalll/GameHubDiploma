@@ -43,7 +43,7 @@ async function loadSearch(canImport, game, importStatus = 200, externalUnavailab
             addEventListener: (name, callback) => callback(),
         },
         window: {location, history: {replaceState() {}}},
-        URL, URLSearchParams, AbortController, AbortSignal,
+        URL, URLSearchParams, AbortController, AbortSignal, setTimeout, clearTimeout,
         IntersectionObserver: class {
             constructor(callback) { onIntersection = callback; }
             observe() {}

@@ -30,7 +30,7 @@
         {% include "games/_game_detail_header.html" %}
         <nav class="gh-detail-nav gh-tablist" aria-label="Game information">
             <a href="#game-overview">Overview</a>
-            {% if game_community_url %}<a href="{{ game_community_url }}">Game Community</a>{% endif %}
+            {% if game_community_url %}<a class="community-jump" href="{{ game_community_url }}">Game Community</a>{% endif %}
             {% if not recommendation_preview %}<a href="#reviews">Reviews</a>{% endif %}
             {% if similar %}<a href="#similar-games-title">Similar Games</a>{% endif %}
         </nav>

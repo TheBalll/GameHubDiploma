@@ -31,5 +31,5 @@
             </div>
             {% endif %}
         </article>
-    {% empty %}<p class="community-empty">{% if mine and not search %}Join a community from Game Details.{% else %}No matching games.{% endif %}</p>{% endfor %}
+    {% empty %}<p class="community-empty">{% if mine and not search %}No communities yet. <a href="?scope=suggested">Find a community to join →</a>{% else %}No matching games. <a href="{% url 'game_groups' %}">Browse all communities</a>{% endif %}</p>{% endfor %}
     </div>

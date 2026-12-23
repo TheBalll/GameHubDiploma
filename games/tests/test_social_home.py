@@ -105,7 +105,7 @@ class SocialHomeTests(TestCase):
         self.assertEqual(list(explore.context["community_picks"]), [self.game])
         self.client.logout()
         guest = self.client.get(self.url)
-        for marker in ('featured-game-title', 'gh-shortcuts', 'data-mode="preview"',
+        for marker in ('featured-game-title', 'guest-intro', 'data-mode="preview"',
                        'Explore the Catalog', 'gh-section-picks', 'gh-community-cta'):
             self.assertContains(guest, marker)
 

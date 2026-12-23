@@ -15,6 +15,7 @@
 </form>
 {% timezone "Europe/Sofia" %}
 {% for event in activities %}
+<article class="event-row">
 <a class="activity-link" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
     <time datetime="{{ event.scheduled_at|date:'c' }}"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</time>
     <div>
@@ -25,6 +26,7 @@
     <span>View details →</span>
 </a>
 {% include "games/_activity_choice.html" %}
+</article>
 {% empty %}
 <p class="community-empty">No upcoming activities found. <a href="{% url 'game_groups' %}">Explore communities</a></p>
 {% endfor %}

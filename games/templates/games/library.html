@@ -81,7 +81,7 @@
 
     {% include "games/_steam_sync_panel.html" with steam_periodic=True %}
 
-    <div class="library-stats" role="group" aria-label="Library statistics">
+    <div class="library-stats" hidden role="group" aria-label="Library statistics">
         <div class="library-stat-card" data-stat="total">
             <span class="library-stat-icon">
                 <svg class="library-icon" aria-hidden="true"><use href="#library-icon-controller"></use></svg>
@@ -282,6 +282,6 @@
 </form>
 
 <script src="{% static 'games/js/layout-choice.js' %}" defer></script>
-<script src="{% static 'games/js/library.js' %}?v=stage-2" defer></script>
+<script src="{% static 'games/js/library.js' %}?v=visual1" defer></script>
 
 {% endblock %}

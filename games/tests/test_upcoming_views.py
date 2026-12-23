@@ -90,7 +90,7 @@ class UpcomingViewTests(TestCase):
         self.assertContains(shell, "Upcoming Games")
         self.assertContains(shell, self.url)
         self.assertIn("csrftoken", shell.cookies)
-        self.assertContains(shell, f'class="gh-nav-link" href="{reverse("upcoming")}" aria-current="page"')
+        self.assertContains(shell, f'class="gh-nav-link" href="{reverse("games_list")}" aria-current="page"')
         home = self.client.get(reverse("home"))
         self.assertEqual(home.status_code, 200)
         self.assertContains(home, "View All Upcoming")

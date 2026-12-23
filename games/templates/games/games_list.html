@@ -11,7 +11,7 @@
     {% if user.is_authenticated %}
         <form id="game-import-csrf-form" method="post" hidden>{% csrf_token %}</form>
     {% endif %}
-    <header class="gh-page-heading"><h1>Explore Games</h1></header>
+    <header class="gh-page-heading"><h1>Explore Games</h1><a class="gh-button-ui" href="{% url 'upcoming' %}">Upcoming Games →</a></header>
     {% if featured_game or community_picks %}
         <section class="catalog-highlights" aria-labelledby="highlights-heading">
             <h2 id="highlights-heading">{% if featured_game %}Featured Game{% endif %}{% if featured_game and community_picks %} &amp; {% endif %}{% if community_picks %}Community Picks{% endif %}</h2>
@@ -84,5 +84,5 @@
     {% endif %}
 </section>
 <script src="{% static 'games/js/layout-choice.js' %}" defer></script>
-<script src="{% static 'games/js/search-results.js' %}?v=steam-communities" defer></script>
+<script src="{% static 'games/js/search-results.js' %}?v=visual1" defer></script>
 {% endblock %}

@@ -6,13 +6,15 @@ Friend Requests | GameHub
 {% endblock %}
 
 {% block content %}
+<div class="network">
+    {% include "games/_friend_tabs.html" %}
 
 <section class="profile-page">
 
     <div class="profile-section">
 
         <div class="profile-section-header">
-            <h2>Friend Requests</h2>
+            <h1>Friend Requests</h1>
         </div>
 
         <div class="profile-items">
@@ -77,6 +79,7 @@ Friend Requests | GameHub
                     You have no pending friend requests.
                 </p>
 
+                <a class="gh-button-ui" href="{% url 'find_friends' %}">Find Friends →</a>
             {% endfor %}
 
         </div>
@@ -84,5 +87,6 @@ Friend Requests | GameHub
     </div>
 
 </section>
+</div>
 
 {% endblock %}

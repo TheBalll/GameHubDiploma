@@ -17,33 +17,21 @@
                 {% endif %}
                 {% if not complete_demo or user.is_authenticated %}
                     {% url 'games_list' as catalog_url %}
-                    {% url 'upcoming' as upcoming_url %}
-                    {% if route == 'games_list' or route == 'search_results' or route == 'game_detail' or route == 'recommended_igdb_details' %}
+                    {% if route == 'upcoming' or route == 'games_list' or route == 'search_results' or route == 'game_detail' or route == 'recommended_igdb_details' %}
                         {% include "games/_dashboard_link.html" with href=catalog_url label="Explore Games" icon="discover" active=True only %}
                     {% else %}
                         {% include "games/_dashboard_link.html" with href=catalog_url label="Explore Games" icon="discover" only %}
-                    {% endif %}
-                    {% if route == 'upcoming' %}
-                        {% include "games/_dashboard_link.html" with href=upcoming_url label="Upcoming Games" icon="calendar" active=True only %}
-                    {% else %}
-                        {% include "games/_dashboard_link.html" with href=upcoming_url label="Upcoming Games" icon="calendar" only %}
                     {% endif %}
                 {% endif %}
             </section>
             {% if user.is_authenticated %}
                 {% url 'library' as library_url %}
-                {% url 'steam_library' as steam_url %}
                 <section class="gh-nav-group" aria-labelledby="nav-collection">
                     <h2 id="nav-collection" class="gh-nav-group-title">My Collection</h2>
-                    {% if route == 'library' %}
+                    {% if route == 'steam_library' or route == 'library' %}
                         {% include "games/_dashboard_link.html" with href=library_url label="My Library" icon="library" active=True only %}
                     {% else %}
                         {% include "games/_dashboard_link.html" with href=library_url label="My Library" icon="library" only %}
-                    {% endif %}
-                    {% if route == 'steam_library' %}
-                        {% include "games/_dashboard_link.html" with href=steam_url label="Steam Library" icon="steam" active=True only %}
-                    {% else %}
-                        {% include "games/_dashboard_link.html" with href=steam_url label="Steam Library" icon="steam" only %}
                     {% endif %}
                 </section>
                 {% url 'my_friends' as friends_url %}
@@ -76,10 +64,16 @@
                     {% else %}
                         {% if local_game_access %}
                             {% url 'game_groups' as groups_url %}
-                            {% if route == 'game_groups' or route == 'game_group' %}
+                            {% if activity_index %}
+                                {% include "games/_dashboard_link.html" with href=groups_url label="Communities" icon="community" only %}
+                                {% include "games/_dashboard_link.html" with href=groups_url|add:"?scope=activities" label="Events" icon="calendar" active=True only %}
+                            {% elif route == 'game_groups' or route == 'game_group' %}
                                 {% include "games/_dashboard_link.html" with href=groups_url label="Communities" icon="community" active=True only %}
                             {% else %}
                                 {% include "games/_dashboard_link.html" with href=groups_url label="Communities" icon="community" only %}
+                            {% endif %}
+                            {% if not activity_index %}
+                                {% include "games/_dashboard_link.html" with href=groups_url|add:"?scope=activities" label="Events" icon="calendar" only %}
                             {% endif %}
                         {% elif community_demo_available %}
                             {% url 'community:catalog' as communities_url %}

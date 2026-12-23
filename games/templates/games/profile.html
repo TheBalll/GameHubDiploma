@@ -13,7 +13,7 @@
 
 {% block content %}
 
-<section class="profile-page">
+<section class="profile-page personal">
 
     <!-- PROFILE HEADER -->
     <div class="profile-header">
@@ -87,7 +87,14 @@
         <script src="{% static 'games/js/compatibility-sharing.js' %}" defer></script>
     {% endif %}
 
-    <div data-profile-insights data-account="{{ request.user.pk }}">
+    <nav class="hub-tabs" aria-label="Profile sections">
+        <a href="#overview">Overview</a>
+        <a href="#recent-activity">Activity</a>
+        <a href="#my-games">Library</a>
+        <a href="#my-reviews">Reviews</a>
+        {% if local_game_access %}<a href="{% url 'game_groups' %}?scope=mine">Communities ↗</a>{% endif %}
+    </nav>
+    <div id="overview" data-profile-insights data-account="{{ request.user.pk }}">
         {% include "games/_profile_statistics.html" %}
         <p role="status" data-statistics-message></p>
         {% include "games/_profile_activity.html" %}
@@ -95,7 +102,7 @@
     <script defer src="{% static 'games/js/profile-insights.js' %}"></script>
 
     <!-- MY GAME LIBRARY -->
-    <div class="profile-section">
+    <div class="profile-section" id="my-games">
 
         <div class="profile-section-header">
 
@@ -125,7 +132,7 @@
 
             {% empty %}
 
-                <p class="profile-empty">
+                <p class="profile-empty"><a href="{% url 'games_list' %}">Explore Games →</a>
                     You haven't added any games yet.
                 </p>
 

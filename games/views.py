@@ -960,7 +960,7 @@ def search_results(request):
         })
 
     demo_access = community_demo_viewer(request)
-    if not query:
+    if not query or request.GET.get("scope") == "local":
         page = Paginator(games, 12).get_page(page_number)
         return _search_page_response(page, [_local_search_card(game, demo_access) for game in page], genres)
 

@@ -4,6 +4,8 @@
 {% block title %}Find Friends | GameHub{% endblock %}
 
 {% block content %}
+<div class="network">
+    {% include "games/_friend_tabs.html" %}
 <section class="find-friends-page">
 
     <div class="find-friends-header">
@@ -22,7 +24,7 @@
             placeholder="Search by username..."
         >
 
-        <button type="submit">Search</button>
+        <button class="gh-button-ui gh-button-ui--primary" type="submit">Search</button>
     </form>
 
     <div class="find-friends-results">
@@ -57,4 +59,5 @@
     </div>
 
 </section>
+</div>
 {% endblock %}

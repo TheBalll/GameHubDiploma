@@ -3,7 +3,7 @@
 {% load static %}
 {% load community_display %}
 
-{% block title %}{% if social %}Community Home{% else %}Discover Games{% endif %} | GameHub{% endblock %}
+{% block title %}{% if social %}Community Home{% elif user.is_authenticated or complete_demo or presentation_available %}Discover Games{% else %}Gaming Communities{% endif %} | GameHub{% endblock %}
 
 {% block extra_css %}
 {% if social %}<link rel="stylesheet" href="{% static 'games/css/suggestion-choice.css' %}">
@@ -26,6 +26,9 @@
         {% include "games/_recommendations.html" %}
     {% else %}
 
+    {% if not user.is_authenticated and not presentation_available and not complete_demo %}
+        {% include "games/_guest_intro.html" %}
+    {% endif %}
     <section class="gh-hero gh-panel" aria-labelledby="featured-game-title">
         {% if featured_game %}
             {% with cover=featured_game.background_image|visible_game_cover:community_demo_available %}
@@ -72,6 +75,7 @@
         </div>
     </section>
 
+    {% if user.is_authenticated or presentation_available or complete_demo %}
     <!-- QUICK ACCESS -->
     <nav class="gh-shortcuts" aria-label="Quick actions">
 
@@ -163,6 +167,7 @@
 
     </nav>
 
+    {% endif %}
     {% include "games/_recommendations.html" %}
 
     <section class="gh-section upcoming upcoming-preview" data-upcoming data-mode="preview"

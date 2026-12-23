@@ -1,0 +1,7 @@
+<nav class="hub-tabs" aria-label="Friends">
+    {% with route=request.resolver_match.url_name %}
+    <a href="{% url 'my_friends' %}"{% if route == 'my_friends' %} aria-current="page"{% endif %}>My Friends</a>
+    <a href="{% url 'find_friends' %}"{% if route == 'find_friends' %} aria-current="page"{% endif %}>Find Friends</a>
+    <a href="{% url 'friend_requests_page' %}"{% if route == 'friend_requests_page' %} aria-current="page"{% endif %}>Friend Requests</a>
+    {% endwith %}
+</nav>

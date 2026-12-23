@@ -89,6 +89,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const totalMinutes = knownTimes.reduce((total, minutes) => total + minutes, 0);
 
         totalCount.textContent = games.length;
+        const stats = totalCount.closest?.(".library-stats");
+        if (stats) stats.hidden = games.length === 0;
         steamCount.textContent = steamGames.length;
         playingCount.textContent = games.filter(game => game.status === "playing").length;
         completedCount.textContent = games.filter(game => game.status === "completed").length;

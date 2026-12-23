@@ -391,6 +391,31 @@ document.addEventListener("DOMContentLoaded", function () {
         setLoadingMessage("Loading games...");
         resultsGrid.setAttribute("aria-busy", "true");
 
+        // A slow provider should not block first-page catalog matches.
+        const preview = new AbortController();
+        let showingLocal = false;
+        const slowSearch = setTimeout(async () => {
+            if (version !== searchVersion || currentController !== controller) return;
+            setLoadingMessage("Still searching. You can change the filters or clear your search.");
+            if (!query || genre || loadMore || nextPage !== 1) return;
+            try {
+                const local = new URLSearchParams(params);
+                local.set("scope", "local");
+                const response = await fetch(`${apiUrl}?${local}`, {
+                    signal: preview.signal, headers: {"Accept": "application/json"}
+                });
+                if (!response.ok) return;
+                const data = await response.json();
+                if (preview.signal.aborted || version !== searchVersion ||
+                    currentController !== controller || !data.games?.length) return;
+                resultsGrid.replaceChildren(...data.games.map(game => createGameCard(game)));
+                showingLocal = true;
+                resultCount.textContent = "GameHub results · checking other sources…";
+                setLoadingMessage("");
+            } catch {
+                // The full request owns error and retry handling.
+            }
+        }, 650);
         try {
             const response = await fetch(
                 `${apiUrl}?${params.toString()}`,
@@ -468,7 +493,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
             console.error(error);
 
-            if (!loadMore) {
+            if (showingLocal) {
+                resultCount.textContent = "Showing local matches only";
+                showRetryButton(false, "Other sources did not respond.");
+            } else if (!loadMore) {
                 resultCount.textContent = "Unable to load games";
 
                 showMessage(
@@ -482,6 +510,8 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
         } finally {
+            clearTimeout(slowSearch);
+            preview.abort();
             // ONLY THE CURRENT REQUEST MAY RESET LOADING
             if (
                 version === searchVersion &&

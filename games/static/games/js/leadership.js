@@ -5,6 +5,15 @@
         const originalLimit = description.maxLength;
         function update() {
             const challenge = kind.value === "challenge";
+            const venue = form.querySelector("[data-venue]");
+            if (venue) {
+                venue.hidden = challenge;
+                const {city, venue_type: place} = form.elements;
+                city.disabled = place.disabled = challenge;
+                const facilitated = !challenge && Boolean(city.value || place.value);
+                if (facilitated) supervision.value = "facilitated_demo";
+                supervision.disabled = facilitated;
+            }
             title.placeholder = challenge ? "Starter gear challenge" : "Co-op game night";
             date.labels[0].textContent = challenge ? "Deadline" : "Date & time";
             description.labels[0].textContent = challenge ? "Goal · up to 200 characters" : "Description";

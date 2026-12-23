@@ -35,6 +35,23 @@ class GroupEventsTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.data).status_code, 302)
         return CommunityEvent.objects.get()
 
+    def test_example_venue_and_city_search(self):
+        self.data.update(city="burgas", venue_type="library", compact="1", kind="event")
+        self.data.pop("supervision")
+        event = self.create()
+        self.assertEqual(event.supervision, "facilitated_demo")
+        index = reverse("game_groups") + "?scope=activities"
+        self.assertContains(self.client.get(index + "&city=burgas"), "Burgas · Public library")
+        self.assertNotContains(self.client.get(index + "&city=varna"), event.title)
+        self.assertContains(self.client.get(reverse("home")), "Burgas · Public library")
+
+    def test_reject_partial_or_invalid_venues(self):
+        for extra in ({"city": "burgas"}, {"venue_type": "library"},
+                      {"city": "unlisted", "venue_type": "expo"},
+                      {"city": "burgas", "venue_type": "expo", "kind": "challenge", "challenge_goal": "Win"}):
+            self.client.post(self.url, {**self.data, **extra})
+            self.assertFalse(CommunityEvent.objects.exists())
+
     def test_compact_activity(self):
         data = dict(action="create_event", compact="1", kind="challenge",
                     scheduled_at=self.data["scheduled_at"], title="Basic tools", description="Solve a puzzle")
@@ -224,6 +241,9 @@ class ActivityIndexTests(TestCase):
         for _ in range(2):
             self.assertEqual(self.client.post(url, data, **headers).json(), {"participating": True})
         self.assertEqual(ActivityParticipation.objects.count(), 1)
+        schedule = self.index + "&joined=1"
+        self.assertContains(self.client.get(schedule), "Team puzzle")
+        self.assertNotContains(self.client.get(schedule + "&kind=challenge"), "Team puzzle")
         self.client.logout()
         self.client.force_login(self.user)
         for path in (self.index, url, reverse("home")):
@@ -231,6 +251,7 @@ class ActivityIndexTests(TestCase):
         other = User.objects.create_user(username="other_member")
         CommunityMembership.objects.create(community=self.group, user=other)
         self.client.force_login(other)
+        self.assertContains(self.client.get(schedule), "Your schedule is empty")
         self.assertNotContains(self.client.get(url), 'value="leave_activity"')
         self.client.force_login(self.user)
         for _ in range(2):

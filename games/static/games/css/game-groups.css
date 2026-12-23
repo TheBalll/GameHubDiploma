@@ -155,8 +155,6 @@
 
 .gh-groups .activity-filters { align-items: center; flex-wrap: wrap; }
 .activity-filters input[type=search] { width: min(320px,100%); }
-.gh-groups .activity-filters label { display: flex; align-items: center; gap: 8px; }
-.activity-filters input[type=checkbox] { width: 17px; height: 17px; min-height: 0; accent-color: #8969ff; }
 .gh-groups .activity-link {
     display: grid; align-items: center; gap: 20px;
     grid-template-columns: 64px minmax(0,1fr) auto;
@@ -172,5 +170,7 @@
 .gh-groups .activity-link:is(:hover,:focus-visible) { border-color:#ae95ff; }
 .activity-start { display:block; margin-top:14px; font-weight:600; }
 #discussions { scroll-margin-top: 85px; }
-.gh-groups .activity-filters label { flex: 0 0 auto; cursor: pointer; }
 .activity-filters input[type=search]::placeholder { color: #aab4ca; }
+.gh-groups .schedule-tabs { margin: 8px 0 16px; }
+.gh-groups .activity-filters select { flex: 1 1 155px; }
+.gh-groups .activity-link .activity-place { display:block; margin:4px 0; color:var(--orbit-mint); }

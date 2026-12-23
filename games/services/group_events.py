@@ -22,6 +22,9 @@ class InvalidEvent(Exception):
 
 
 class ActivityForm(EventForm):
+    class Meta(EventForm.Meta):
+        fields = [*EventForm.Meta.fields, "city", "venue_type"]
+
     game_id = None
     kind = forms.ChoiceField(choices=[("event", "Event"), ("challenge", "Challenge")], required=False)
     challenge_goal = forms.CharField(max_length=200, required=False, validators=[validate_demo_text])
@@ -31,10 +34,23 @@ class ActivityForm(EventForm):
         # The discussion form on the same page also has title and category fields.
         super().__init__(*args, auto_id="activity_%s", **kwargs)
         self.initial.update(category="video", age_category="all_ages", supervision="moderated_online")
+        self.fields["supervision"].choices = [
+            (CommunityEvent.Supervision.ONLINE, "Moderated online"),
+            (CommunityEvent.Supervision.FACILITATED, "Facilitated session"),
+        ]
         self.fields["description"].widget.attrs["rows"] = 3
 
     def clean(self):
         data = super().clean()
+        if data.get("city") or data.get("venue_type"):
+            if data.get("kind") == "challenge" or data.get("challenge_goal"):
+                self.add_error("city", "Choose Event to use a sample venue.")
+            elif not data.get("city"):
+                self.add_error("city", "Select a city.")
+            elif not data.get("venue_type"):
+                self.add_error("venue_type", "Select a venue type.")
+            else:
+                data["supervision"] = CommunityEvent.Supervision.FACILITATED
         if data.get("kind") == "challenge" and not data.get("challenge_goal"):
             self.add_error("challenge_goal", "Describe the goal for players.")
         return data

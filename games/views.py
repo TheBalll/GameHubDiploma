@@ -38,7 +38,7 @@ from games.services.library_entries import add_catalog_game
 from games.services.library_matching import library_matches
 from games.services.profile_activity import recent_activity
 from games.services.profile_statistics import profile_statistics
-from games.services.game_communities import external_group_url, game_community_url
+from games.services.game_communities import external_group_url, game_community_url, steam_community_url
 from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
 from games.services.teammate_access import teammates_demo
@@ -603,9 +603,7 @@ def library_data(request):
 
         steam_data = {
             "steam_name": steam_entry.name,
-            "community_url": None if non_game_product_type(product) else external_group_url(
-                request, steam_entry.steam_app_id, steam_entry.name, steam=True,
-            ),
+            "community_url": steam_community_url(request, steam_entry, product),
             "is_on_steam": True,
             "steam_app_id": steam_entry.steam_app_id,
             "product_type_label": product_type_label(product),

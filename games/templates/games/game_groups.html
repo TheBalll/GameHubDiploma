@@ -3,10 +3,10 @@
 {% block title %}{% if activity_index %}Events &amp; Challenges{% else %}{{ selected.title|default:"Game Communities" }}{% endif %} | GameHub{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'games/css/suggestion-choice.css' %}">
 <link rel="stylesheet" href="{% static 'games/css/activity-choice.css' %}">
-<script defer src="{% static 'games/js/activity-choice.js' %}"></script>
+<script defer src="{% static 'games/js/activity-choice.js' %}?v=schedule"></script>
 <link rel="stylesheet" href="{% static 'games/css/leadership.css' %}?v=451">
-<script defer src="{% static 'games/js/leadership.js' %}?v=compact2"></script>
-<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=activities1">
+<script defer src="{% static 'games/js/leadership.js' %}?v=location1"></script>
+<link rel="stylesheet" href="{% static 'games/css/community.css' %}?v=local-groups"><link rel="stylesheet" href="{% static 'games/css/game-groups.css' %}?v=schedule1">
 <script defer src="{% static 'games/js/group-images.js' %}?v=424"></script>
 {% if selected %}<link rel="stylesheet" href="{% static 'games/css/group-events.css' %}?v=compact2">
 <script defer src="{% static 'games/js/group-discussions.js' %}?v=activities1"></script>

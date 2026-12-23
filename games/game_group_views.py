@@ -35,8 +35,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from django.core.exceptions import ValidationError
 from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
-from .community_models import LeadershipNotice, CommunityEvent, ActivityParticipation
-from .services.activity_choice import ACTIONS as CHOICE_ACTIONS, choose_activity, with_choices
+from .community_models import LeadershipNotice, ActivityParticipation, CommunityEvent
+from .services.activity_choice import ACTIONS as CHOICE_ACTIONS, choose_activity, upcoming_activities
 from .services.group_suggestions import hidden_key, suggest_groups
 from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
@@ -97,12 +97,16 @@ def activity_index(request):
     term = search_term(request)
     kind = request.GET.get("kind")
     mine = request.GET.get("mine") == "1"
-    events = CommunityEvent.objects.filter(
-        community__is_active=True, community__game_id=F("game_id"),
-        game__in=eligible_games(), removed_at=None, moderation_status=Moderation.APPROVED,
-        event_status=CommunityEvent.State.SCHEDULED, scheduled_at__gt=timezone.now(),
-    ).select_related("game").order_by("scheduled_at", "pk")
-    if mine:
+    joined = request.GET.get("joined") == "1"
+    events = upcoming_activities(eligible_games(), request.user)
+    city = request.GET.get("city", "")
+    if city in CommunityEvent.City.values:
+        events = events.filter(city=city)
+    else:
+        city = ""
+    if joined:
+        events = events.filter(participating=True)
+    elif mine:
         memberships = CommunityMembership.objects.filter(user=request.user)
         events = events.filter(community_id__in=memberships.values("community_id"))
     if kind == "challenge":
@@ -112,8 +116,9 @@ def activity_index(request):
     if term:
         events = events.filter(Q(title__icontains=term) | Q(game__title__icontains=term))
     return render(request, "games/game_groups.html", {
-        "activity_index": True, "activities": page(request, with_choices(events, request.user)),
-        "activity_mine": mine, "kind": kind, "search": term,
+        "activity_index": True, "activities": page(request, events),
+        "cities": CommunityEvent.City.choices, "city": city,
+        "activity_mine": mine and not joined, "joined_only": joined, "kind": kind, "search": term,
     })
 
 

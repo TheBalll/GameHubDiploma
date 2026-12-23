@@ -2,7 +2,7 @@
 {% timezone "Europe/Sofia" %}
 <section id="events" class="community-panel">
     <div class="ge-heading"><h2>Events</h2><span>{{ upcoming_events|length }} upcoming</span></div>
-    <p class="ge-note">Supervised examples · Sofia time</p>
+    <p class="ge-note">Supervised practice activities · Sofia time</p>
     {% if event_form %}
     <details class="ge-create" {% if event_form.is_bound %}open{% endif %}>
         <summary>Create activity</summary>
@@ -21,6 +21,11 @@
             {{ event_form.scheduled_at }}{{ event_form.scheduled_at.errors }}
             <label for="activity_description">Description or goal</label>
             {{ event_form.description }}{{ event_form.description.errors }}{{ event_form.challenge_goal.errors }}
+            <details class="ge-options" {% if event_form.city.errors or event_form.venue_type.errors or event_form.city.value %}open{% endif %} data-venue {% if event_form.kind.value == "challenge" and not event_form.city.errors %}hidden{% endif %}>
+                <summary>Example venue (optional)</summary>
+                {{ event_form.city.label_tag }}{{ event_form.city }}{{ event_form.city.errors }}
+                {{ event_form.venue_type.label_tag }}{{ event_form.venue_type }}{{ event_form.venue_type.errors }}
+            </details>
             <details class="ge-options" {% if event_form.category.errors or event_form.age_category.errors or event_form.supervision.errors %}open{% endif %}>
                 <summary>More options</summary>
                 {{ event_form.category.label_tag }}{{ event_form.category }}{{ event_form.category.errors }}
@@ -37,6 +42,7 @@
             <div class="ge-date"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</div>
             <div>
                 <small>{% if event.challenge_goal %}Challenge · {% endif %}{{ event.get_category_display }}</small>
+                {% include "games/_activity_place.html" %}
                 <h3 id="choice-title-{{ event.pk }}">{{ event.title }}</h3>
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"D, j M Y · H:i" }}</time>
             </div>
@@ -45,7 +51,7 @@
                 <summary>{% if event.challenge_goal %}Challenge details{% else %}Event details{% endif %}</summary>
                 {% if event.challenge_goal %}<p><b>Goal</b> · {{ event.challenge_goal }}</p>{% endif %}
                 {% if event.description != event.challenge_goal %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
-                <small>{{ event.get_supervision_display }} · {{ event.get_age_category_display }}</small>
+                <small>{% if event.supervision == "moderated_online" %}Moderated online{% else %}Facilitated session{% endif %} · {{ event.get_age_category_display }}</small>
                 {% if member %}
                 <a class="activity-start" href="{% url 'game_group' selected.pk %}?discuss={{ event.pk }}#discussions">Start a discussion →</a>
                 {% endif %}

@@ -1,5 +1,5 @@
 """Private participation in supervised community examples."""
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, F, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -8,6 +8,15 @@ from .community_actions import StaleSubmission, membership_for
 from .group_discussions import key
 
 ACTIONS = ("join_activity", "leave_activity")
+
+
+def upcoming_activities(game_ids, user):
+    events = CommunityEvent.objects.filter(
+        community__is_active=True, community__game_id=F("game_id"),
+        game_id__in=game_ids, removed_at=None, moderation_status=Moderation.APPROVED,
+        event_status=CommunityEvent.State.SCHEDULED, scheduled_at__gt=timezone.now(),
+    ).select_related("game").order_by("scheduled_at", "pk")
+    return with_choices(events, user)
 
 
 def with_choices(events, user):

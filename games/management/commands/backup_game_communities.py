@@ -33,9 +33,9 @@ class Command(BaseCommand):
         plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
         if len(plan) != 1 or plan[0][1] or plan[0][0].app_label != "games" or plan[0][0].name not in {
             "0025_game_communities", "0026_community_leadership", "0027_activity_participation", "0028_rating_permission",
-            "0029_rating_permission_cleanup",
+            "0029_rating_permission_cleanup", "0030_activity_venue",
         }:
-            raise CommandError("Expected only one pending community migration (0025 through 0029).")
+            raise CommandError("Expected only one pending community migration (0025 through 0030).")
         root = Path(settings.BASE_DIR).parent / "GameHub Backups" / "R4"
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         backup = root / f"before-{plan[0][0].name[:4]}-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite3"

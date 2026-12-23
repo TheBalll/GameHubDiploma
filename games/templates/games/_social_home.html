@@ -127,12 +127,14 @@
         <div>
 
         <section>
-            <div class="sh-row"><h2>Upcoming events</h2><a href="{% url 'game_groups' %}?scope=activities">View all →</a></div>
+            <div class="sh-row"><h2>Upcoming activities</h2><a href="{% url 'game_groups' %}?scope=activities">View all →</a></div>
             {% timezone "Europe/Sofia" %}
+            {% if social.mine %}<a class="sh-open" href="{% url 'game_groups' %}?scope=activities&amp;joined=1">My schedule →</a>{% endif %}
             {% for event in social.events %}
             <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"d" }}<small>{{ event.scheduled_at|date:"M" }}</small></time>
                 <div><small>{{ event.game.title }}</small><strong id="choice-title-{{ event.pk }}">{{ event.title }}</strong>
+                    {% include "games/_activity_place.html" %}
                     <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
             </a>
             {% include "games/_activity_choice.html" %}

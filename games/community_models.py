@@ -178,6 +178,24 @@ class CommunityPostLike(models.Model):
 
 
 class CommunityEvent(ModeratedContent):
+    class City(models.TextChoices):
+        BURGAS = "burgas", "Burgas"
+        PLEVEN = "pleven", "Pleven"
+        PLOVDIV = "plovdiv", "Plovdiv"
+        RUSE = "ruse", "Ruse"
+        SOFIA = "sofia", "Sofia"
+        STARA_ZAGORA = "stara_zagora", "Stara Zagora"
+        VARNA = "varna", "Varna"
+        TARNOVO = "veliko_tarnovo", "Veliko Tarnovo"
+
+    class Venue(models.TextChoices):
+        LIBRARY = "library", "Public library"
+        CENTRE = "centre", "Community centre"
+        EXPO = "expo", "Gaming expo"
+
+    city = models.CharField(max_length=20, choices=City.choices, blank=True, default="")
+    venue_type = models.CharField(max_length=12, choices=Venue.choices, blank=True, default="")
+
     challenge_goal = models.CharField(max_length=200, blank=True, editable=False)
     class Category(models.TextChoices):
         VIDEO = "video", "Video Gaming"
@@ -226,6 +244,13 @@ class CommunityEvent(ModeratedContent):
 
 
 CommunityEvent._meta.constraints.extend([
+    models.CheckConstraint(
+        condition=models.Q(city="", venue_type="") | models.Q(
+            city__in=CommunityEvent.City.values, venue_type__in=CommunityEvent.Venue.values,
+            supervision=CommunityEvent.Supervision.FACILITATED, challenge_goal="",
+        ),
+        name="community_example_location",
+    ),
     allowed("category", CommunityEvent.Category, "community_event_valid_cat"),
     allowed("age_category", CommunityEvent.Age, "community_event_valid_age"),
     allowed("supervision", CommunityEvent.Supervision, "community_event_valid_super"),

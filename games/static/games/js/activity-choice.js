@@ -26,6 +26,9 @@
             button.value = participating ? "leave_activity" : "join_activity";
             button.textContent = (participating ? "Leave " : "Join ") + button.dataset.type;
             status.textContent = participating ? "Joined" : "Left";
+            if (!participating && form.closest(".event-row") && document.querySelector('.activity-filters input[name="joined"]')) {
+                location.reload();
+            }
         } catch {
             status.textContent = "Save not confirmed. Refresh to check.";
         } finally {

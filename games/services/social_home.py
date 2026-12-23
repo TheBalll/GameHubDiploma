@@ -5,10 +5,10 @@ from datetime import timedelta
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 
-from games.community_models import Community, CommunityEvent, CommunityMembership, CommunityPost, CommunityPostLike, LeadershipNotice, Moderation
+from games.community_models import Community, CommunityMembership, CommunityPost, CommunityPostLike, LeadershipNotice, Moderation
 from games.models import CompatibilityBlock, FriendRequest, RatingPermission, Review
 from games.community_models import ActivityParticipation
-from .activity_choice import with_choices
+from .activity_choice import upcoming_activities
 from .community_access import local_game_access
 from .community_catalog import canonical_games, eligible_games
 from .community_references import community_tables
@@ -110,13 +110,10 @@ def social_home(request):
             communitycomment__removed_at=None, communitycomment__moderation_status=Moderation.APPROVED,
         )),
     )
-    events = CommunityEvent.objects.filter(
-        **visible, game_id__in=memberships or visible_ids, scheduled_at__gt=now,
-        event_status=CommunityEvent.State.SCHEDULED,
-    ).select_related("game").order_by("scheduled_at", "pk")
+    events = upcoming_activities(memberships or visible_ids, user)
     return {
         "minute_ago": now - timedelta(minutes=1),
         "mine": [games[pk] for pk in joined[:4]], "count": len(joined),
         "groups": [games[pk] for pk in joined], "posts": list(feed), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),
-        "events": list(with_choices(events, user)[:3]), "picks": picks, "has_hidden": bool(hidden_picks), "friends": friend_activity(user, visible_ids),
+        "events": list(events[:3]), "picks": picks, "has_hidden": bool(hidden_picks), "friends": friend_activity(user, visible_ids),
     }

@@ -69,3 +69,11 @@ def external_group_url(request, game_id, title, *, steam=False):
     salt = STEAM_GROUP_SALT if steam else GROUP_SALT
     ticket = signing.dumps([request.user.pk, game_id, title], salt=salt)
     return reverse("steam_group" if steam else "external_group", args=[game_id], query={"ticket": ticket})
+
+
+def steam_community_url(request, entry, product):
+    from .steam_products import non_game_product_type
+
+    if non_game_product_type(product):
+        return None
+    return external_group_url(request, entry.steam_app_id, entry.name, steam=True)

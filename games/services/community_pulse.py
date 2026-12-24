@@ -2,6 +2,7 @@
 from django import forms
 from django.core.exceptions import PermissionDenied
 from django.db.models import Case, Count, Exists, OuterRef, Q, Value, When
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -94,8 +95,14 @@ def recap(row, game, user, data):
     event = get_object_or_404(published(row, game), pk=key(data, "event_id"),
                               scheduled_at__lte=timezone.now(),
                               event_status__in=[CommunityEvent.State.SCHEDULED, CommunityEvent.State.COMPLETED])
-    existing = ActivityRecap.objects.filter(activity=event).first()
-    if existing:
+    existing = ActivityRecap.objects.select_related("discussion").filter(activity=event).first()
+    if existing and existing.discussion.removed_at:
+        # A stale submit must never recreate a removed or moderated post.
+        old = existing.discussion
+        if (old.moderation_status != Moderation.APPROVED or old.community_id != row.pk
+                or old.game_id != game.pk or key(data, "replace") != old.pk):
+            raise Http404
+    elif existing:
         return get_object_or_404(CommunityPost, pk=existing.discussion_id, community=row, game=game,
                                  moderation_status=Moderation.APPROVED, removed_at=None)
     form = RecapForm(data)
@@ -106,7 +113,11 @@ def recap(row, game, user, data):
         category=CommunityPost.Category.DISCUSSIONS, moderation_status=Moderation.APPROVED,
         content=form.cleaned_data["summary"],
     )
-    ActivityRecap.objects.create(activity=event, discussion=thread)
+    if existing:
+        existing.discussion = thread
+        existing.save(update_fields=["discussion"])
+    else:
+        ActivityRecap.objects.create(activity=event, discussion=thread)
     note_activity(row, user)
     return thread
 

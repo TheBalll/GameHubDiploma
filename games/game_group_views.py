@@ -99,7 +99,7 @@ def activity_index(request):
     mine = request.GET.get("mine") == "1"
     joined = request.GET.get("joined") == "1"
     events = upcoming_activities(eligible_games(), request.user)
-    city = request.GET.get("city", "")
+    city = "" if request.GET.get("format") == "online" else request.GET.get("city", "")
     if city in CommunityEvent.City.values:
         events = events.filter(city=city)
     else:

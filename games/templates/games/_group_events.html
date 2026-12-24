@@ -83,9 +83,12 @@
             <small>{{ event.scheduled_at|date:"j M Y · H:i" }} · {% if event.event_status == "scheduled" %}Past{% else %}{{ event.get_event_status_display }}{% endif %}</small>
             {% if member and event.event_status != "cancelled" %}
             <p><strong>Planned</strong> {{ event.challenge_goal|default:event.description }}</p>
-            {% if not event.recap %}
+            {% if event.pulse_decision %}<small>Community Pulse · {{ event.pulse_decision.votes }} votes</small>{% endif %}
+            {% if not event.recap or event.recap.discussion.removed_at and event.recap.discussion.moderation_status == "approved" %}
+            {% if event.recap %}<p>Previous recap removed. You can write a new one.</p>{% endif %}
             <details><summary>Write a recap</summary>
             <form method="post" class="pulse-recap">
+                {% if event.recap %}<input type="hidden" name="replace" value="{{ event.recap.discussion_id }}">{% endif %}
                 {% csrf_token %}
                 <input type="hidden" name="owner" value="{{ user.pk }}">
                 <input type="hidden" name="event_id" value="{{ event.pk }}">
@@ -103,6 +106,7 @@
             <p class="recap-body">{{ event.recap.discussion.content }}</p>
             {% endif %}
             <a class="activity-start" href="?topic={{ event.recap.discussion_id }}#discussions">Open recap →</a>
+            {% else %}<small>Recap unavailable.</small>
             {% endif %}
             {% endif %}
             </article>

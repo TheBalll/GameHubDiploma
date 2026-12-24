@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, F, OuterRef, Q, Window
+from django.db.models.functions import RowNumber, Trim
 from django.utils import timezone
 
 from games.community_models import Community, CommunityMembership, CommunityPostLike, LeadershipNotice, Moderation
@@ -10,7 +11,8 @@ from games.models import RatingPermission, Review
 from .community_pulse import ActivityPreference, preferences, recommended
 from .community_preview import published_posts
 from .rating_comparison import eligible_friendships
-from games.community_models import ActivityParticipation
+from games.community_models import ActivityParticipation, ActivityRecap, CommunityEvent, PulseIdea, PulseVote
+from .preference_profile import build_user_preference_profile
 from .activity_choice import upcoming_activities
 from .community_access import local_game_access
 from .community_catalog import canonical_games, eligible_games
@@ -54,27 +56,57 @@ def friend_activity(user, games):
     return reviews
 
 
+def home_candidates(source, profile, hidden):
+    # Unspecialized games with identical genres tie. Only four can appear on Home.
+    # Retain all communities, user signals and possible Steam aliases separately.
+    marked = Q(pk__in=Community.objects.exclude(game=None).values("game_id")) | Q(steam_id__isnull=False)
+    marked |= Q(pk__in={pk for item in profile.games for pk in item.gamehub_ids})
+    marked |= Q(igdb_id__in={item.identity[1] for item in profile.games if item.identity[0] == "igdb"})
+    source = source.exclude(pk__in=Community.objects.filter(is_active=False, game__isnull=False).values("game_id"))
+    ordinary = source.exclude(marked).exclude(pk__in=hidden).alias(name_trim=Trim("title")).exclude(name_trim="")
+    first = ordinary.annotate(position=Window(RowNumber(), partition_by=["genre"], order_by=["title", "pk"]))
+    labels = source.filter(marked | Q(pk__in=first.filter(position__lte=4).values("pk")))
+    fields = labels.order_by("title", "pk").values_list("pk", "title", "genre", "steam_id", "igdb_id")
+    return [_Candidate(*row) for row in fields.iterator()]
+
+
+def active_polls(memberships, games):
+    options = PulseVote.objects.filter(
+        membership__community__game_id__in=memberships, membership__user__is_active=True,
+    ).values("membership__community__game_id", "idea").annotate(total=Count("pk")).order_by(
+        "-total", "membership__community__game_id", "idea",
+    )
+    leaders = {}
+    for option in options:
+        pk = option["membership__community__game_id"]
+        leaders.setdefault(pk, (games[pk], PulseIdea(option["idea"]).label, option["total"]))
+        if len(leaders) == 3:
+            break
+    return list(leaders.values())
+
+
 def social_home(request):
     if not local_game_access(request) or not {LeadershipNotice._meta.db_table, ActivityParticipation._meta.db_table, ActivityPreference._meta.db_table}.issubset(community_tables("default")):
         return None
     user = request.user
     source = eligible_games()
-    hidden = set(Community.objects.filter(is_active=False).values_list("game_id", flat=True))
-    fields = source.order_by("title", "pk").values_list("pk", "title", "genre", "steam_id", "igdb_id")
-    catalog = [_Candidate(*row) for row in fields.iterator()]
+    hidden_picks = set(request.session.get(hidden_key(user), []))
+    profile = build_user_preference_profile(user)
+    catalog = home_candidates(source, profile, hidden_picks)
     entries = canonical_games(catalog).values()
-    games = {g.pk: g for g, _ in entries if g.pk not in hidden and g.title.strip()}
-    # Exclude only the exceptions instead of binding the entire catalog as SQL parameters.
+    games = {g.pk: g for g, _ in entries if g.title.strip()}
+    # The activity and friend feeds must also include games outside the shortlist.
     omitted = [game.pk for game in catalog if game.pk not in games]
-    visible_ids = source.exclude(pk__in=omitted).order_by().values("pk")
+    visible_ids = source.exclude(pk__in=omitted).exclude(
+        pk__in=Community.objects.filter(is_active=False, game__isnull=False).values("game_id"),
+    ).alias(name_trim=Trim("title")).exclude(name_trim="").order_by().values("pk")
     member_ids = CommunityMembership.objects.filter(
         user=user, community__is_active=True, community__game__isnull=False,
     ).order_by("-pk").values_list("community__game_id", flat=True)
     joined = [pk for pk in member_ids if pk in games]
     memberships = set(joined)
-    hidden_picks = set(request.session.get(hidden_key(user), []))
     ranked = suggest_groups(user, games.values(), memberships, {g.pk: i for g, i in entries},
-                            limit=4, hidden=hidden_picks, picks_only=True)
+                            limit=4, hidden=hidden_picks, picks_only=True, profile=profile)
     # Fetch artwork and model instances only for the four visible recommendations.
     selected = source.in_bulk([item.pk for item in ranked])
     picks = []
@@ -101,8 +133,20 @@ def social_home(request):
         )),
     )
     prefs = preferences(user)
-    events = recommended(upcoming_activities(visible_ids, user), prefs, user)
+    upcoming = upcoming_activities(visible_ids, user)
+    next_up = upcoming.filter(participating=True).first()
+    events = recommended(upcoming, prefs, user).order_by(
+        "-participating", "-city_match", "-can_participate", "-preferred_game", "scheduled_at", "pk",
+    )
+    recaps = ActivityRecap.objects.filter(
+        discussion__in=posts.exclude(pk__in=latest), activity__community_id=F("discussion__community_id"),
+        activity__game_id=F("discussion__game_id"), activity__removed_at=None,
+        activity__moderation_status=Moderation.APPROVED, activity__scheduled_at__lte=now,
+    ).exclude(activity__event_status=CommunityEvent.State.CANCELLED).select_related(
+        "discussion", "activity__game",
+    ).order_by("-discussion__created_at", "-pk")[:2]
     return {
+        "polls": active_polls(memberships, games), "recaps": list(recaps), "next_up": next_up,
         "minute_ago": now - timedelta(minutes=1),
         "mine": [games[pk] for pk in joined[:4]], "count": len(joined),
         "groups": [games[pk] for pk in joined], "posts": list(feed), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),

@@ -19,14 +19,14 @@ def hidden_key(user):
     return f"hidden_suggestions_{user.pk}"
 
 
-def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=(), picks_only=False):
+def suggest_groups(user, rows, joined, identities, *, limit=6, hidden=(), picks_only=False, profile=None):
     for game in rows:
         game.suggestion = ""
     candidates = [g for g in rows if g.pk not in joined and g.pk not in hidden]
     if not candidates:
         return [] if picks_only else rows
     signals = {}
-    for item in build_user_preference_profile(user).games:
+    for item in (profile or build_user_preference_profile(user)).games:
         signals[item.identity] = item
         for pk in item.gamehub_ids:
             signals["gamehub", pk] = item

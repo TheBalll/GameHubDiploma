@@ -133,3 +133,58 @@ class PulseTests(TestCase):
         thread.save()
         self.assertNotContains(self.client.get(self.url), "Open recap")
         self.assertEqual(self.send(1,"start_recap",event_id=event.pk).status_code, 404)
+
+    def test_removed_recap_requires_explicit_replacement_and_preserves_history(self):
+        event = self.event(scheduled_at=timezone.now() - timedelta(days=1))
+        self.send(0, "start_recap", event_id=event.pk, summary="First version")
+        recap = ActivityRecap.objects.get()
+        post = recap.discussion
+        page = self.client.get(self.url + f"?topic={post.pk}")
+        self.assertContains(page, 'maxlength="600"')
+        result = self.send(0, "edit", post_id=post.pk, revision=post.updated_at.isoformat(),
+                           category=post.category, title=post.title, content="x"*601)
+        self.assertEqual(result.status_code, 409)
+        post.refresh_from_db()
+        self.assertEqual(post.content, "First version")
+        self.send(0, "remove", post_id=post.pk, revision=post.updated_at.isoformat())
+        self.assertContains(self.client.get(self.url), "Previous recap removed")
+        self.assertEqual(self.send(1, "start_recap", event_id=event.pk, replace=post.pk+1,
+                                   summary="Stale").status_code, 404)
+        self.send(1, "start_recap", event_id=event.pk, replace=post.pk, summary="We built a castle.")
+        recap.refresh_from_db()
+        self.assertEqual(recap.discussion.content, "We built a castle.")
+        self.assertEqual(ActivityRecap.objects.count(), 1)
+        page = self.client.get(reverse("home"))
+        self.assertContains(page, "We built a castle.", count=1)
+        self.assertNotContains(page, "Recent recaps")
+        for i in range(3):
+            self.send(1, "post", title=f"Strategy {i}", category="discussions", content="Try a different route.")
+        self.assertContains(self.client.get(reverse("home")), "Recent recaps")
+        self.client.force_login(self.people[3])
+        self.assertNotContains(self.client.get(reverse("home")), "We built a castle.")
+
+    def test_online_ignores_stale_city_and_pulse_uses_all_memberships(self):
+        online = self.event()
+        response = self.client.get(self.index+"&format=online&city=burgas")
+        self.assertEqual(response.context["city"], "")
+        self.assertEqual(list(response.context["activities"]), [online])
+        self.send(0, idea="workshop")
+        for i in range(5):
+            game = Game.objects.create(title=f"Other {i}", release_year=2026)
+            group = Community.objects.create(game=game, name=game.title, slug=f"other-{i}")
+            CommunityMembership.objects.create(community=group, user=self.people[0])
+        home = self.client.get(reverse("home")).context["social"]
+        self.assertEqual(home["polls"][0][0].pk, self.game.pk)
+        self.assertEqual(home["polls"][0][2], 1)
+
+    def test_home_shortlist_skips_quiet_ties_without_losing_active_games(self):
+        from games.services.social_home import home_candidates
+        from games.services.preference_profile import build_user_preference_profile
+        from games.services.community_catalog import eligible_games
+        for i in range(30):
+            Game.objects.create(title=f"Garden {i:02}", genre="Strategy", release_year=2026)
+        hidden = set(Game.objects.filter(title__startswith="Garden").order_by("title").values_list("pk", flat=True)[:3])
+        rows = home_candidates(eligible_games(), build_user_preference_profile(self.people[0]), hidden)
+        self.assertEqual([g.title for g in rows if g.title.startswith("Garden")],
+                         [f"Garden {i:02}" for i in range(3, 7)])
+        self.assertIn(self.game.pk, [g.pk for g in rows])

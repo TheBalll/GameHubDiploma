@@ -35,7 +35,7 @@
                     <label>Title<input name="title" value="{{ item.title }}" maxlength="160" required></label>
                     <label>Category<select name="category">{% for value,label in categories %}<option value="{{ value }}" {% if value == item.category %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
                     {% endif %}
-                    <label>Content<textarea name="content" rows="4" maxlength="{% if comment %}2000{% else %}4000{% endif %}" required>{{ item.content }}</textarea></label>
+                    <label>Content<textarea name="content" rows="4" maxlength="{% if comment %}2000{% elif item.is_recap %}600{% else %}4000{% endif %}" required>{{ item.content }}</textarea></label>
                     <button name="action" value="edit">Save changes</button>
                 </form>
             </details>

@@ -90,3 +90,23 @@ check and reverse the unchanged patch with git apply --reverse --check and
 git apply --reverse. After migrating, preserve current data before rollback.
 Downgrading drops new preferences, votes, decisions and recap links. Restore
 the verified pre-upgrade backup with matching code to recover that snapshot.
+
+## R.11.2 — Social Home and activity follow-through
+
+Based on 6ec209e. No database changes. Online ignores an incompatible city.
+Home shows the next saved activity independently of discovery preferences,
+up to three vote-leading community ideas and up to two recent recaps outside
+the main feed. Joining and leaving refresh only the activity panel in the DOM.
+Identical quiet genre groups contribute at most four ordinary candidates each.
+Keep communities, Steam aliases and direct preference signals for ranking.
+
+Recap creation and edits share a 600-character limit. An approved recap
+removed by its author can be replaced via the current form. The previous
+thread stays removed. Moderation decisions cannot be bypassed this way.
+
+Check Home with an unsent draft while joining and leaving, Online after selecting
+a city, and replacement after deletion. Test with games.tests.test_pulse,
+games.tests.test_group_events, games.tests.test_group_discussions,
+games.tests.test_social_home and games.tests.test_group_suggestions.
+Before subsequent edits use git apply --reverse --check followed by
+git apply --reverse with GameHub-R11-2.patch to roll back the code.

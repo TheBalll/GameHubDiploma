@@ -15,7 +15,7 @@
     {% if social.mine %}
     <nav class="sh-chips" aria-label="My communities">
         {% for game in social.mine %}<a href="{% url 'game_group' game.pk %}">{{ game.title }}</a>{% endfor %}
-        <a href="{% url 'game_group' social.mine.0.pk %}#pulse">Pulse · {{ social.mine.0.title|truncatechars:24 }} →</a>
+        {% if not social.polls %}<a href="{% url 'game_group' social.mine.0.pk %}#pulse">Start voting →</a>{% endif %}
         <a href="{% url 'game_groups' %}?scope=mine">View all ({{ social.count }})</a>
     </nav>
     {% endif %}
@@ -132,6 +132,29 @@
         </div>
         <div>
 
+        <div data-home-activities="{{ user.pk }}">
+        {% if social.next_up %}
+        {% with next=social.next_up %}
+        {% timezone "Europe/Sofia" %}
+        <div class="next-card">
+        <a class="pulse-next" href="{% url 'game_group' next.game_id %}?activity={{ next.pk }}#activity-{{ next.pk }}">
+            <small>Next on your schedule · {{ next.game.title }}</small>
+            {% include "games/_activity_place.html" with event=next %}
+            <strong id="choice-title-{{ next.pk }}">{{ next.title }}</strong>
+            <span>{% if next.challenge_goal %}Due {% endif %}{{ next.scheduled_at|date:"D, j M · H:i" }} Sofia →</span>
+        </a>
+        {% include "games/_activity_choice.html" with event=next %}
+        </div>
+        {% endtimezone %}
+        {% endwith %}
+        {% endif %}
+        {% if social.polls %}
+        <section class="pulse-links"><h2>Community Pulse</h2>
+            {% for game, idea, total in social.polls %}
+            <a href="{% url 'game_group' game.pk %}#pulse"><small>{{ game.title }}</small><strong>{{ idea }}</strong><span>{{ total }} vote{{ total|pluralize }} →</span></a>
+            {% endfor %}
+        </section>
+        {% endif %}
         <section>
             <div class="sh-row"><h2>Upcoming activities</h2>{% if social.events %}<a href="{% url 'game_groups' %}?scope=activities">View all →</a>{% endif %}</div>
             <div class="sh-agenda">
@@ -140,6 +163,7 @@
             </div>
             {% timezone "Europe/Sofia" %}
             {% for event in social.events %}
+            {% if event.pk != social.next_up.pk %}
             <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"d" }}<small>{{ event.scheduled_at|date:"M" }}</small></time>
                 <div><small>{{ event.game.title }}</small><strong id="choice-title-{{ event.pk }}">{{ event.title }}</strong>
@@ -147,12 +171,25 @@
                     <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
             </a>
             {% include "games/_activity_choice.html" %}
+            {% elif social.events|length == 1 %}<a href="{% url 'game_groups' %}?scope=activities">Browse more activities →</a>
+            {% endif %}
             {% empty %}
                 <p>No upcoming activities match your preferences.</p>
                 <a href="{% url 'game_groups' %}?scope=activities">Browse all activities →</a>
             {% endfor %}
             {% endtimezone %}
         </section>
+        </div>
+        {% if social.recaps %}
+        <section class="pulse-links"><h2>Recent recaps</h2>
+            {% for recap in social.recaps %}
+            <a href="{% url 'game_group' recap.activity.game_id %}?topic={{ recap.discussion_id }}#discussions">
+                <small>{{ recap.activity.game.title }} · {{ recap.activity.title }}</small>
+                <span>{{ recap.discussion.content|truncatechars:120 }} →</span>
+            </a>
+            {% endfor %}
+        </section>
+        {% endif %}
         <section>
             <div class="sh-row"><h2>Friends’ ratings</h2><a href="{% url 'my_friends' %}">Friends →</a></div>
             {% for review in social.friends %}

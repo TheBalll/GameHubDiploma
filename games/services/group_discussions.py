@@ -4,7 +4,7 @@ from django.db.models import Count, Exists, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 
-from games.community_models import CommunityPost, CommunityComment, CommunityPostLike, CommunityReport, Moderation
+from games.community_models import ActivityRecap, CommunityPost, CommunityComment, CommunityPostLike, CommunityReport, Moderation
 from .leadership import current_role, Role
 from .community_actions import (
     StaleSubmission, change_like, membership_for, moderate_content, remove_content,
@@ -49,6 +49,7 @@ def discussions(row, game, user, params, paginate):
     if sort not in orders:
         sort = "latest"
     posts = annotated(visible(user, CommunityPost, full).filter(community=row, game=game), user, "post", full).annotate(
+        is_recap=Exists(ActivityRecap.objects.filter(discussion_id=OuterRef("pk"))),
         waiting=Exists(visible(user, CommunityComment, full).filter(
             post_id=OuterRef("pk"), moderation_status=Moderation.PENDING,
         )),
@@ -129,6 +130,8 @@ def act(row, game, user, data):
             remove_content(target)
             return "Removed."
         if target is post:
+            if ActivityRecap.objects.filter(discussion=post).exists() and len(data.get("content", "").strip()) > 600:
+                raise StaleSubmission("Keep the recap to 600 characters or fewer.")
             return save_post(row, user, data, post, publish=True)
         return save_comment(row, post, user, data, target, publish=True)
     if target.moderation_status != Moderation.APPROVED:

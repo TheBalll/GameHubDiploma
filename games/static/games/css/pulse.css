@@ -26,3 +26,12 @@
 .recap-card .recap-body { white-space:pre-wrap; color:#f1f3ff; }
 .recap-card summary { cursor:pointer; color:#c4b8ff; }
 .pulse-recap textarea { display:block; box-sizing:border-box; width:100%; margin:8px 0; padding:10px; background:#101421; border:1px solid #59617b; border-radius:10px; color:inherit; font:inherit; resize:vertical; }
+.sh .pulse-next, .sh .pulse-links a { display:grid; gap:5px; padding:14px; border-radius:14px; overflow-wrap:anywhere; text-decoration:none; color:#f4f4ff; }
+.sh .next-card { padding:0 0 14px; border-radius:16px; background:linear-gradient(120deg,#302753,#19273b); border:1px solid #625599; }
+.sh .next-card .activity-choice { padding-left:14px; }
+.sh .pulse-links a { display:grid !important; white-space:normal; text-align:left; width:100%; box-sizing:border-box; margin:8px 0; background:#141927; border:1px solid #333951; }
+.sh .pulse-links small, .sh .pulse-next small { color:#bdb2fa; }
+.sh .pulse-links span, .sh .pulse-next span { color:#a0e4d8; font-size:.9rem; }
+.sh :is(.pulse-links a,.pulse-next):is(:hover,:focus-visible) { border-color:#a293ff; background:#28253f; }
+
+.sh [data-home-activities] { display:grid; gap:16px; min-width:0; }

@@ -1,4 +1,33 @@
 (() => {
+    const filters = document.querySelector?.(".activity-filters");
+    if (filters) {
+        const city = filters.elements.city;
+        const syncCity = () => {
+            city.disabled = filters.elements.format.value === "online";
+            if (city.disabled) city.value = "";
+        };
+        filters.elements.format.addEventListener("change", syncCity);
+        window.addEventListener("pageshow", syncCity);
+        syncCity();
+    }
+
+    let refreshVersion = 0;
+    async function refreshActivities(panel, status) {
+        const version = ++refreshVersion;
+        try {
+            const response = await fetch(location.href, {mode:"same-origin", cache:"no-store", redirect:"error"});
+            if (!response.ok) throw new Error();
+            const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+            const fresh = doc.querySelector("[data-home-activities]");
+            if (!fresh || fresh.dataset.homeActivities !== panel.dataset.homeActivities) throw new Error();
+            if (version === refreshVersion && !panel.querySelector("button:disabled")) {
+                panel.replaceWith(fresh);
+            }
+        } catch {
+            status.textContent += " · Refresh to update schedule.";
+        }
+    }
+
     document.addEventListener("submit", async event => {
         const form = event.target;
         if (!form.matches(".activity-choice")) return;
@@ -26,7 +55,11 @@
             button.value = participating ? "leave_activity" : "join_activity";
             button.textContent = (participating ? "Leave " : "Join ") + button.dataset.type;
             status.textContent = participating ? "Joined" : "Left";
-            if (!participating && form.closest(".event-row") && document.querySelector('.activity-filters input[name="joined"]')) {
+            const panel = form.closest("[data-home-activities]");
+            if (panel) {
+                button.disabled = false;
+                await refreshActivities(panel, status);
+            } else if (!participating && form.closest(".event-row") && document.querySelector('.activity-filters input[name="joined"]')) {
                 location.reload();
             }
         } catch {

@@ -155,3 +155,42 @@ class SocialHomeTests(TestCase):
         CommunityMembership.objects.create(community=self.group, user=self.player)
         mine = self.client.get(reverse("game_groups"), {"scope": "mine", "q": "Steam"})
         self.assertEqual([g.pk for g in mine.context["games"]], [self.game.pk])
+
+    def test_ambiguous_friendships_do_not_expose_comparisons(self):
+        for person in (self.player, self.other):
+            Review.objects.create(user=person, game=self.game, rating=9, comment="Great")
+        for sender, receiver in ((self.player, self.other), (self.other, self.player)):
+            pair = FriendRequest.objects.create(sender=sender, receiver=receiver, status="accepted")
+            for person in (sender, receiver):
+                RatingPermission.objects.create(friendship=pair, user=person)
+        self.assertEqual(self.client.get(self.url).context["social"]["friends"], [])
+        self.assertNotContains(self.client.get(reverse("my_friends")), "#compare-games")
+
+    def test_shared_shortcut_requires_current_consent(self):
+        pair = FriendRequest.objects.create(sender=self.player, receiver=self.other, status="accepted")
+        RatingPermission.objects.create(friendship=pair, user=self.player)
+        path = reverse("my_friends")
+        self.assertNotContains(self.client.get(path), "#compare-games")
+        grant = RatingPermission.objects.create(friendship=pair, user=self.other)
+        self.assertContains(self.client.get(path), "#compare-games")
+        grant.delete()
+        self.assertNotContains(self.client.get(path), "#compare-games")
+
+    def test_inactive_accounts_are_not_friend_targets(self):
+        self.other.is_active = False
+        self.other.save(update_fields=["is_active"])
+        profile = reverse("public_profile", args=[self.other.pk])
+        self.assertNotContains(self.client.get(reverse("find_friends")), profile)
+        self.assertEqual(self.client.get(profile).status_code, 404)
+        self.assertEqual(self.client.post(reverse("send_friend_request", args=[self.other.pk])).status_code, 404)
+        self.assertFalse(FriendRequest.objects.exists())
+
+    def test_personalized_responses_are_not_cached(self):
+        catalog = reverse("games_list")
+        for path in (catalog, catalog + "?load_more=1", catalog + "?format=json",
+                     reverse("game_detail", args=[self.game.pk]), reverse("friend_requests_page"),
+                     reverse("search_results"), reverse("find_friends")):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("no-store", response["Cache-Control"])

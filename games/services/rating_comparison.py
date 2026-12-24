@@ -1,4 +1,5 @@
 """Opt-in comparison of friends' public reviews, independent of Steam sharing."""
+from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
@@ -20,29 +21,40 @@ def available_pair(user_id, friend_id):
     return pair
 
 
-def comparison_grants(user_id):
-    """Match available_pair in bulk, excluding ambiguous friendships."""
+def eligible_friendships(user_id):
+    """Match available_pair in bulk. Skip self, blocked and ambiguous pairs."""
     pairs = FriendRequest.objects.filter(
         Q(sender_id=user_id) | Q(receiver_id=user_id),
         status=FriendRequest.Status.ACCEPTED, sender__is_active=True, receiver__is_active=True,
-    ).select_related("sender", "receiver")
-    allowed = set(RatingPermission.objects.filter(user_id=user_id).values_list("friendship_id", flat=True))
-    if not allowed:
-        return []
-    blocked = {user_id}
+    ).values_list("pk", "sender_id", "receiver_id")
+    unique = {}
+    excluded = {user_id}
+    for key, sender, receiver in pairs:
+        friend = receiver if sender == user_id else sender
+        if friend in unique:
+            excluded.add(friend)
+        unique[friend] = key
+    if not unique:
+        return {}
     for a, b in CompatibilityBlock.objects.filter(
         Q(blocker_id=user_id) | Q(blocked_id=user_id)
     ).values_list("blocker_id", "blocked_id"):
-        blocked.update((a, b))
-    consents = set(RatingPermission.objects.filter(friendship_id__in=allowed).values_list("friendship_id", "user_id"))
-    unique = {}
-    for pair in pairs:
-        friend = pair.receiver if pair.sender_id == user_id else pair.sender
-        if friend.pk in unique:
-            blocked.add(friend.pk)
-        unique[friend.pk] = (friend, pair.pk)
+        excluded.update((a, b))
+    return {friend: key for friend, key in unique.items() if friend not in excluded}
+
+
+def comparison_grants(user_id, friends=None):
+    allowed = set(RatingPermission.objects.filter(user_id=user_id).values_list("friendship_id", flat=True))
+    if not allowed:
+        return []
+    pairs = {friend: key for friend, key in eligible_friendships(user_id).items() if key in allowed}
+    consents = set(RatingPermission.objects.filter(
+        friendship_id__in=pairs.values(),
+    ).values_list("friendship_id", "user_id"))
+    if friends is None:
+        friends = get_user_model().objects.filter(pk__in=pairs.keys(), is_active=True)
     return sorted(
-        ((friend, key, (key, friend.pk) in consents) for friend, key in unique.values() if key in allowed and friend.pk not in blocked),
+        ((friend, pairs[friend.pk], (pairs[friend.pk], friend.pk) in consents) for friend in friends if friend.pk in pairs),
         key=lambda row: row[0].username.casefold(),
     )
 

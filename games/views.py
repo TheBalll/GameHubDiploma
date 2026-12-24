@@ -11,7 +11,6 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponseForbidden, HttpResponseRedirect, Http404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.utils.cache import add_never_cache_headers
 from django.db.models import Q, Avg, Count
 from django.core.exceptions import PermissionDenied
 
@@ -42,7 +41,6 @@ from games.services.game_communities import external_group_url
 from games.services.community_preview import catalog_page, detail_links, summaries
 from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
-from games.services.teammate_access import teammates_demo
 from games.services.compatibility_access import (
     accepted_friendship, demo_pair, demo_viewer, invalidate_changed_friendship, sharing_state, write_friendship,
 )
@@ -122,6 +120,7 @@ def home(request):
     context = {**_catalog_highlights(), "discover_games": discover_games}
     return render(request, "games/home.html", context)
 
+@never_cache
 def games_list(request):
     if request.GET.get("load_more") != "1":
         return search_results(request)
@@ -154,6 +153,7 @@ def _review_not_found(is_ajax):
 
 
 @vary_on_headers("Accept")
+@never_cache
 def game_detail(request, game_id):
     if request.method == "GET" and request.get_preferred_type(("text/html", "application/json")) == "application/json":
         if request.user.is_authenticated:
@@ -166,7 +166,6 @@ def game_detail(request, game_id):
                 response["X-GameHub-Library-Status"] = status
         else:
             response = JsonResponse({"error": "Sign in to check My Library."}, status=401)
-        add_never_cache_headers(response)
         return response
 
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
@@ -285,8 +284,6 @@ def game_detail(request, game_id):
         "rating_count": len(reviews),
         "rating_average": sum(review.rating for review in reviews) / len(reviews) if reviews else None,
     }, status=409 if review_conflict else 200)
-    if teammates_demo(request):
-        add_never_cache_headers(response)
     return response
 
 def register(request):
@@ -739,10 +736,10 @@ def _search_page_response(request, page, cards, genres, *, external_unavailable=
         "page": page.number, "total_pages": page.paginator.num_pages,
         "external_unavailable": external_unavailable, "has_next": page.has_next(),
     })
-    add_never_cache_headers(response)
     return response
 
 
+@never_cache
 def search_results(request):
     query = request.GET.get("q", "").strip()
     genre = request.GET.get("genre", "").strip()
@@ -1011,7 +1008,7 @@ def privacy_settings(request):
 @never_cache
 def public_profile(request, user_id):
     # Намираме потребителя
-    profile_user = get_object_or_404(User, id=user_id)
+    profile_user = get_object_or_404(User, id=user_id, is_active=True)
 
     # Информация за профила
     user_profile = UserProfile.objects.filter(
@@ -1065,16 +1062,14 @@ def public_profile(request, user_id):
         "friendship_status": friendship_status,
     }
 
-    if friendship_status == "friends" and local_game_access(request) and not demo_pair(request, user_id):
+    demo_friend = friendship_status == "friends" and demo_pair(request, user_id)
+    if friendship_status == "friends" and local_game_access(request) and not demo_friend:
         context["rating_comparison"] = comparison(request.user.pk, user_id)
-    if friendship_status == "friends" and demo_pair(request, user_id):
+    if demo_friend:
         accepted = accepted_friendship(request.user.pk, user_id)
         if accepted:
             context["compatibility_sharing"] = sharing_state(accepted, request.user.pk)
             context["compatibility_report_categories"] = CompatibilityReport.Category.choices
-            response = render(request, "games/public_profile.html", context)
-            add_never_cache_headers(response)
-            return response
     return render(request, "games/public_profile.html", context)
 
 
@@ -1181,7 +1176,7 @@ def import_steam_game(request, steam_id):
 def send_friend_request(request, user_id):
     User = get_user_model()
 
-    receiver = get_object_or_404(User, pk=user_id)
+    receiver = get_object_or_404(User, pk=user_id, is_active=True)
 
     # Prevent users from sending requests to themselves
     if receiver == request.user:
@@ -1280,7 +1275,7 @@ def accept_friend_request(request, request_id):
         friend_request = get_object_or_404(
             FriendRequest.objects.select_for_update(),
             pk=request_id,
-            receiver=request.user,
+            receiver=request.user, sender__is_active=True,
             status=FriendRequest.Status.PENDING
         )
 
@@ -1317,11 +1312,12 @@ def decline_friend_request(request, request_id):
 
 
 @login_required
+@never_cache
 def friend_requests_page(request):
     pending_requests = (
         FriendRequest.objects
         .filter(
-            receiver=request.user,
+            receiver=request.user, sender__is_active=True,
             status=FriendRequest.Status.PENDING
         )
         .select_related("sender")
@@ -1337,12 +1333,13 @@ def friend_requests_page(request):
     )
 
 @login_required
+@never_cache
 def find_friends(request):
     User = get_user_model()
 
     query = request.GET.get("q", "").strip()
 
-    users = User.objects.exclude(
+    users = User.objects.filter(is_active=True).exclude(
         pk=request.user.pk
     ).order_by("username")
 
@@ -1368,7 +1365,7 @@ def my_friends(request):
     friendships = FriendRequest.objects.filter(
         Q(sender=request.user) |
         Q(receiver=request.user),
-        status=FriendRequest.Status.ACCEPTED
+        status=FriendRequest.Status.ACCEPTED, sender__is_active=True, receiver__is_active=True,
     ).select_related(
         "sender",
         "receiver",
@@ -1376,9 +1373,6 @@ def my_friends(request):
         "receiver__profile"
     ).order_by("-created_at")
 
-    shared = set()
-    if local_game_access(request):
-        shared = {friend.pk for friend, _, mutual in comparison_grants(request.user.pk) if mutual}
     # Build the friends list
     friends = []
 
@@ -1388,8 +1382,11 @@ def my_friends(request):
         else:
             friend = friendship.sender
 
-        friend.shared_favorites = friend.pk in shared
         friends.append(friend)
+
+    if local_game_access(request):
+        for friend, _, mutual in comparison_grants(request.user.pk, friends):
+            friend.shared_favorites = mutual
 
     return render(
         request,

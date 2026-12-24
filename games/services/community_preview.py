@@ -19,19 +19,27 @@ def published_posts(ids, now):
     )
 
 
-def community_overview(games):
+def community_overview(games, viewer=None):
     """Count only public discussions, including when a moderator views a page."""
     ids = [game.pk for game in games]
-    members = dict(CommunityMembership.objects.filter(
-        community__game_id__in=ids, community__is_active=True,
-    ).values_list("community__game_id").annotate(total=Count("pk")))
+    counts = {"total": Count("pk")}
+    if viewer is not None:
+        counts["joined"] = Count("pk", filter=Q(user=viewer))
+    members = {
+        row["community__game_id"]: row for row in CommunityMembership.objects.filter(
+            community__game_id__in=ids, community__is_active=True,
+        ).values("community__game_id").annotate(**counts)
+    }
     now = timezone.now()
     activity = {item["game_id"]: item for item in published_posts(ids, now).values("game_id").annotate(
         total=Count("pk"), latest=Max("created_at"),
         recent=Count("pk", filter=Q(created_at__gte=now - timedelta(days=7))),
     )}
     for game in games:
-        game.member_count = members.get(game.pk, 0)
+        stats = members.get(game.pk, {})
+        game.member_count = stats.get("total", 0)
+        if viewer is not None:
+            game.viewer_joined = bool(stats.get("joined"))
         game.activity = activity.get(game.pk, {"total": 0, "recent": 0})
         game.banner = visible_game_cover(game.background_image, False)
 
@@ -53,13 +61,10 @@ def summaries(request, ids):
     if not targets:
         return {}
     unique = {g.pk: g for g in targets.values()}
-    community_overview(unique.values())
-    joined = set(CommunityMembership.objects.filter(
-        community__game_id__in=unique.keys(), community__is_active=True, user=request.user,
-    ).values_list("community__game_id", flat=True))
+    community_overview(unique.values(), viewer=request.user)
     return {pk: {
         "game_id": g.pk, "url": reverse("game_group", args=[g.pk]), "members": unique[g.pk].member_count,
-        "joined": g.pk in joined, "recent": unique[g.pk].activity["recent"],
+        "joined": unique[g.pk].viewer_joined, "recent": unique[g.pk].activity["recent"],
     } for pk, g in targets.items()}
 
 

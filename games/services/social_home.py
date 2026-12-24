@@ -2,11 +2,13 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.db.models import Count, Exists, F, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 
-from games.community_models import Community, CommunityMembership, CommunityPost, CommunityPostLike, LeadershipNotice, Moderation
-from games.models import CompatibilityBlock, FriendRequest, RatingPermission, Review
+from games.community_models import Community, CommunityMembership, CommunityPostLike, LeadershipNotice, Moderation
+from games.models import RatingPermission, Review
+from .community_preview import published_posts
+from .rating_comparison import eligible_friendships
 from games.community_models import ActivityParticipation
 from .activity_choice import upcoming_activities
 from .community_access import local_game_access
@@ -29,16 +31,7 @@ class _Candidate:
 
 
 def friend_activity(user, games):
-    links = FriendRequest.objects.filter(
-        Q(sender=user) | Q(receiver=user), status=FriendRequest.Status.ACCEPTED,
-        sender__is_active=True, receiver__is_active=True,
-    )
-    friends = {b if a == user.pk else a: pk for a, b, pk in
-               links.values_list("sender_id", "receiver_id", "pk")}
-    for a, b in CompatibilityBlock.objects.filter(
-        Q(blocker=user) | Q(blocked=user)
-    ).values_list("blocker_id", "blocked_id"):
-        friends.pop(b if a == user.pk else a, None)
+    friends = eligible_friendships(user.pk)
     if not friends:
         return []
     reviews = list(Review.objects.filter(
@@ -95,11 +88,7 @@ def social_home(request):
         game.upcoming_count = item.upcoming_count
         picks.append(game)
     now = timezone.now()
-    visible = dict(community__game_id=F("game_id"), community__is_active=True,
-                   removed_at=None, moderation_status=Moderation.APPROVED)
-    posts = CommunityPost.objects.filter(
-        **visible, game_id__in=memberships, created_at__lte=now,
-    ).select_related("game").order_by("-created_at", "-pk")
+    posts = published_posts(memberships, now).order_by("-created_at", "-pk")
     latest = list(posts.values_list("pk", flat=True)[:3])
     feed = posts.filter(pk__in=latest).select_related("author__profile").defer(
         "author__password", "author__email", "author__profile__bio",

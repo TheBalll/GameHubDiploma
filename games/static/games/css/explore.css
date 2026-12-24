@@ -67,3 +67,200 @@
 .spot-grid strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .spot-picks strong { font-size:.96rem; }
 @media (max-width:560px) { .spot-picks:has(a:nth-child(4)) { grid-template-columns:1fr; } }
+
+
+/* Explore page visual hierarchy refresh */
+.gh-explore {
+    max-width: 88rem;
+    padding: clamp(1.5rem, 3vw, 2.75rem) clamp(1rem, 3vw, 2.5rem) 4rem;
+}
+.gh-page-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+}
+.gh-page-heading h1 {
+    margin: 0;
+    font-size: clamp(2rem, 3.2vw, 2.65rem);
+    letter-spacing: -.035em;
+}
+.catalog-highlights {
+    display: grid;
+    gap: 1rem;
+    margin: 0 0 2rem;
+}
+.catalog-highlights > h2 {
+    gap: .75rem;
+    margin: 0;
+    font-size: 1.1rem;
+    letter-spacing: -.015em;
+}
+.catalog-highlights > h2::before {
+    height: 1.25rem;
+    width: 4px;
+    flex: 0 0 4px;
+}
+.spot-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 1.25rem;
+    margin: 0;
+}
+.spot-grid a {
+    min-width: 0;
+    border-color: #30394b;
+    border-radius: 18px;
+    transition: border-color .18s ease, transform .18s ease, background-color .18s ease;
+}
+.spot-grid a:hover {
+    transform: translateY(-2px);
+}
+.spot-feature {
+    min-height: 340px;
+    justify-content: flex-end;
+    padding: clamp(1.5rem, 3vw, 2.25rem);
+    background: linear-gradient(135deg, #1a2539, #31415b);
+}
+.spot-feature::before {
+    background: linear-gradient(0deg, rgba(7, 12, 24, .96) 0%, rgba(7, 12, 24, .64) 48%, rgba(7, 12, 24, .12) 100%);
+}
+.spot-feature small {
+    font-size: .72rem;
+    letter-spacing: .14em;
+}
+.spot-feature strong {
+    max-width: 18ch;
+    margin: .65rem 0 1.1rem;
+    font-size: clamp(1.65rem, 2.7vw, 2.5rem);
+    line-height: 1.08;
+    letter-spacing: -.035em;
+}
+.spot-feature span {
+    display: inline-flex;
+    align-items: center;
+    padding: .7rem 1rem;
+}
+.spot-picks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: stretch;
+    gap: .85rem;
+}
+.spot-picks:has(a:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.spot-picks a {
+    min-height: 142px;
+    gap: .9rem;
+    align-items: center;
+    padding: 1rem;
+    background: linear-gradient(145deg, #1a2232, #151c2a);
+}
+.spot-picks a:hover {
+    background: #202b3c;
+}
+.spot-cover {
+    width: 68px;
+    height: 92px;
+    border-radius: 9px;
+    box-shadow: 0 5px 16px rgba(0, 0, 0, .22);
+}
+.spot-picks a > span:last-child {
+    min-width: 0;
+}
+.spot-picks strong {
+    font-size: .98rem;
+    line-height: 1.3;
+}
+.spot-picks small {
+    margin-top: .55rem;
+    line-height: 1.45;
+    font-size: .76rem;
+}
+.gh-explore-filters {
+    display: grid;
+    grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) auto;
+    align-items: end;
+    gap: 1rem;
+    padding: 1.25rem;
+    margin: 0 0 1.25rem;
+    border-radius: 16px;
+}
+.gh-explore-filters > label,
+.gh-explore-filters > label:first-child {
+    min-width: 0;
+    display: grid;
+    gap: .5rem;
+    flex: initial;
+    font-size: .82rem;
+    font-weight: 600;
+}
+.gh-explore-filters .gh-control {
+    width: 100%;
+    min-height: 44px;
+}
+.gh-results-bar {
+    margin: 0 0 1rem;
+}
+.gh-results-bar > p {
+    margin: 0;
+}
+.gh-result-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+    gap: 1.15rem;
+}
+.gh-result-copy {
+    gap: .65rem;
+    padding: 1rem;
+}
+.gh-result-copy h2 {
+    font-size: 1rem;
+    line-height: 1.35;
+}
+.gh-catalog-pagination {
+    justify-content: center;
+    gap: .75rem;
+    margin-top: 2rem;
+}
+@media (max-width: 1050px) {
+    .spot-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .spot-feature {
+        min-height: 290px;
+    }
+    .gh-explore-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 620px) {
+    .gh-page-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+    .spot-picks,
+    .spot-picks:has(a:nth-child(4)) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .spot-picks a {
+        min-height: 112px;
+    }
+    .spot-cover {
+        width: 58px;
+        height: 78px;
+    }
+    .gh-explore-filters {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 1rem;
+    }
+    .gh-result-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+    }
+    .gh-result-copy {
+        padding: .75rem;
+    }
+}

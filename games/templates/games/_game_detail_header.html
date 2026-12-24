@@ -37,10 +37,10 @@
                         <span>IGDB Rating</span>
                         {% if facts.total_rating != None %}
                             <strong>{{ facts.total_rating|floatformat:1 }}<small> / 100</small></strong>
-                            <span>Total rating</span>
+                            <span title="Internet Game Database">Total rating</span>
                         {% else %}
                             <strong>{{ facts.rating|floatformat:1 }}<small> / 100</small></strong>
-                            <span>User rating</span>
+                            <span title="Internet Game Database">User rating</span>
                         {% endif %}
                     </div>
                 {% endif %}

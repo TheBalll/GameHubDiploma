@@ -1,0 +1,19 @@
+{% load tz %}
+<section class="game-circle" aria-label="Game Community">
+    <div>
+        <h2>Game Community{% if group.joined %} <small>✓ Joined</small>{% endif %}</h2>
+        <p>{% if group.members %}{{ group.members }} member{{ group.members|pluralize }}{% if group.recent %} · {{ group.recent }} new in 7 days{% endif %}{% else %}Be the first to join and start a discussion.{% endif %}</p>
+    </div>
+    {% if group.threads %}
+    <div><small>Latest discussions</small>
+        {% for thread in group.threads %}<a href="{{ group.url }}?topic={{ thread.pk }}#discussions">{{ thread.title }}</a>{% endfor %}
+    </div>
+    {% endif %}
+    {% if group.next %}
+    <div><small>Next practice {% if group.next.challenge_goal %}challenge{% else %}event{% endif %}</small>
+        <a href="{{ group.url }}?activity={{ group.next.pk }}#activity-{{ group.next.pk }}">{{ group.next.title }}</a>
+        <p>{{ group.next.scheduled_at|timezone:"Europe/Sofia"|date:"j M · H:i" }} Sofia</p>
+    </div>
+    {% endif %}
+    <a class="gh-button-ui gh-button-ui--primary" href="{{ group.url }}">Open community →</a>
+</section>

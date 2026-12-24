@@ -43,6 +43,7 @@
             <div>
                 <small>{% if event.challenge_goal %}Challenge · {% endif %}{{ event.get_category_display }}</small>
                 {% include "games/_activity_place.html" %}
+                <small class="circle-time">{{ event.scheduled_at|timeuntil }} left</small>
                 <h3 id="choice-title-{{ event.pk }}">{{ event.title }}</h3>
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"D, j M Y · H:i" }}</time>
             </div>

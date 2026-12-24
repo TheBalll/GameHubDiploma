@@ -1,4 +1,5 @@
 {% load community_display %}
+{% if game.group_preview %}<article class="catalog-pair">{% endif %}
 <a class="gh-result-card gh-panel" href="{% url 'game_detail' game.id %}">
     <div class="gh-result-cover">
         {% with cover=game.background_image|visible_game_cover:community_demo_available %}
@@ -12,3 +13,10 @@
         <p><strong>Released:</strong> {{ game.release_year|default:"Unknown" }}</p>
     </div>
 </a>
+{% if game.group_preview %}
+<a class="catalog-social" aria-label="Community for {{ game.title }}{% if game.group_preview.joined %}, joined{% endif %}" href="{{ game.group_preview.url }}">
+    <strong>{% if game.group_preview.joined %}✓ {% endif %}Community →</strong>
+    <span>{% if game.group_preview.joined %}Joined · {% endif %}{{ game.group_preview.members }} member{{ game.group_preview.members|pluralize }}{% if game.group_preview.recent %} · {{ game.group_preview.recent }} new in 7d{% endif %}</span>
+</a>
+</article>
+{% endif %}

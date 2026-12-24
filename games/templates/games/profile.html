@@ -93,7 +93,8 @@
         <a href="#recent-activity">Activity</a>
         <a href="#my-games">Library</a>
         <a href="#my-reviews">Reviews</a>
-        {% if local_game_access %}<a href="{% url 'game_groups' %}?scope=mine">Communities ↗</a>{% endif %}
+        {% if local_game_access %}<a href="{% url 'game_groups' %}?scope=mine">Communities ↗</a>
+        <a href="{% url 'game_groups' %}?scope=activities&amp;joined=1">My schedule ↗</a>{% endif %}
     </nav>
     <div id="overview" data-profile-insights data-account="{{ request.user.pk }}">
         {% include "games/_profile_statistics.html" %}

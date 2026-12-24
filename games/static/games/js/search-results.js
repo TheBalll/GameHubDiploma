@@ -246,6 +246,23 @@ document.addEventListener("DOMContentLoaded", function () {
         card.appendChild(imageContainer);
         card.appendChild(content);
 
+        const group = game.group_preview;
+        if (!isExternal && group) {
+            const pair = document.createElement("article");
+            pair.className = "catalog-pair";
+            const link = document.createElement("a");
+            link.className = "catalog-social";
+            link.href = group.url;
+            const label = document.createElement("strong");
+            link.setAttribute("aria-label", "Community for " + game.title + (group.joined ? ", joined" : ""));
+            label.textContent = group.joined ? "✓ Community →" : "Community →";
+            const stats = document.createElement("span");
+            stats.textContent = (group.joined ? "Joined · " : "") + `${group.members} member${group.members === 1 ? "" : "s"}`;
+            if (group.recent) stats.textContent += ` · ${group.recent} new in 7d`;
+            link.append(label, stats);
+            pair.append(card, link);
+            return pair;
+        }
         return card;
     }
 

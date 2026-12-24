@@ -55,12 +55,24 @@
     <div class="gh-group-columns">
     <div>
     <section class="community-panel" id="overview">
-        {% if rules %}<div class="ld-welcome"><h2>Welcome &amp; rules</h2><p>{{ rules|linebreaksbr }}</p></div>{% endif %}
-        <h2>Overview</h2>
-        {% if selected.genre and selected.genre != 'Unknown' %}<p class="community-kicker">{{ selected.genre }}</p>{% endif %}
-        {% if selected.description and selected.description != 'No description available.' %}
-        <p>{{ selected.description|truncatewords:60 }}</p>
-        {% else %}<p>Share tips, ask questions and discuss {{ selected.title }} with other players.</p>{% endif %}
+        {% if rules %}
+        <div class="ld-welcome"><h2>Welcome &amp; rules</h2><p>{{ rules|linebreaksbr }}</p></div>
+        {% else %}
+        <h2>Community overview</h2>
+        {% if not selected.activity.total %}
+        <p>{% if member %}Start the first discussion. What would you recommend to a new player?{% else %}Join to share tips, ask questions and take part in challenges.{% endif %}</p>
+        {% else %}
+        <p>Share tips and discuss {{ selected.title }} with other players.</p>
+        {% endif %}
+        {% endif %}
+        {% if upcoming_events or is_leader or has_leader %}
+        <div class="circle-jumps">
+            {% with next=upcoming_events.0 %}
+            {% if next %}<a href="?activity={{ next.pk }}#activity-{{ next.pk }}">Up next · {{ next.title }} →</a>{% endif %}
+            {% endwith %}
+            {% if is_leader %}<a href="#leadership">Leader tools ↓</a>{% elif has_leader %}<span>Leader assigned</span>{% endif %}
+        </div>
+        {% endif %}
     </section>
     <div role="status" id="discussion-status"></div>
     {% include "games/_group_discussions.html" %}

@@ -4,6 +4,7 @@ from django.urls import reverse
 from games.models import LibraryEntry, SteamAccount, SteamOwnedGame
 from .community_access import demo_runtime, demo_viewer, visible_game_cover
 from .game_communities import steam_community_url
+from .community_preview import group_targets
 from .library_matching import library_matches
 from .steam_products import load_steam_products, product_type_label
 
@@ -52,6 +53,7 @@ def library_payload(request):
     gamehub_games_by_id = {}
     demo_access = demo_viewer(request)
 
+    targets = group_targets(request, [entry.game_id for entry in library_entries])
     # Build the GameHub library
     for entry in library_entries:
 
@@ -75,6 +77,8 @@ def library_payload(request):
             "is_on_steam": False,
             "product_type_label": product_type_label(products.get(entry.game.steam_id)),
 
+            "community_url": (reverse("game_group", args=[targets[entry.game_id].pk])
+                              if entry.game_id in targets else None),
             "details_url": reverse(
                 "game_detail",
                 kwargs={"game_id": entry.game_id}

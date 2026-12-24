@@ -313,8 +313,8 @@ body .gh-page-heading:has(h1 + a) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 24px;
-    padding: 14px 18px;
+    gap: 6px 24px;
+    padding: 12px 16px;
     margin-bottom: 14px;
 }
 #libraryApp .steam-integration-details { margin: 0; gap: 18px; }
@@ -535,3 +535,81 @@ body :is(.sh-head,.personal .profile-header,.player-head,.network .friends-page-
 .personal .profile-avatar,.player .player-avatar { box-shadow:0 0 0 4px #181d31,0 0 0 6px var(--orbit-mint); }
 .personal .insight-card { border-top:3px solid #9a89ef; }
 .personal .insight-card:nth-child(even) { border-top-color:var(--orbit-mint); }
+
+/* Game discovery and community navigation */
+.catalog-pair {
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    border-radius:var(--gh-card-radius);
+    background:#18283a;
+}
+.catalog-pair > .gh-result-card { flex:1; border-radius:var(--gh-card-radius) var(--gh-card-radius) 0 0; }
+.catalog-social {
+    display:grid;
+    gap:2px;
+    padding:10px 12px;
+    color:var(--orbit-mint);
+    font-size:14px;
+    text-decoration:none;
+    border-radius:0 0 var(--gh-card-radius) var(--gh-card-radius);
+}
+.catalog-social span { color:#c3d1e4; font-size:12px; }
+.catalog-social:hover,.catalog-social:focus-visible { background:#204043; }
+[data-layout="list"] .catalog-pair { flex-direction:row; }
+[data-layout="list"] .catalog-pair > .gh-result-card { border-radius:var(--gh-card-radius) 0 0 var(--gh-card-radius); }
+[data-layout="list"] .catalog-social { align-content:center; width:12rem; border-radius:0 var(--gh-card-radius) var(--gh-card-radius) 0; }
+.game-circle {
+    display:flex;
+    align-items:center;
+    gap:20px;
+    padding:18px 22px;
+    margin:16px 0;
+    border-radius:16px;
+    border:1px solid #385160;
+    background:linear-gradient(112deg,#18333c,#191e31 50%,#252341);
+}
+.game-circle div { min-width:0; flex:1; }
+.game-circle h2 { font-size:18px; margin:0; }
+.game-circle small,.circle-time,.sh .circle-match { color:var(--orbit-mint); font-size:13px; }
+.game-circle h2 small { margin-left:6px; white-space:nowrap; }
+.game-circle p,.sh-head p { color:#c1cada; margin:4px 0 0; font-size:14px; }
+.game-circle div a {
+    display:block;
+    color:#f5f6ff;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    font-size:14px;
+    margin-top:3px;
+}
+.game-circle div a:hover,.circle-jumps a:hover { text-decoration:underline; }
+.circle-actions,.circle-jumps { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.circle-jumps { margin-top:14px; }
+.circle-jumps a { overflow-wrap:anywhere; }
+.circle-jumps span { color:#bdc7da; font-size:13px; }
+.circle-jumps a,.sh a.circle-secondary,.network a.circle-secondary {
+    background:#213643;
+    color:var(--orbit-mint);
+    padding:8px 14px;
+    border:1px solid #38605e;
+    font-size:14px;
+    font-weight:600;
+    text-decoration:none;
+    border-radius:999px;
+}
+body :is(.circle-secondary,.circle-jumps a):is(:hover,:focus-visible) { background:#245253; }
+body :is(.game-circle a,.circle-secondary,.circle-jumps a,.catalog-social):focus-visible {
+    outline:2px solid var(--orbit-ring);
+    outline-offset:3px;
+}
+.sh .friend-rating .sh-open { display:inline-block; margin:8px 12px 0 0; }
+.gh-groups .circle-time { display:block; font-size:12px; color:#b5c6e0; }
+.gh-groups .schedule-tabs a[aria-current] { background:#233e44; border-radius:10px 10px 0 0; }
+.network .friend-card { flex-wrap:wrap; }
+.network .friend-card-info { min-width:9rem; }
+.personal .insight-card .insight-total { color:var(--orbit-mint); font-variant-numeric:tabular-nums; }
+@media(max-width:1150px) {
+    .game-circle,.sh .sh-head { flex-wrap:wrap; }
+    .game-circle div { flex-basis:190px; }
+}

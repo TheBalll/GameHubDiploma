@@ -76,6 +76,9 @@
 
                     </div>
 
+                    {% if friend.shared_favorites %}
+                    <a class="circle-secondary" href="{% url 'public_profile' friend.pk %}#compare-games">Shared favorites →</a>
+                    {% endif %}
                     <!-- FRIEND ACTION -->
                     <a
                         href="{% url 'public_profile' user_id=friend.id %}"

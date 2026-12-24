@@ -28,9 +28,10 @@
 
     {% if not presentation_layout %}
         {% include "games/_game_detail_header.html" %}
+        {% if group_preview %}{% include "games/_community_preview.html" with group=group_preview %}{% endif %}
         <nav class="gh-detail-nav gh-tablist" aria-label="Game information">
             <a href="#game-overview">Overview</a>
-            {% if game_community_url %}<a class="community-jump" href="{{ game_community_url }}">Game Community</a>{% endif %}
+            {% if game_community_url and not group_preview %}<a class="community-jump" href="{{ game_community_url }}">Game Community</a>{% endif %}
             {% if not recommendation_preview %}<a href="#reviews">Reviews</a>{% endif %}
             {% if similar %}<a href="#similar-games-title">Similar Games</a>{% endif %}
         </nav>

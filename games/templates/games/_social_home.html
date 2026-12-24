@@ -4,9 +4,13 @@
         {% include "games/_orbit_art.html" %}
         <div><small>Community hub</small>
             <h1>{% if social.mine %}Your communities{% else %}Find your gaming community{% endif %}</h1>
-            {% if not social.mine %}<p>Pick a game you enjoy to find discussions and events here.</p>{% endif %}
+            {% if social.mine %}<p>{{ social.count }} joined · {{ social.recent }} new discussion{{ social.recent|pluralize }} in 7 days</p>
+            {% else %}<p>Pick a game you enjoy to find discussions and events here.</p>{% endif %}
         </div>
-        <a class="sh-primary" href="{% url 'game_groups' %}">Explore communities →</a>
+        <div class="circle-actions">
+            {% if social.mine %}<a class="sh-primary" href="{% url 'game_groups' %}?scope=activities&amp;joined=1">My schedule →</a>{% endif %}
+            <a class="{% if social.mine %}circle-secondary{% else %}sh-primary{% endif %}" href="{% url 'game_groups' %}">Explore communities →</a>
+        </div>
     </div>
     {% if social.mine %}
     <nav class="sh-chips" aria-label="My communities">
@@ -18,7 +22,7 @@
         <div>
         {% if social.mine %}
         <section class="feed-stack">
-            <div class="sh-row"><h2>Community feed</h2><span>{{ social.recent }} new in 7 days</span></div>
+            <div class="sh-row"><h2>Community feed</h2></div>
             <div data-feed-owner="{{ user.pk }}">
                 <details class="feed-write" hidden>
                     <summary class="sh-primary">+ New post</summary>
@@ -130,8 +134,7 @@
         <section>
             <div class="sh-row"><h2>Upcoming activities</h2>{% if social.events %}<a href="{% url 'game_groups' %}?scope=activities">View all →</a>{% endif %}</div>
             <div class="sh-agenda">
-                {% if social.events %}<small>Sofia time</small>{% endif %}
-                {% if social.mine %}<a href="{% url 'game_groups' %}?scope=activities&amp;joined=1">My schedule →</a>{% endif %}
+                {% if social.events %}<small>Practice activities · Sofia time</small>{% endif %}
             </div>
             {% timezone "Europe/Sofia" %}
             {% for event in social.events %}
@@ -149,12 +152,12 @@
             {% endtimezone %}
         </section>
         <section>
-            <div class="sh-row"><h2>Friends activity</h2><a href="{% url 'my_friends' %}">Friends →</a></div>
+            <div class="sh-row"><h2>Friends’ ratings</h2><a href="{% url 'my_friends' %}">Friends →</a></div>
             {% for review in social.friends %}
-            <div class="sh-item">
+            <div class="sh-item friend-rating">
                 <a href="{% url 'public_profile' review.user_id %}">{{ review.user.username }}</a> rated
                 <a href="{% url 'game_detail' review.game_id %}">{{ review.game.title }}</a> {{ review.rating }}/10
-                {% if review.shared %}<p>You both rated this game 7/10 or higher.</p>{% endif %}
+                {% if review.shared %}<p class="circle-match">You both rated this game 7/10 or higher.</p>{% endif %}
                 <a class="sh-open" href="{% url 'public_profile' review.user_id %}#compare-games">{% if review.mutual %}Shared favorites{% else %}Compare games{% endif %} →</a>
                 <a class="sh-open" href="{% url 'game_group' review.game_id %}">Open community →</a>
             </div>

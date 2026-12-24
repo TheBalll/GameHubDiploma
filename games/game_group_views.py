@@ -4,7 +4,7 @@ import re
 from django.conf import settings
 from django.core.cache import cache
 from django.http import JsonResponse
-from datetime import timedelta
+from .services.community_preview import community_overview
 from functools import wraps
 from uuid import uuid4
 from django.core import signing
@@ -26,7 +26,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
-from django.db.models import Count, F, Max, Q
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -42,10 +42,10 @@ from .services.group_events import InvalidEvent, change_event, event_context
 from .services.group_discussions import act, discussions, key
 from .services.community_actions import FormErrors
 from .community_forms import PostForm
-from .community_models import Community, CommunityMembership, CommunityPost, CommunityPostLike, Moderation
+from .community_models import Community, CommunityMembership, CommunityPostLike
 from .community_views import page, search_term
 from .http_errors import database_busy_response
-from .services.community_access import local_game_access, visible_game_cover
+from .services.community_access import local_game_access
 from .services.community_actions import (
     InvalidInput, StaleSubmission, canonical_selection, change_membership, save_post, write_community,
 )
@@ -71,26 +71,6 @@ def local_only(view):
         except OperationalError as error:
             return database_busy_response(error, message="Communities are busy. Please try again.")
     return checked
-
-
-def community_overview(games):
-    """Count only public discussions, including when a moderator views a page."""
-    ids = [game.pk for game in games]
-    members = dict(CommunityMembership.objects.filter(
-        community__game_id__in=ids, community__is_active=True,
-    ).values_list("community__game_id").annotate(total=Count("pk")))
-    now = timezone.now()
-    activity = {item["game_id"]: item for item in CommunityPost.objects.filter(
-        game_id__in=ids, community__game_id=F("game_id"), community__is_active=True,
-        moderation_status=Moderation.APPROVED, removed_at=None, created_at__lte=now,
-    ).values("game_id").annotate(
-        total=Count("pk"), latest=Max("created_at"),
-        recent=Count("pk", filter=Q(created_at__gte=now - timedelta(days=7))),
-    )}
-    for game in games:
-        game.member_count = members.get(game.pk, 0)
-        game.activity = activity.get(game.pk, {"total": 0, "recent": 0})
-        game.banner = visible_game_cover(game.background_image, False)
 
 
 def activity_index(request):

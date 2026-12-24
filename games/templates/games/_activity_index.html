@@ -1,5 +1,5 @@
 {% load tz %}
-<h1>Events &amp; Challenges</h1>
+<h1>{% if joined_only %}My schedule{% else %}Events &amp; Challenges{% endif %}</h1>
 <p class="activity-note">Supervised practice activities · Sofia time</p>
 <nav class="hub-tabs schedule-tabs" aria-label="Activity lists">
     <a href="{% querystring mine=None joined=None page=None %}" {% if not joined_only and not activity_mine %}aria-current="page"{% endif %}>All upcoming</a>
@@ -31,6 +31,7 @@
         <small><b class="event-kind">{% if event.challenge_goal %}Challenge{% else %}Event{% endif %}</b> {{ event.game.title }} · {% if event.challenge_goal %}Due {% endif %} {{ event.scheduled_at|date:"D, H:i" }}</small>
         <h2 id="choice-title-{{ event.pk }}">{{ event.title }}</h2>
         {% include "games/_activity_place.html" %}
+                <small class="circle-time">{{ event.scheduled_at|timeuntil }} left</small>
         <p>{{ event.challenge_goal|default:event.description|truncatechars:110 }}</p>
     </div>
     <span>View details →</span>

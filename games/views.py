@@ -38,7 +38,8 @@ from games.services.library_entries import add_catalog_game
 from games.services.library_cards import library_payload
 from games.services.profile_activity import recent_activity
 from games.services.profile_statistics import profile_statistics
-from games.services.game_communities import external_group_url, game_community_url
+from games.services.game_communities import external_group_url
+from games.services.community_preview import catalog_page, detail_links, summaries
 from games.services.community_access import demo_runtime, demo_viewer as community_demo_viewer, visible_game_cover
 from games.services.community_discussions import related_discussions
 from games.services.teammate_access import teammates_demo
@@ -127,7 +128,7 @@ def games_list(request):
 
     # Keep the original fragment contract for older links and clients.
     page_obj = Paginator(Game.objects.order_by("id"), 20).get_page(request.GET.get("page", 1))
-    response = render(request, "games/_game_cards.html", {"games": page_obj})
+    response = render(request, "games/_game_cards.html", {"games": catalog_page(request, page_obj)})
     if page_obj.has_next():
         response["X-GameHub-Catalog-Next"] = str(page_obj.next_page_number())
     return response
@@ -275,7 +276,7 @@ def game_detail(request, game_id):
         "form": form,
         "own_review": own_review,
         "review_conflict": review_conflict,
-        "game_community_url": game_community_url(request, game),
+        **detail_links(request, game),
         "related_discussions": related_discussions(game) if community_demo_viewer(request) else (),
         "is_in_library": library_entry is not None,
         "library_entry": library_entry,
@@ -728,12 +729,18 @@ def _local_search_card(game, demo_access):
     }
 
 
-def _search_page_response(page, cards, genres, *, external_unavailable=False):
-    return JsonResponse({
+def _search_page_response(request, page, cards, genres, *, external_unavailable=False):
+    groups = summaries(request, [item["id"] for item in cards if item["source"] == "local"])
+    for item in cards:
+        if item["source"] == "local" and item["id"] in groups:
+            item["group_preview"] = groups[item["id"]]
+    response = JsonResponse({
         "games": cards, "genres": genres, "count": page.paginator.count,
         "page": page.number, "total_pages": page.paginator.num_pages,
         "external_unavailable": external_unavailable, "has_next": page.has_next(),
     })
+    add_never_cache_headers(response)
+    return response
 
 
 def search_results(request):
@@ -760,13 +767,13 @@ def search_results(request):
         return render(request, "games/games_list.html", {
             **(_catalog_highlights(explore=True) if request.user.is_authenticated else {}),
             "query": query, "genre": genre, "genres": genres, "sort": sort,
-            "page_obj": Paginator(games, 12).get_page(page_number),
+            "page_obj": catalog_page(request, Paginator(games, 12).get_page(page_number)),
         })
 
     demo_access = community_demo_viewer(request)
     if not query or request.GET.get("scope") == "local":
         page = Paginator(games, 12).get_page(page_number)
-        return _search_page_response(page, [_local_search_card(game, demo_access) for game in page], genres)
+        return _search_page_response(request, page, [_local_search_card(game, demo_access) for game in page], genres)
 
     results = []
     seen_igdb = {}
@@ -869,9 +876,7 @@ def search_results(request):
             if link:
                 item = {**item, "community_url": link}
         cards.append(item)
-    response = _search_page_response(page, cards, genres, external_unavailable=external_unavailable)
-    add_never_cache_headers(response)
-    return response
+    return _search_page_response(request, page, cards, genres, external_unavailable=external_unavailable)
 
 
 
@@ -1371,6 +1376,9 @@ def my_friends(request):
         "receiver__profile"
     ).order_by("-created_at")
 
+    shared = set()
+    if local_game_access(request):
+        shared = {friend.pk for friend, _, mutual in comparison_grants(request.user.pk) if mutual}
     # Build the friends list
     friends = []
 
@@ -1380,6 +1388,7 @@ def my_friends(request):
         else:
             friend = friendship.sender
 
+        friend.shared_favorites = friend.pk in shared
         friends.append(friend)
 
     return render(

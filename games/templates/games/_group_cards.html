@@ -15,7 +15,7 @@
                         {% if game.genre and game.genre != 'Unknown' %}<span title="{{ game.genre }}">{{ game.genre }}</span>{% endif %}
                     </p>
                     {% endif %}
-                    <span class="gh-counts">{% if game.suggestion and not game.member_count and not game.activity.total %}Be the first to join{% else %}{{ game.member_count }} member{{ game.member_count|pluralize }} · {{ game.activity.total }} discussion{{ game.activity.total|pluralize }}{% endif %}</span>
+                    <span class="gh-counts">{% if not game.member_count and not game.activity.total %}Be the first to join{% else %}{{ game.member_count }} member{{ game.member_count|pluralize }} · {{ game.activity.total }} discussion{{ game.activity.total|pluralize }}{% endif %}</span>
                     {% if game.activity.recent or game.upcoming_count %}
                     <span class="gh-recent">{% if game.activity.recent %}{{ game.activity.recent }} new in 7 days{% if game.upcoming_count %} · {% endif %}{% endif %}{% if game.upcoming_count %}{{ game.upcoming_count }} upcoming activit{{ game.upcoming_count|pluralize:"y,ies" }}{% endif %}</span>
                     {% endif %}

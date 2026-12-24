@@ -1,0 +1,38 @@
+<section id="pulse" class="community-panel">
+    <small>COMMUNITY PULSE · ROUND {{ pulse.round }}</small>
+    <h2>What should we do next?</h2>
+    <p>One vote per member. At {{ pulse.threshold }} votes, a leader can review and schedule a top idea.</p>
+    {% for option in pulse.options %}
+    <div class="pulse-row">
+        <div><strong>{{ option.label }}</strong>
+            <small>{{ option.count }} vote{{ option.count|pluralize }}{% if option.ready %} · Ready for review{% endif %}</small>
+        </div>
+        <form method="post">{% csrf_token %}
+            <input type="hidden" name="owner" value="{{ user.pk }}">
+            <input type="hidden" name="round" value="{{ pulse.round }}">
+            <input type="hidden" name="action" value="pulse_vote">
+            <button name="idea" value="{% if option.chosen %}withdraw{% else %}{{ option.idea }}{% endif %}" aria-pressed="{{ option.chosen|yesno:'true,false' }}" aria-label="{% if option.chosen %}Withdraw vote for{% else %}Vote for{% endif %} {{ option.label }}">{% if option.chosen %}✓ Withdraw{% else %}Vote{% endif %}</button>
+        </form>
+    </div>
+    {% if is_leader and option.ready %}
+    <details class="pulse-plan">
+        <summary>Review &amp; schedule {{ option.label }}</summary>
+        <form method="post">{% csrf_token %}
+            <input type="hidden" name="owner" value="{{ user.pk }}">
+            <input type="hidden" name="round" value="{{ pulse.round }}">
+            <input type="hidden" name="idea" value="{{ option.idea }}">
+            <p>{{ option.prompt }}</p>
+            <label>{% if option.idea == "challenge" %}Deadline{% else %}Start{% endif %} · Sofia time <input required type="datetime-local" name="scheduled_at"></label>
+            {% if option.idea != "challenge" %}
+            <details><summary>Use a supervised example venue</summary>
+                <select name="city" aria-label="Example city"><option value="">Online</option>{% for key,name in pulse.cities %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select>
+                <select name="venue_type" aria-label="Venue type"><option value="">No venue</option>{% for key,name in pulse.venues %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select>
+            </details>
+            {% endif %}
+            <p>For all ages · Supervised example only. Publishing closes this round.</p>
+            <button name="action" value="pulse_publish">Publish activity</button>
+        </form>
+    </details>
+    {% endif %}
+    {% endfor %}
+</section>

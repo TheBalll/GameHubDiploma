@@ -15,6 +15,7 @@
     {% if social.mine %}
     <nav class="sh-chips" aria-label="My communities">
         {% for game in social.mine %}<a href="{% url 'game_group' game.pk %}">{{ game.title }}</a>{% endfor %}
+        <a href="{% url 'game_group' social.mine.0.pk %}#pulse">Pulse · {{ social.mine.0.title|truncatechars:24 }} →</a>
         <a href="{% url 'game_groups' %}?scope=mine">View all ({{ social.count }})</a>
     </nav>
     {% endif %}
@@ -134,7 +135,8 @@
         <section>
             <div class="sh-row"><h2>Upcoming activities</h2>{% if social.events %}<a href="{% url 'game_groups' %}?scope=activities">View all →</a>{% endif %}</div>
             <div class="sh-agenda">
-                {% if social.events %}<small>Practice activities · Sofia time</small>{% endif %}
+                <a href="{% url 'event_preferences' %}">{% if social.preferences.city and social.preferences.in_person %}{{ social.preferences.get_city_display }}{% if social.preferences.online %} + online{% endif %}{% else %}Event preferences{% endif %} →</a>
+                <a href="{% url 'game_groups' %}?scope=activities&amp;picks=1">For you →</a>
             </div>
             {% timezone "Europe/Sofia" %}
             {% for event in social.events %}
@@ -142,12 +144,12 @@
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"d" }}<small>{{ event.scheduled_at|date:"M" }}</small></time>
                 <div><small>{{ event.game.title }}</small><strong id="choice-title-{{ event.pk }}">{{ event.title }}</strong>
                     {% include "games/_activity_place.html" %}
-                    <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }}</p></div>
+                    <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
             </a>
             {% include "games/_activity_choice.html" %}
             {% empty %}
-                <p>No upcoming activities{% if social.mine %} in your communities{% endif %}.</p>
-                {% if social.mine %}<a href="{% url 'game_groups' %}?scope=activities">Explore other communities’ activities →</a>{% endif %}
+                <p>No upcoming activities match your preferences.</p>
+                <a href="{% url 'game_groups' %}?scope=activities">Browse all activities →</a>
             {% endfor %}
             {% endtimezone %}
         </section>

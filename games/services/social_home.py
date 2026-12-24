@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from games.community_models import Community, CommunityMembership, CommunityPostLike, LeadershipNotice, Moderation
 from games.models import RatingPermission, Review
+from .community_pulse import ActivityPreference, preferences, recommended
 from .community_preview import published_posts
 from .rating_comparison import eligible_friendships
 from games.community_models import ActivityParticipation
@@ -54,7 +55,7 @@ def friend_activity(user, games):
 
 
 def social_home(request):
-    if not local_game_access(request) or not {LeadershipNotice._meta.db_table, ActivityParticipation._meta.db_table}.issubset(community_tables("default")):
+    if not local_game_access(request) or not {LeadershipNotice._meta.db_table, ActivityParticipation._meta.db_table, ActivityPreference._meta.db_table}.issubset(community_tables("default")):
         return None
     user = request.user
     source = eligible_games()
@@ -99,10 +100,11 @@ def social_home(request):
             communitycomment__removed_at=None, communitycomment__moderation_status=Moderation.APPROVED,
         )),
     )
-    events = upcoming_activities(memberships or visible_ids, user)
+    prefs = preferences(user)
+    events = recommended(upcoming_activities(visible_ids, user), prefs, user)
     return {
         "minute_ago": now - timedelta(minutes=1),
         "mine": [games[pk] for pk in joined[:4]], "count": len(joined),
         "groups": [games[pk] for pk in joined], "posts": list(feed), "recent": posts.filter(created_at__gte=now - timedelta(days=7)).count(),
-        "events": list(events[:3]), "picks": picks, "has_hidden": bool(hidden_picks), "friends": friend_activity(user, visible_ids),
+        "preferences": prefs, "events": list(events[:3]), "picks": picks, "has_hidden": bool(hidden_picks), "friends": friend_activity(user, visible_ids),
     }

@@ -36,6 +36,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from django.core.exceptions import ValidationError
 from .services.leadership import (Role, RulesForm, claim, current_role, note_activity, refresh_roles, release, reminders)
 from .community_models import LeadershipNotice, ActivityParticipation, CommunityEvent
+from .services import community_pulse as pulse
 from .services.activity_choice import ACTIONS as CHOICE_ACTIONS, choose_activity, upcoming_activities
 from .services.group_suggestions import hidden_key, suggest_groups
 from .services.group_events import InvalidEvent, change_event, event_context
@@ -67,10 +68,29 @@ def local_only(view):
                 return HttpResponse("Game communities require database update 0026.", status=503)
             if ActivityParticipation._meta.db_table not in tables:
                 return HttpResponse("Game communities require database update 0027.", status=503)
+            if pulse.ActivityPreference._meta.db_table not in tables:
+                return HttpResponse("Game communities require database update 0031.", status=503)
             return view(request, **kwargs)
         except OperationalError as error:
             return database_busy_response(error, message="Communities are busy. Please try again.")
     return checked
+
+
+@local_only
+@require_http_methods(["GET", "POST"])
+def event_preferences(request):
+    prefs = pulse.preferences(request.user)
+    form = pulse.PreferenceForm(request.POST if request.method == "POST" else None, instance=prefs)
+    if request.method == "POST":
+        if request.POST.get("owner") != str(request.user.pk):
+            raise PermissionDenied
+        if form.is_valid():
+            write_community(lambda: pulse.ActivityPreference.objects.update_or_create(
+                user=request.user, defaults=form.cleaned_data,
+            ))
+            messages.success(request, "Event preferences saved.")
+            return redirect("event_preferences")
+    return render(request, "games/event_preferences.html", {"form": form})
 
 
 def activity_index(request):
@@ -84,6 +104,16 @@ def activity_index(request):
         events = events.filter(city=city)
     else:
         city = ""
+    personal = request.GET.get("picks") == "1" and not mine and not joined
+    mode = request.GET.get("format")
+    if mode == "online":
+        events = events.filter(supervision=CommunityEvent.Supervision.ONLINE)
+    elif mode == "local":
+        events = events.filter(supervision=CommunityEvent.Supervision.FACILITATED)
+    else:
+        mode = ""
+    if personal:
+        events = pulse.recommended(events, pulse.preferences(request.user), request.user)
     if joined:
         events = events.filter(participating=True)
     elif mine:
@@ -96,7 +126,7 @@ def activity_index(request):
     if term:
         events = events.filter(Q(title__icontains=term) | Q(game__title__icontains=term))
     return render(request, "games/game_groups.html", {
-        "activity_index": True, "activities": page(request, events),
+        "activity_index": True, "personal": personal, "mode": mode, "activities": page(request, events),
         "cities": CommunityEvent.City.choices, "city": city,
         "activity_mine": mine and not joined, "joined_only": joined, "kind": kind, "search": term,
     })
@@ -190,6 +220,8 @@ def change(request, game):
         raise Http404
     if action == "leave":
         return change_membership(row, user, action)
+    if action in pulse.ACTIONS:
+        return pulse.apply_action(row, game, user, request.POST)
     if action in CHOICE_ACTIONS:
         return choose_activity(row, game, user, request.POST)
     if action == "read_notice":
@@ -247,6 +279,19 @@ def group(request, game_id):
     form = PostForm(request.POST if request.POST.get("action") == "post" else None)
     form.fields.pop("game_id")
     event_form = None
+    if request.method == "POST" and request.POST.get("action") in pulse.ACTIONS:
+        try:
+            result = write_community(lambda: change(request, game))
+        except InvalidEvent as error:
+            messages.error(request, " ".join(str(m) for errors in error.form.errors.values() for m in errors))
+            return redirect(request.path + "#activity-notice")
+        except StaleSubmission as error:
+            messages.error(request, str(error))
+            return redirect(request.path + "#activity-notice")
+        if request.POST["action"] == "start_recap":
+            return redirect(f"{request.path}?topic={result.pk}#discussions")
+        messages.success(request, result)
+        return redirect(request.path + ("#events" if request.POST["action"] == "pulse_publish" else "#pulse"))
     if request.method == "POST" and request.POST.get("action") in (
         "create_event", "cancel_event", "claim", "start_trial", "resign", "rules", "read_notice",
     ):
@@ -302,7 +347,7 @@ def group(request, game_id):
     if isinstance(event_form, RulesForm):
         context["rules_form"] = event_form
     return render(request, "games/game_groups.html", {
-        "selected": game, "member": member, "form": form,
+        "selected": game, "member": member, "pulse": pulse.poll(row, request.user) if member else None, "form": form,
         **context_events, **context,
     }, status=400 if event_form is not None else 200)
 

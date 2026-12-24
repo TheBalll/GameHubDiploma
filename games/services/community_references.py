@@ -111,3 +111,17 @@ def clear_rating_permissions(collector, field, sub_objs, using):
 
 # The queryset itself references the optional table. Check before evaluating it.
 clear_rating_permissions.lazy_sub_objs = True
+
+
+def clear_pulse_records(collector, field, sub_objs, using):
+    """Allow deleting legacy parents before the 0031 tables are installed."""
+    from django.db.models import CASCADE
+
+    if not hasattr(collector, "community_tables"):
+        collector.community_tables = community_tables(using)
+    if has_migrated_table(field.model, using, collector.community_tables,
+                          "0031_community_pulse", "The installed Pulse schema is incomplete."):
+        CASCADE(collector, field, sub_objs, using)
+
+
+clear_pulse_records.lazy_sub_objs = True

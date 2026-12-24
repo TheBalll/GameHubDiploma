@@ -1,1 +1,2 @@
-{% if event.city %}<small class="activity-place">{{ event.get_city_display }} · {{ event.get_venue_type_display }} · Example</small>{% endif %}
+<small class="activity-place">{% if event.city %}{{ event.get_city_display }} · {{ event.get_venue_type_display }} · Example{% elif event.supervision == "moderated_online" %}Online · Moderated example{% else %}In-person example · Venue unspecified{% endif %} · {{ event.get_age_category_display }}</small>
+{% if event.city_match %}<small class="pulse-why">Preferred city</small>{% elif event.preferred_game %}<small class="pulse-why">From your games</small>{% endif %}

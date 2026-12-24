@@ -1,0 +1,21 @@
+{% extends "games/base.html" %}
+{% block title %}Event preferences | GameHub{% endblock %}
+{% block content %}
+{% include "games/_settings_tabs.html" %}
+<section class="pulse-settings">
+    <small>PRIVATE SETTINGS</small>
+    <h1>Event preferences</h1>
+    <p>Choose what appears on Home and For you. Your city is private. Your schedule stays the same.</p>
+    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="owner" value="{{ user.pk }}">
+        {{ form.non_field_errors }}
+        <label>{{ form.city.label }} {{ form.city }}</label>{{ form.city.errors }}
+        <label>{{ form.in_person }} {{ form.in_person.label }}</label>
+        <label>{{ form.online }} {{ form.online.label }}</label>
+        <button class="gh-button-ui gh-button-ui--primary">Save preferences</button>
+        <a href="{% url 'game_groups' %}?scope=activities&amp;picks=1">View my picks →</a>
+    </form>
+</section>
+{% endblock %}

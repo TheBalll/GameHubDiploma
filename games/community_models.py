@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.core.validators import MaxLengthValidator, RegexValidator
 
-from .services.community_references import clear_leadership_notice, detach_discussion_game, protect_community_game, protect_community_reference
+from .services.community_references import clear_pulse_records, clear_leadership_notice, detach_discussion_game, protect_community_game, protect_community_reference
 
 
 class Moderation(models.TextChoices):
@@ -314,3 +314,51 @@ class ActivityParticipation(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["membership", "event"], name="one_activity_choice"),
         ]
+
+
+class ActivityPreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=clear_pulse_records, related_name="+")
+    city = models.CharField(max_length=20, choices=CommunityEvent.City.choices, blank=True)
+    online = models.BooleanField(default=True)
+    in_person = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(online=True) | models.Q(in_person=True),
+                                   name="activity_format_required"),
+            models.CheckConstraint(condition=models.Q(city__in=["", *CommunityEvent.City.values]),
+                                   name="preferred_activity_city"),
+        ]
+
+
+class PulseIdea(models.TextChoices):
+    WORKSHOP = "workshop", "Creative workshop"
+    CHALLENGE = "challenge", "Strategy challenge"
+    DISCUSSION = "discussion", "Game design discussion"
+
+
+class PulseVote(models.Model):
+    membership = models.OneToOneField(CommunityMembership, on_delete=clear_pulse_records, related_name="+")
+    idea = models.CharField(max_length=12, choices=PulseIdea.choices)
+
+    class Meta:
+        constraints = [allowed("idea", PulseIdea, "pulse_valid_vote")]
+
+
+class PulseDecision(models.Model):
+    community = models.ForeignKey(Community, on_delete=clear_pulse_records, related_name="+")
+    round_number = models.PositiveIntegerField()
+    idea = models.CharField(max_length=12, choices=PulseIdea.choices)
+    votes = models.PositiveIntegerField()
+    activity = models.OneToOneField(CommunityEvent, on_delete=models.PROTECT, related_name="pulse_decision")
+
+    class Meta:
+        constraints = [
+            allowed("idea", PulseIdea, "pulse_valid_decision"),
+            models.UniqueConstraint(fields=["community", "round_number"], name="one_pulse_decision_per_round"),
+        ]
+
+
+class ActivityRecap(models.Model):
+    activity = models.OneToOneField(CommunityEvent, on_delete=clear_pulse_records, related_name="recap")
+    discussion = models.OneToOneField(CommunityPost, on_delete=clear_pulse_records, related_name="+")

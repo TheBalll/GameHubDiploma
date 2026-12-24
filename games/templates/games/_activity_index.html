@@ -2,9 +2,11 @@
 <h1>{% if joined_only %}My schedule{% else %}Events &amp; Challenges{% endif %}</h1>
 <p class="activity-note">Supervised practice activities · Sofia time</p>
 <nav class="hub-tabs schedule-tabs" aria-label="Activity lists">
-    <a href="{% querystring mine=None joined=None page=None %}" {% if not joined_only and not activity_mine %}aria-current="page"{% endif %}>All upcoming</a>
-    <a href="{% querystring mine=1 joined=None page=None %}" {% if activity_mine %}aria-current="page"{% endif %}>My communities</a>
-    <a href="{% querystring mine=None joined=1 page=None %}" {% if joined_only %}aria-current="page"{% endif %}>My schedule</a>
+    <a href="{% querystring mine=None joined=None picks=None page=None %}" {% if not joined_only and not activity_mine and not personal %}aria-current="page"{% endif %}>All upcoming</a>
+    <a href="?scope=activities&amp;picks=1" {% if personal %}aria-current="page"{% endif %}>For you</a>
+    <a href="{% querystring mine=1 joined=None picks=None page=None %}" {% if activity_mine %}aria-current="page"{% endif %}>My communities</a>
+    <a href="?scope=activities&amp;joined=1" {% if joined_only %}aria-current="page"{% endif %}>My schedule</a>
+    <a href="{% url 'event_preferences' %}">Preferences →</a>
 </nav>
 <form class="community-filters activity-filters" method="get">
     <input type="hidden" name="scope" value="activities">
@@ -15,12 +17,18 @@
         <option value="challenge"{% if kind == "challenge" %} selected{% endif %}>Challenges</option>
     </select>
     {% if joined_only %}<input type="hidden" name="joined" value="1">{% elif activity_mine %}<input type="hidden" name="mine" value="1">{% endif %}
+    {% if personal %}<input type="hidden" name="picks" value="1">{% endif %}
+    <select name="format" aria-label="Activity format">
+        <option value="">All formats</option>
+        <option value="online"{% if mode == "online" %} selected{% endif %}>Online</option>
+        <option value="local"{% if mode == "local" %} selected{% endif %}>In-person examples</option>
+    </select>
     <select name="city" aria-label="Example city">
-        <option value="">All cities &amp; online</option>
+        <option value="">All cities</option>
         {% for value, label in cities %}<option value="{{ value }}"{% if value == city %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     <button>Search</button>
-    {% if search or kind or city %}<a href="?scope=activities{% if joined_only %}&amp;joined=1{% elif activity_mine %}&amp;mine=1{% endif %}">Reset</a>{% endif %}
+    {% if search or kind or city or mode %}<a href="?scope=activities{% if personal %}&amp;picks=1{% elif joined_only %}&amp;joined=1{% elif activity_mine %}&amp;mine=1{% endif %}">Reset</a>{% endif %}
 </form>
 {% timezone "Europe/Sofia" %}
 {% for event in activities %}
@@ -31,15 +39,15 @@
         <small><b class="event-kind">{% if event.challenge_goal %}Challenge{% else %}Event{% endif %}</b> {{ event.game.title }} · {% if event.challenge_goal %}Due {% endif %} {{ event.scheduled_at|date:"D, H:i" }}</small>
         <h2 id="choice-title-{{ event.pk }}">{{ event.title }}</h2>
         {% include "games/_activity_place.html" %}
-                <small class="circle-time">{{ event.scheduled_at|timeuntil }} left</small>
+        <small class="circle-time">{{ event.scheduled_at|timeuntil }} left</small>
         <p>{{ event.challenge_goal|default:event.description|truncatechars:110 }}</p>
     </div>
-    <span>View details →</span>
+    <span>{% if event.can_participate %}View details{% else %}Open community{% endif %} →</span>
 </a>
 {% include "games/_activity_choice.html" %}
 </article>
 {% empty %}
-<p class="community-empty">{% if search or kind or city %}No activities match these filters. Try another game or reset the filters.{% elif joined_only %}Your schedule is empty. Join an event or challenge to see it here. <a href="?scope=activities">Browse activities →</a>{% else %}No upcoming activities found. <a href="{% url 'game_groups' %}">Explore communities</a>{% endif %}</p>
+<p class="community-empty">{% if search or kind or city or mode %}No activities match these filters. Try another game or reset the filters.{% elif personal %}No activities match your preferences. <a href="?scope=activities">See all activities →</a>{% elif joined_only %}Your schedule is empty. Join an event or challenge to see it here. <a href="?scope=activities">Browse activities →</a>{% else %}No upcoming activities found. <a href="{% url 'game_groups' %}">Explore communities</a>{% endif %}</p>
 {% endfor %}
 {% endtimezone %}
 <nav class="community-nav" aria-label="Activity pages">

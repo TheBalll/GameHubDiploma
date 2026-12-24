@@ -52,7 +52,9 @@
                 <summary>{% if event.challenge_goal %}Challenge details{% else %}Event details{% endif %}</summary>
                 {% if event.challenge_goal %}<p><b>Goal</b> · {{ event.challenge_goal }}</p>{% endif %}
                 {% if event.description != event.challenge_goal %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
-                <small>{% if event.supervision == "moderated_online" %}Moderated online{% else %}Facilitated session{% endif %} · {{ event.get_age_category_display }}</small>
+                <small>Host · {% if event.organizer.is_active and "@" not in event.organizer.username %}{{ event.organizer.username }}{% else %}Community organizer{% endif %}{% if event.pulse_decision %} · Pulse pick · {{ event.pulse_decision.votes }} votes{% endif %}</small>
+                <small>{% if event.supervision == "moderated_online" %}Moderated online{% else %}Facilitated session{% endif %}</small>
+                {% if not member %}<p>Join this community to add activities to your schedule.</p>{% endif %}
                 {% if member %}
                 <a class="activity-start" href="{% url 'game_group' selected.pk %}?discuss={{ event.pk }}#discussions">Start a discussion →</a>
                 {% endif %}
@@ -73,11 +75,37 @@
         <p class="ge-empty">No upcoming events for {{ selected.title }} yet.</p>
     {% endfor %}
     {% if past_events %}
-    <details class="ge-history">
+    <details class="ge-history" open>
         <summary>Past &amp; cancelled ({{ past_events|length }})</summary>
         {% for event in past_events %}
+            <article class="recap-card">
             <h3>{{ event.title }}</h3>
             <small>{{ event.scheduled_at|date:"j M Y · H:i" }} · {% if event.event_status == "scheduled" %}Past{% else %}{{ event.get_event_status_display }}{% endif %}</small>
+            {% if member and event.event_status != "cancelled" %}
+            <p><strong>Planned</strong> {{ event.challenge_goal|default:event.description }}</p>
+            {% if not event.recap %}
+            <details><summary>Write a recap</summary>
+            <form method="post" class="pulse-recap">
+                {% csrf_token %}
+                <input type="hidden" name="owner" value="{{ user.pk }}">
+                <input type="hidden" name="event_id" value="{{ event.pk }}">
+                <label>What happened?
+                    <textarea name="summary" required maxlength="600" rows="4" placeholder="What did you try? What worked or surprised you?"></textarea>
+                </label>
+                <button name="action" value="start_recap">Publish recap</button>
+            </form>
+            </details>
+            {% elif not event.recap.discussion.removed_at and event.recap.discussion.moderation_status == "approved" %}
+            {% if event.recap.discussion.content == "What did you learn? Share a highlight or an idea for the next activity." %}
+            <p>No summary yet. {% if event.recap.discussion.author_id == user.pk %}Open the discussion and select Edit to add yours.{% else %}Share a highlight in the discussion.{% endif %}</p>
+            {% else %}
+            <strong>What happened</strong>
+            <p class="recap-body">{{ event.recap.discussion.content }}</p>
+            {% endif %}
+            <a class="activity-start" href="?topic={{ event.recap.discussion_id }}#discussions">Open recap →</a>
+            {% endif %}
+            {% endif %}
+            </article>
         {% endfor %}
     </details>
     {% endif %}

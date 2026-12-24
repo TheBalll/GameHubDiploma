@@ -78,7 +78,7 @@ def event_context(row, game, user, member, form=None):
     upcoming = Q(event_status=State.SCHEDULED, scheduled_at__gt=now)
     leader = leader_id(row)
     is_leader = bool(member and leader == user.pk)
-    events = published(row, game) if row else CommunityEvent.objects.none()
+    events = published(row, game).select_related("recap__discussion", "organizer", "pulse_decision") if row else CommunityEvent.objects.none()
     return {
         "upcoming_events": with_choices(events.filter(upcoming), user).order_by("scheduled_at", "pk"),
         "past_events": events.exclude(upcoming).order_by("-scheduled_at", "-pk"),
@@ -90,7 +90,7 @@ def event_context(row, game, user, member, form=None):
     }
 
 
-def change_event(row, game, user, data):
+def change_event(row, game, user, data, *, return_event=False):
     # Recheck inside the serialized write, even for an already open form.
     action = data["action"]
     if not row or row.game_id != game.pk:
@@ -130,4 +130,6 @@ def change_event(row, game, user, data):
         event.challenge_goal = form.cleaned_data["challenge_goal"]
     form.save()
     note_activity(row, user)
+    if return_event:
+        return event
     return "Welcome, Trial Leader!" if action == "claim" else "Activity published."

@@ -1,0 +1,28 @@
+.pulse-settings,#pulse { color-scheme:dark; }
+.pulse-settings { max-width:760px; margin:30px auto; padding:32px; border-radius:20px; border:1px solid #354153; background:linear-gradient(130deg,#1e243b,#141b2a); }
+.pulse-settings label { display:block; margin:20px 0; font-weight:600; }
+.pulse-settings input { accent-color:#72ebd1; width:18px; height:18px; vertical-align:middle; }
+.pulse-settings select,.pulse-plan :is(select,input) { padding:10px; background:#101523; color:white; border:1px solid #565b76; border-radius:10px; margin:6px; }
+.pulse-settings p,#pulse p { color:#b8c2df; line-height:1.55; margin:8px 0 16px; }
+.pulse-settings .errorlist { color:#ffb4bc; }
+.pulse-settings small,#pulse>small,.pulse-why { font-size:12px; color:#7eead6; font-weight:700; letter-spacing:.06em; }
+.pulse-settings a { margin-left:12px; color:#c0bbff; }
+#pulse { background:linear-gradient(145deg,#22273f,#181f2f); scroll-margin-top:85px; }
+#pulse h2 { margin:6px 0; }
+.pulse-row { display:flex; gap:12px; justify-content:space-between; align-items:center; padding:11px 0; border-top:1px solid #394058; }
+.pulse-row small { display:block; color:#b3c2dc; }
+#pulse button { background:#283550; color:#a0f4e3; border:1px solid #446077; padding:9px 18px; border-radius:99px; font-weight:650; cursor:pointer; }
+#pulse button:is(:hover,[aria-pressed=true]),#pulse .pulse-plan button { background:#78ebd4; color:#10252c; }
+.pulse-plan { background:#161b2c; padding:14px; border-radius:12px; margin-bottom:12px; }
+.pulse-plan summary { color:#c1b6ff; cursor:pointer; }
+.pulse-plan details { margin:10px 0; }
+.pulse-recap { margin:8px 0 14px; }
+.sh .sh-agenda { flex-wrap:wrap; gap:10px; }
+.pulse-why { display:block; }
+.ge-history .recap-card { padding:14px 0; border-top:1px solid #34394c; overflow-wrap:anywhere; }
+.ge-history .recap-card h3 { margin:0 0 4px; }
+.recap-card p { color:#cdd2e5; margin:8px 0 12px; line-height:1.55; }
+.recap-card strong { color:#a99aff; display:block; font-size:.85rem; }
+.recap-card .recap-body { white-space:pre-wrap; color:#f1f3ff; }
+.recap-card summary { cursor:pointer; color:#c4b8ff; }
+.pulse-recap textarea { display:block; box-sizing:border-box; width:100%; margin:8px 0; padding:10px; background:#101421; border:1px solid #59617b; border-radius:10px; color:inherit; font:inherit; resize:vertical; }

@@ -3,6 +3,7 @@
     {% if local_game_access %}
         <a href="{% url 'account_settings' %}" {% if route == 'account_settings' %}aria-current="page"{% endif %}>Account</a>
         <a href="{% url 'privacy_settings' %}" {% if route == 'privacy_settings' %}aria-current="page"{% endif %}>Privacy</a>
+        <a href="{% url 'event_preferences' %}" {% if route == 'event_preferences' %}aria-current="page"{% endif %}>Event preferences</a>
     {% endif %}
     <a href="{% url 'steam_settings' %}" {% if route == 'steam_settings' %}aria-current="page"{% endif %}>Connected Accounts</a>
 </nav>

@@ -65,3 +65,28 @@ public deployment, then check the deployment settings again.
 Review the changes locally before committing. Before any later edits, rollback is
 available with git apply --reverse --check followed by git apply --reverse on the
 same patch. After approval, proceed to R.12 documentation and defense preparation.
+
+## R.11.1 — Community Pulse and local activity discovery
+
+Base commit 5dcd090. Private event preferences let members choose an optional
+city and formats. Home and Events use these preferences and game interests.
+My Schedule keeps existing selections when preferences change. The city is
+a discovery preference and is never published as a player's location.
+
+Each member can change or withdraw one vote per round. Three votes for a
+leading idea unlock a separate decision for a trial leader or leader. Publishing
+starts a new round. After an activity ends, members can open one shared recap
+discussion. Cancelled activities are excluded. Activities remain supervised
+fictional examples. There are no addresses, contact exchanges or live tracking.
+
+Verify with games.tests.test_pulse, check preferences with two accounts, and
+test voting, publishing, schedule retention and recap links. Review desktop
+layouts at 1280, 1366, 1440, 1920 and 2560 pixels.
+
+Migration 0031 was exercised on an isolated database through upgrade, downgrade
+and upgrade. Before local migration run backup_game_communities and verify its
+restore check. Local migration requires separate approval. Before migrating,
+check and reverse the unchanged patch with git apply --reverse --check and
+git apply --reverse. After migrating, preserve current data before rollback.
+Downgrading drops new preferences, votes, decisions and recap links. Restore
+the verified pre-upgrade backup with matching code to recover that snapshot.

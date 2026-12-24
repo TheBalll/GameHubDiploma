@@ -7,6 +7,7 @@ from . import compatibility_views, game_group_views
 
 
 urlpatterns = [
+    path("settings/events/", game_group_views.event_preferences, name="event_preferences"),
     path("game-communities/<int:game_id>/art/", game_group_views.group_art, name="group_art"),
     path("game-communities/steam/<int:steam_id>/", game_group_views.external, name="steam_group"),
     path("game-communities/igdb/<int:igdb_id>/", game_group_views.external, name="external_group"),

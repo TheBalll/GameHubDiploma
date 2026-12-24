@@ -19,7 +19,10 @@
         <a href="{% url 'game_groups' %}?scope=mine"{% if mine %} aria-current="page"{% endif %}>My Communities</a>
         <a href="{% url 'game_groups' %}?scope=activities"{% if activity_index %} aria-current="page"{% endif %}>Events &amp; Challenges</a>
     </nav>
-    {% for message in messages %}<p role="status" class="community-messages">{{ message }}</p>{% endfor %}
+    {% if messages %}<div id="activity-notice" role="status">
+        {% for message in messages %}<p class="community-messages">{{ message }}</p>{% endfor %}
+        {% if pulse %}<a href="#pulse">Go to Community Pulse ↓</a>{% endif %}
+    </div>{% endif %}
     {% if activity_index %}
     {% include "games/_activity_index.html" %}
     {% elif selected %}
@@ -50,7 +53,7 @@
         </div>
     </header>
     <nav class="community-nav" aria-label="On this page">
-        <a href="#overview">Overview</a><a href="#discussions">Discussions</a><a href="#events">Events</a>
+        <a href="#overview">Overview</a>{% if pulse %}<a href="#pulse">Pulse</a>{% endif %}<a href="#discussions">Discussions</a><a href="#events">Events</a>
     </nav>
     <div class="gh-group-columns">
     <div>
@@ -74,6 +77,7 @@
         </div>
         {% endif %}
     </section>
+    {% if pulse %}{% include "games/_pulse.html" %}{% endif %}
     <div role="status" id="discussion-status"></div>
     {% include "games/_group_discussions.html" %}
     </div>

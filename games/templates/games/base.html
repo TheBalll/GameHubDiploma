@@ -17,6 +17,7 @@
     {% if presentation_available %}
         <script src="{% static 'games/js/presentation.js' %}?v=presentation-navigation" data-placeholder="{% static 'games/cover-placeholder.svg' %}"></script>
     {% endif %}
+    {% if local_game_access %}<link rel="stylesheet" href="{% static 'games/css/pulse.css' %}?v=112">{% endif %}
     {% block extra_css %}{% endblock %}
     {% if steam_sync %}
         <link rel="stylesheet" href="{% static 'games/css/steam-integration.css' %}?v=stage-2">

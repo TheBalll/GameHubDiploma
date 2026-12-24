@@ -13,10 +13,11 @@
 
     <!-- PAGE HEADER -->
     <div class="friends-page-header">
+        {% include "games/_orbit_art.html" %}
         <div>
             <p class="friends-page-label">YOUR NETWORK</p>
 
-            <h1>My Friends</h1>
+            <h1>My Friends <span class="network-total">{{ friends_count }}</span></h1>
 
             <p class="friends-page-description">
                 {% if complete_demo %}
@@ -30,15 +31,6 @@
         </div>
     </div>
 
-    <!-- FRIENDS COUNT -->
-    <div class="friends-count-bar">
-        <span>Friends</span>
-
-        <span class="friends-count-number">
-            {{ friends_count }}
-        </span>
-    </div>
-
     <!-- FRIENDS GRID -->
     {% if friends %}
 
@@ -49,7 +41,7 @@
                 <div class="friend-card">
 
                     <!-- FRIEND AVATAR -->
-                    <div class="friend-card-avatar">
+                    <a class="friend-card-avatar" href="{% url 'public_profile' friend.pk %}" aria-label="View @{{ friend.username }}">
 
                         {% if friend.profile.avatar %}
 
@@ -69,7 +61,7 @@
 
                         {% endif %}
 
-                    </div>
+                    </a>
 
                     <!-- FRIEND INFORMATION -->
                     <div class="friend-card-info">

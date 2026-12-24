@@ -18,6 +18,7 @@
 {% block content %}
 <section class="player" aria-labelledby="player-name">
     <header class="player-head">
+        {% include "games/_orbit_art.html" %}
         <div class="player-avatar" aria-hidden="true">
             {{ user_profile.profile_name|default:profile_user.username|first|upper }}
             {% if user_profile.avatar %}<img src="{{ user_profile.avatar.url }}" alt="">{% endif %}

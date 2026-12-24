@@ -24,6 +24,7 @@
     {% include "games/_activity_index.html" %}
     {% elif selected %}
     <header class="gh-group-hero">
+        {% include "games/_orbit_art.html" %}
         <span class="gh-banner-frame" {% if selected.igdb_id %}data-art-url="{% url 'group_art' selected.pk %}"{% endif %} aria-hidden="true">
         {% if selected.banner_app_id %}
         <img data-group-art src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{{ selected.banner_app_id }}/header.jpg"
@@ -35,6 +36,7 @@
         </span>
         <div>
             <span class="gh-eyebrow">Game community</span>
+            {% if member %}<span class="group-member-mark">Joined</span>{% endif %}
             <h1>{{ selected.title }}</h1>
             <p data-group-stats>{{ selected.member_count }} member{{ selected.member_count|pluralize }} · {{ selected.activity.total }} discussion{{ selected.activity.total|pluralize }}</p>
             <div class="community-actions">
@@ -79,12 +81,16 @@
     <h1>{% if suggested %}Suggested communities{% elif mine %}My Communities{% else %}Game Communities{% endif %}</h1>
     {% for note in role_notices %}<p class="ld-note">Leadership released due to inactivity · <a href="{% url 'game_group' note.community.game_id %}">{{ note.community.name }}</a></p>{% endfor %}
     {% for warning in role_warnings %}<p class="ld-note">Leadership expires within 48 hours · <a href="{% url 'game_group' warning.community.game_id %}">{{ warning.community.name }}</a></p>{% endfor %}
-    <form method="get" class="community-filters">
+    {% if games or search %}
+    <form method="get" class="community-filters group-search">
         {% if suggested %}<input type="hidden" name="scope" value="suggested">{% endif %}
         {% if mine %}<input type="hidden" name="scope" value="mine">{% endif %}
-        <label>Find a game <input type="search" name="q" maxlength="100" value="{{ search }}"></label>
+        <input type="search" name="q" maxlength="100" value="{{ search }}" aria-label="Find a game"
+               placeholder="{% if mine %}Search my communities{% elif suggested %}Search suggested communities{% else %}Search by game title{% endif %}">
         <button>Search</button>
+        {% if search %}<a href="{% querystring q=None page=None %}">Clear search</a>{% endif %}
     </form>
+    {% endif %}
     {% if has_hidden and not mine %}{% include "games/_suggestion_choice.html" with restore=True %}{% endif %}
     {% if games.0.suggestion and not suggested %}<h2 class="gh-pick-label">Suggested communities <a href="?scope=suggested">View all →</a></h2>{% endif %}
     {% include "games/_group_cards.html" %}

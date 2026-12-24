@@ -1,6 +1,7 @@
 {% load tz community_display %}
 <section class="sh" aria-label="Community home">
     <div class="sh-head">
+        {% include "games/_orbit_art.html" %}
         <div><small>Community hub</small>
             <h1>{% if social.mine %}Your communities{% else %}Find your gaming community{% endif %}</h1>
             {% if not social.mine %}<p>Pick a game you enjoy to find discussions and events here.</p>{% endif %}
@@ -16,7 +17,7 @@
     <div class="sh-grid">
         <div>
         {% if social.mine %}
-        <section>
+        <section class="feed-stack">
             <div class="sh-row"><h2>Community feed</h2><span>{{ social.recent }} new in 7 days</span></div>
             <div data-feed-owner="{{ user.pk }}">
                 <details class="feed-write" hidden>
@@ -45,7 +46,7 @@
                             <bdi>@{{ post.author.username }}</bdi>
                         </a>
                         {% else %}Community member{% endif %}
-                        <a href="{{ group_url }}">{{ post.game.title }}</a>
+                        <a class="feed-game" href="{{ group_url }}">{{ post.game.title }}</a>
                         <small>{% if post.created_at > social.minute_ago %}Just now{% else %}{{ post.created_at|timesince }} ago{% endif %}</small>
                     </div>
                     <a class="feed-topic" href="{{ group_url }}?topic={{ post.pk }}#discussions">
@@ -127,18 +128,24 @@
         <div>
 
         <section>
-            <div class="sh-row"><h2>Upcoming activities</h2><a href="{% url 'game_groups' %}?scope=activities">View all →</a></div>
+            <div class="sh-row"><h2>Upcoming activities</h2>{% if social.events %}<a href="{% url 'game_groups' %}?scope=activities">View all →</a>{% endif %}</div>
+            <div class="sh-agenda">
+                {% if social.events %}<small>Sofia time</small>{% endif %}
+                {% if social.mine %}<a href="{% url 'game_groups' %}?scope=activities&amp;joined=1">My schedule →</a>{% endif %}
+            </div>
             {% timezone "Europe/Sofia" %}
-            {% if social.mine %}<a class="sh-open" href="{% url 'game_groups' %}?scope=activities&amp;joined=1">My schedule →</a>{% endif %}
             {% for event in social.events %}
             <a class="sh-item sh-event" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
                 <time datetime="{{ event.scheduled_at|date:'c' }}">{{ event.scheduled_at|date:"d" }}<small>{{ event.scheduled_at|date:"M" }}</small></time>
                 <div><small>{{ event.game.title }}</small><strong id="choice-title-{{ event.pk }}">{{ event.title }}</strong>
                     {% include "games/_activity_place.html" %}
-                    <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }} Sofia</p></div>
+                    <p>{% if event.challenge_goal %}Challenge deadline{% else %}Starts{% endif %} · {{ event.scheduled_at|date:"H:i" }}</p></div>
             </a>
             {% include "games/_activity_choice.html" %}
-            {% empty %}<p>No upcoming activities{% if social.mine %} in your communities{% endif %}.</p>{% endfor %}
+            {% empty %}
+                <p>No upcoming activities{% if social.mine %} in your communities{% endif %}.</p>
+                {% if social.mine %}<a href="{% url 'game_groups' %}?scope=activities">Explore other communities’ activities →</a>{% endif %}
+            {% endfor %}
             {% endtimezone %}
         </section>
         <section>

@@ -17,6 +17,17 @@ class LocalGroupTests(TestCase):
         self.path = reverse("game_group", args=[self.game.pk])
         self.index = reverse("game_groups")
 
+    def test_community_empty_states_preserve_the_search(self):
+        empty = self.client.get(self.index, {"scope": "mine"})
+        self.assertContains(empty, "Join your first community")
+        self.assertNotContains(empty, "group-search")
+        search = {"scope": "mine", "q": "A & B"}
+        result = self.client.get(self.index, search)
+        self.assertContains(result, "Clear search")
+        self.assertContains(result, self.index + "?q=A%20%26%20B")
+        self.assertContains(self.client.get(self.index, {"q": search["q"]}),
+                            reverse("games_list") + "?q=A%20%26%20B")
+
     def test_local_membership(self):
         Community.objects.create(name="City Gaming", city_theme="City", slug="city", country_code="BG")
         self.assertNotContains(self.client.get(self.index), "City Gaming")

@@ -24,11 +24,11 @@
 </form>
 {% timezone "Europe/Sofia" %}
 {% for event in activities %}
-<article class="event-row">
+<article class="event-row" data-kind="{% if event.challenge_goal %}challenge{% else %}event{% endif %}">
 <a class="activity-link" href="{% url 'game_group' event.game_id %}?activity={{ event.pk }}#activity-{{ event.pk }}">
     <time datetime="{{ event.scheduled_at|date:'c' }}"><b>{{ event.scheduled_at|date:"d" }}</b>{{ event.scheduled_at|date:"M" }}</time>
     <div>
-        <small>{{ event.game.title }} · {% if event.challenge_goal %}Challenge deadline{% else %}Event{% endif %} · {{ event.scheduled_at|date:"D, H:i" }}</small>
+        <small><b class="event-kind">{% if event.challenge_goal %}Challenge{% else %}Event{% endif %}</b> {{ event.game.title }} · {% if event.challenge_goal %}Due {% endif %} {{ event.scheduled_at|date:"D, H:i" }}</small>
         <h2 id="choice-title-{{ event.pk }}">{{ event.title }}</h2>
         {% include "games/_activity_place.html" %}
         <p>{{ event.challenge_goal|default:event.description|truncatechars:110 }}</p>

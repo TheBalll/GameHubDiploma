@@ -16,7 +16,7 @@
                     </p>
                     {% endif %}
                     <span class="gh-counts">{% if game.suggestion and not game.member_count and not game.activity.total %}Be the first to join{% else %}{{ game.member_count }} member{{ game.member_count|pluralize }} · {{ game.activity.total }} discussion{{ game.activity.total|pluralize }}{% endif %}</span>
-                    {% if game.suggestion %}
+                    {% if game.activity.recent or game.upcoming_count %}
                     <span class="gh-recent">{% if game.activity.recent %}{{ game.activity.recent }} new in 7 days{% if game.upcoming_count %} · {% endif %}{% endif %}{% if game.upcoming_count %}{{ game.upcoming_count }} upcoming activit{{ game.upcoming_count|pluralize:"y,ies" }}{% endif %}</span>
                     {% endif %}
                 </div>
@@ -31,5 +31,27 @@
             </div>
             {% endif %}
         </article>
-    {% empty %}<p class="community-empty">{% if mine and not search %}No communities yet. <a href="?scope=suggested">Find a community to join →</a>{% else %}No matching games. <a href="{% url 'game_groups' %}">Browse all communities</a>{% endif %}</p>{% endfor %}
+    {% empty %}
+        <section class="community-empty group-start">
+            {% if search %}
+                <h2>No results for “{{ search }}”</h2>
+                {% if mine or suggested %}
+                    <p>Try the same title across all game communities.</p>
+                    <a class="gh-button-ui gh-button-ui--primary" href="{% url 'game_groups' %}?q={{ search|urlencode }}">Search all communities →</a>
+                {% else %}
+                    <p>Try a shorter title or look for the game in Explore.</p>
+                    <a class="gh-button-ui" href="{% url 'games_list' %}?q={{ search|urlencode }}">Search Explore Games →</a>
+                {% endif %}
+            {% elif mine %}
+                <h2>Join your first community</h2>
+                <p>Pick a game you enjoy. Its discussions and activities will appear on Home.</p>
+                <a class="gh-button-ui gh-button-ui--primary" href="{% url 'game_groups' %}">Explore communities →</a>
+                <a class="gh-button-ui" href="?scope=suggested">See suggestions</a>
+            {% else %}
+                <h2>{% if suggested %}No more suggestions right now{% else %}No communities available yet{% endif %}</h2>
+                {% if suggested %}<a class="gh-button-ui" href="{% url 'game_groups' %}">Browse all communities →</a>
+                {% else %}<a class="gh-button-ui" href="{% url 'games_list' %}">Explore games →</a>{% endif %}
+            {% endif %}
+        </section>
+    {% endfor %}
     </div>
